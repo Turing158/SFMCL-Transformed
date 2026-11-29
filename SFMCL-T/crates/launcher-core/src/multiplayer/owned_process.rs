@@ -283,57 +283,22 @@ impl OwnedProcess {
     }
 
     pub fn owns_listener(&self, port: u16) -> Result<bool> {
-        use windows_sys::Win32::{NetworkManagement::IpHelper::*, Networking::WinSock::AF_INET};
-        // DWORD-aligned buffer for the variable-length Win32 table. Listener counts can
-        // change between calls, so resize on ERROR_INSUFFICIENT_BUFFER.
-        let mut table = vec![0u32; 128];
-        loop {
-            let mut size = (table.len() * 4) as u32;
-            let result = unsafe {
-                GetExtendedTcpTable(
-                    table.as_mut_ptr().cast(),
-                    &mut size,
-                    0,
-                    AF_INET.into(),
-                    TCP_TABLE_OWNER_PID_LISTENER,
-                    0,
-                )
-            };
-            if result == ERROR_INSUFFICIENT_BUFFER {
-                table.resize((size as usize).div_ceil(4), 0);
-                continue;
-            }
-            ensure!(result == NO_ERROR, "无法检查陶瓦控制端口归属");
-            let n = table[0] as usize;
-            ensure!(
-                n * std::mem::size_of::<MIB_TCPROW_OWNER_PID>() <= (table.len() - 1) * 4,
-                "控制端口表无效"
-            );
-            let rows = unsafe {
-                std::slice::from_raw_parts(table.as_ptr().add(1).cast::<MIB_TCPROW_OWNER_PID>(), n)
-            };
-            for row in rows {
-                if row.dwLocalAddr.to_ne_bytes() != [127, 0, 0, 1]
-                    || u16::from_be(row.dwLocalPort as u16) != port
-                {
-                    continue;
-                }
-                unsafe {
-                    let handle = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, 0, row.dwOwningPid);
-                    if handle.is_null() {
-                        return Ok(false);
-                    }
-                    let process = OwnedHandle::from_raw_handle(handle);
-                    let mut belongs = 0;
-                    checked(IsProcessInJob(
-                        process.as_raw_handle(),
-                        self.job.as_raw_handle(),
-                        &mut belongs,
-                    ))?;
-                    return Ok(belongs != 0);
-                }
-            }
+        let Some(pid) = super::local_tcp::ipv4_loopback_owner(port)? else {
             return Ok(false);
+        };
+        unsafe {
+            let handle = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, 0, pid);
+            if handle.is_null() {
+                return Ok(false);
+            }
+            let process = OwnedHandle::from_raw_handle(handle);
+            let mut belongs = 0;
+            checked(IsProcessInJob(
+                process.as_raw_handle(),
+                self.job.as_raw_handle(),
+                &mut belongs,
+            ))?;
+            Ok(belongs != 0)
         }
     }
     pub fn stop(&self) -> Result<()> {

@@ -26,9 +26,9 @@ const READY: &str = "SFMCL_GAME_READY ";
 const POLL: Duration = Duration::from_millis(200);
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
-struct Identity {
-    pid: u32,
-    created: u64,
+pub(crate) struct Identity {
+    pub(crate) pid: u32,
+    pub(crate) created: u64,
     executable: PathBuf,
 }
 
@@ -600,9 +600,19 @@ impl Identity {
             })
         }
     }
-    fn alive(&self) -> bool {
+    pub(crate) fn alive(&self) -> bool {
         Self::read(self.pid).is_ok_and(|identity| identity == *self)
     }
+}
+
+pub(crate) fn live_game(data: &Path, id: &str) -> Option<Identity> {
+    let state = read_state(&safe_join(data, format!("game-processes/{id}")).ok()?).ok()?;
+    let game = state.game?;
+    (state.snapshot.id == id
+        && state.snapshot.launch.is_some_and(|launch| launch.running)
+        && state.host.alive()
+        && game.alive())
+    .then_some(game)
 }
 
 #[cfg(test)]
@@ -793,6 +803,86 @@ mod tests {
             result
         });
         (task, job, receiver)
+    }
+
+    #[tokio::test]
+    async fn lan_port_follows_the_selected_live_game_or_latest_actual_start() {
+        let fixture = Fixture::new("lan-port-");
+        let mut settings = fixture.settings.clone();
+        settings.active_version = "test".into();
+        let jobs = Jobs::default();
+        let latest = fixture.job(&Jobs::default());
+        latest.set_launch_context(LaunchContext {
+            version_id: "another-version".into(),
+            ..latest.snapshot().launch.unwrap()
+        });
+        let selected = fixture.job(&Jobs::default());
+        assert!(
+            crate::multiplayer::detect_lan_port(&jobs, fixture.temp.path(), &settings, None)
+                .await
+                .unwrap()
+                .is_none()
+        );
+
+        let selected_request = fixture.request(
+            &selected,
+            "$l = [Net.Sockets.TcpListener]::new([Net.IPAddress]::IPv6Any, 0); $l.Server.DualMode = $true; $l.Start(); Write-Output \"    <log4j:Message><![CDATA[Published LAN server on port $($l.LocalEndpoint.Port)]]></log4j:Message>\"; while (-not (Test-Path close-lan)) { Start-Sleep -Milliseconds 50 }; $l.Stop(); Set-Content lan-closed done; Start-Sleep -Seconds 60",
+        );
+        let selected_session = selected_request.session.clone();
+        let (selected_task, selected_job, _) = start(selected_request).await;
+        let mut selected_state =
+            wait_state(&selected_session, |s| s.snapshot.lan_port.is_some()).await;
+        let selected_port = selected_state.snapshot.lan_port.unwrap();
+
+        let latest_request = fixture.request(
+            &latest,
+            "$l = [Net.Sockets.TcpListener]::new([Net.IPAddress]::Loopback, 0); $l.Start(); Write-Output \"[16:00:00] [Client thread/INFO]: Started on $($l.LocalEndpoint.Port)\"; Start-Sleep -Seconds 60",
+        );
+        let latest_session = latest_request.session.clone();
+        let (latest_task, latest_job, _) = start(latest_request).await;
+        let latest_state = wait_state(&latest_session, |s| s.snapshot.lan_port.is_some()).await;
+        let latest_port = latest_state.snapshot.lan_port.unwrap();
+        let latest_id = latest_state.snapshot.id.clone();
+        let selected_id = selected_state.snapshot.id.clone();
+        // Restore in the opposite order to exercise the recorded Java start times.
+        jobs.restore_launch(latest_state.snapshot);
+        // An already-running host may have logged the port without caching it.
+        selected_state.snapshot.lan_port = None;
+        jobs.restore_launch(selected_state.snapshot);
+
+        let detect = |preferred| {
+            crate::multiplayer::detect_lan_port(&jobs, fixture.temp.path(), &settings, preferred)
+        };
+        assert_eq!(
+            serde_json::to_value(detect(None).await.unwrap()).unwrap(),
+            serde_json::json!({ "launchId": selected_id, "port": selected_port })
+        );
+        assert_eq!(
+            serde_json::to_value(detect(Some("still-starting")).await.unwrap()).unwrap(),
+            serde_json::json!({ "launchId": latest_id, "port": latest_port })
+        );
+        assert_eq!(
+            serde_json::to_value(detect(Some(&latest_id)).await.unwrap()).unwrap(),
+            serde_json::json!({ "launchId": latest_id, "port": latest_port })
+        );
+
+        let directory = Path::new(&settings.active_dir);
+        fs::write(directory.join("close-lan"), b"").unwrap();
+        tokio::time::timeout(Duration::from_secs(10), async {
+            while !directory.join("lan-closed").exists() {
+                tokio::time::sleep(POLL).await;
+            }
+        })
+        .await
+        .unwrap();
+        let _other_process_listener =
+            std::net::TcpListener::bind((std::net::Ipv4Addr::LOCALHOST, selected_port)).unwrap();
+        assert!(detect(None).await.unwrap().is_none());
+
+        selected_job.cancel.cancel();
+        latest_job.cancel.cancel();
+        assert!(selected_task.await.unwrap().is_err());
+        assert!(latest_task.await.unwrap().is_err());
     }
 
     #[tokio::test]

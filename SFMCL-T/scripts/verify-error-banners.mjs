@@ -161,6 +161,7 @@ try {
     );
   const baseline = await formOffset();
   await nav("联机");
+  await page.getByRole("tab", { name: "SFMCL联机", exact: true }).click();
   await page.getByRole("textbox", { name: "游戏端口", exact: true }).fill("");
   await page.getByRole("button", { name: "检查端口", exact: true }).click();
   const portError = "请输入 1–65535 之间的整数端口";

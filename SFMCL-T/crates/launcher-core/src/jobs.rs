@@ -47,6 +47,8 @@ pub struct JobSnapshot {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub launch: Option<LaunchContext>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(crate) lan_port: Option<u16>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub crash_report: Option<crate::minecraft::crash::CrashReport>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub command_runs: Option<crate::minecraft::commands::CommandRuns>,
@@ -157,6 +159,11 @@ impl Job {
                 launch.running = running;
             }
         });
+    }
+    pub(crate) fn set_lan_port(&self, port: u16) {
+        if matches!(self.kind, JobKind::Launch) {
+            self.update(|snapshot| snapshot.lan_port = Some(port));
+        }
     }
     pub fn step(&self, index: usize, detail: impl Into<String>) {
         self.update(|s| {
@@ -311,6 +318,7 @@ impl Jobs {
                 mod_update_path: None,
                 datapack_world: None,
                 launch: None,
+                lan_port: None,
                 crash_report: None,
                 command_runs: None,
                 game_exit: None,

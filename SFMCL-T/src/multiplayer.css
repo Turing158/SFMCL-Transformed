@@ -570,6 +570,32 @@
 .multiplayer-room .error-banner[data-tone="info"] + .multiplayer-terracotta-options {
   margin-block-start: 12px;
 }
+.multiplayer-room[data-compact-guest] > .multiplayer-session-heading {
+  margin-bottom: 14px;
+}
+.multiplayer-room[data-compact-guest] .error-banner[data-tone="info"] .inline-error {
+  text-wrap: balance;
+}
+.multiplayer-room[data-compact-guest="terracotta"] .error-banner[data-tone="info"] .inline-error {
+  font-size: 12px;
+}
+.multiplayer-room[data-compact-guest] > .multiplayer-address {
+  row-gap: 6px;
+  padding-block: 10px;
+}
+.multiplayer-room[data-compact-guest] > .error-banner + .multiplayer-address {
+  border-block-start: 0;
+}
+.multiplayer-room[data-compact-guest] > .multiplayer-members-heading,
+.multiplayer-room[data-compact-guest] > .multiplayer-session-actions {
+  padding-top: 14px;
+}
+.multiplayer-room[data-compact-guest] > .multiplayer-members {
+  margin-block: 2px 12px;
+}
+.multiplayer-room[data-compact-guest] .multiplayer-members li {
+  padding-block: 5px;
+}
 .multiplayer-room .tab-items {
   width: 100%;
 }
@@ -637,6 +663,7 @@
 }
 .multiplayer-port-row > input {
   flex: 1;
+  min-width: 0;
 }
 .multiplayer-port-row > button {
   flex-shrink: 0;

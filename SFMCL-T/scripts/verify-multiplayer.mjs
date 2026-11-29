@@ -45,6 +45,8 @@ await page.addInitScript(() => {
     failStatus: true,
     portOutcome: "reachable",
     portPending: false,
+    detectedPort: null,
+    fillPortPending: false,
     failOperation: "",
     prepareRoom: false,
     pendingRoom: null,
@@ -265,6 +267,14 @@ await page.addInitScript(() => {
           });
         if (state.portOutcome === "failure") throw Error("unavailable");
         return { reachable: state.portOutcome === "reachable" };
+      case "multiplayer.detect-lan-port": {
+        const detected = state.detectedPort;
+        if (state.fillPortPending)
+          await new Promise((resolve) => {
+            state.finishPortFill = resolve;
+          });
+        return detected;
+      }
       case "multiplayer.preview":
         if (!args.payload.invitation.startsWith("SFMCL2."))
           throw Error("邀请码无效");
@@ -362,6 +372,17 @@ try {
     (await nav.getByRole("button").allTextContents()).map((s) => s.trim()),
   ).toEqual(["开始游戏", "版本管理", "联机", "资源中心", "设置"]);
   await go("联机");
+  const serviceTabs = main.getByRole("tablist", { name: "联机服务" });
+  const clay = serviceTabs.getByRole("tab", { name: "陶瓦联机", exact: true });
+  await expect(serviceTabs.getByRole("tab")).toHaveText([
+    "陶瓦联机",
+    "SFMCL联机",
+    "自定义",
+  ]);
+  await expect(clay).toHaveAttribute("aria-selected", "true");
+  await expect(
+    main.getByRole("tabpanel", { name: "陶瓦联机", exact: true }),
+  ).toBeVisible();
   await expect(main.getByRole("region", { name: "当前游戏" })).toHaveCount(0);
   const statusFailure = notification("无法读取联机状态，请重试");
   await expect(statusFailure).toBeVisible();
@@ -377,10 +398,7 @@ try {
   });
   await main.getByRole("button", { name: "刷新", exact: true }).click();
   await expect(componentNotice).toHaveCount(0);
-  const clay = main.getByRole("tab", { name: "陶瓦联机", exact: true });
-  await clay.click();
   await expect(clay).toHaveAttribute("aria-selected", "true");
-  await expect(componentNotice).toHaveCount(0);
   await main.getByRole("tab", { name: "自定义", exact: true }).click();
   await statusFailure.click();
   await expect(
@@ -411,7 +429,7 @@ try {
   ).toBeEnabled();
   await main.screenshot({ path: `${evidence}/components-required.png` });
   pass(
-    "启动自动读取已校验组件状态、就绪后隐藏状态卡片、切页保持隐藏、缺失时显示准备和导入入口",
+    "默认显示首个陶瓦联机页签，校验组件就绪状态、切页保持隐藏、缺失时显示准备和导入入口",
   );
   await main.getByLabel("房间名称", { exact: true }).fill("周末的生存世界");
   await main.getByRole("button", { name: "准备组件", exact: true }).click();
@@ -583,6 +601,48 @@ try {
   pass(
     "端口校验、开放/未开放/失败均使用气泡提示，切页忽略过期结果，状态轮询错误不重复弹出",
   );
+  const gamePort = main.getByLabel("游戏端口", { exact: true });
+  const fillPort = main.getByRole("button", { name: "自动填写", exact: true });
+  const portMissing = notification("请先启动游戏进入存档并开启局域网");
+  for (const width of [1440, 375]) {
+    await page.setViewportSize({ width, height: 1000 });
+    await expect(fillPort).toBeVisible();
+    await expect
+      .poll(async () => {
+        const [check, fill] = await Promise.all([
+          main.getByRole("button", { name: "检查端口" }).boundingBox(),
+          fillPort.boundingBox(),
+        ]);
+        return !!(
+          check &&
+          fill &&
+          fill.x >= check.x + check.width &&
+          fill.x + fill.width <= width
+        );
+      })
+      .toBe(true);
+  }
+  await fillPort.click();
+  await expect(portMissing).toBeVisible();
+  await expect(gamePort).toHaveValue("51234");
+  await portMissing.click();
+  await page.setViewportSize({ width: 1440, height: 1000 });
+  await page.evaluate(() => {
+    window.__multiplayerTest.detectedPort = { launchId: "old", port: 54321 };
+    window.__multiplayerTest.fillPortPending = true;
+  });
+  await fillPort.click();
+  await expect(main.getByRole("button", { name: "识别中…" })).toBeDisabled();
+  await gamePort.fill("51233");
+  await page.evaluate(() => {
+    window.__multiplayerTest.finishPortFill();
+    window.__multiplayerTest.fillPortPending = false;
+    window.__multiplayerTest.detectedPort = null;
+  });
+  await expect(fillPort).toBeEnabled();
+  await expect(gamePort).toHaveValue("51233");
+  await gamePort.fill("51234");
+  pass("自动填写与检查端口并排，端口未识别时显示气泡，手动输入优先于迟到的结果");
   const connectionMode = main.getByRole("combobox", {
     name: "联机方式",
     exact: true,
@@ -982,13 +1042,46 @@ try {
   await expect(
     main.getByRole("button", { name: "创建房间", exact: true }),
   ).toBeDisabled();
-  await main.getByRole("combobox", { name: "房主游戏", exact: true }).click();
-  await page.getByRole("option").filter({ hasText: "1.21.4" }).click();
+  await page.evaluate(() => {
+    window.__multiplayerTest.detectedPort = {
+      launchId: "host-vanilla",
+      port: 51400,
+    };
+  });
+  await fillPort.click();
+  await expect(gamePort).toHaveValue("51400");
+  expect(
+    await page.evaluate(
+      () =>
+        window.__multiplayerTest.calls
+          .filter((call) => call.operation === "multiplayer.detect-lan-port")
+          .at(-1).payload.launchId ?? "",
+    ),
+  ).toBe("");
   await expect(
     main.getByRole("combobox", { name: "房主游戏", exact: true }),
   ).toContainText("1.21.4");
   await main.getByRole("combobox", { name: "房主游戏", exact: true }).click();
   await page.getByRole("option").filter({ hasText: "1.20.1-Fabric" }).click();
+  await page.evaluate(() => {
+    window.__multiplayerTest.detectedPort = {
+      launchId: "host-fabric",
+      port: 51234,
+    };
+  });
+  await fillPort.click();
+  await expect(gamePort).toHaveValue("51234");
+  expect(
+    await page.evaluate(
+      () =>
+        window.__multiplayerTest.calls
+          .filter((call) => call.operation === "multiplayer.detect-lan-port")
+          .at(-1).payload.launchId,
+    ),
+  ).toBe("host-fabric");
+  await expect(
+    main.getByRole("combobox", { name: "房主游戏", exact: true }),
+  ).toContainText("1.20.1-Fabric");
   await expect(main.getByText(/^当前游戏：/)).toHaveCount(0);
   await expect(
     main.getByRole("button", { name: "创建房间", exact: true }),
@@ -1116,6 +1209,8 @@ try {
   const oldRoom = main.getByRole("textbox", { name: "自定义邀请码" });
   await main.getByLabel("联机邀请码").fill("SFMCL2.draft");
   await custom.focus();
+  await page.keyboard.press("ArrowLeft");
+  await expect(official).toBeFocused();
   await page.keyboard.press("ArrowLeft");
   await expect(clay).toBeFocused();
   await expect(main.getByText(/burningtnt|许可与 IPC 例外/)).toHaveCount(0);
@@ -1336,7 +1431,7 @@ try {
   await expect(clayCreate).toBeDisabled();
   await main.getByRole("tab", { name: "加入房间" }).click();
   await clay.focus();
-  await page.keyboard.press("ArrowLeft");
+  await page.keyboard.press("ArrowRight");
   await expect(official).toBeFocused();
   await expect(main.getByLabel("邀请码", { exact: true })).toHaveValue(
     "12345678",
@@ -1618,6 +1713,8 @@ try {
     );
   for (const [name, direction] of [
     ["SFMCL联机", -1],
+    ["陶瓦联机", -1],
+    ["SFMCL联机", 1],
     ["自定义", 1],
   ]) {
     const frame = await sampleTransition(name);

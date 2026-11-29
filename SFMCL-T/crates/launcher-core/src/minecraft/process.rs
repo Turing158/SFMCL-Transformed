@@ -44,6 +44,9 @@ async fn pump(
         let mut line = String::from_utf8_lossy(&bytes)
             .trim_end_matches(['\r', '\n'])
             .to_owned();
+        if let Some(port) = crate::multiplayer::lan_port_from_log(&line) {
+            job.set_lan_port(port);
+        }
         for token in &redactions {
             if !token.is_empty() {
                 line = line.replace(token, "[REDACTED]");

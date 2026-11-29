@@ -2,6 +2,9 @@
 mod components;
 mod engine;
 pub mod invitation;
+mod lan;
+#[cfg(windows)]
+mod local_tcp;
 mod minecraft;
 mod official;
 #[cfg(windows)]
@@ -9,6 +12,8 @@ mod owned_process;
 mod session;
 mod terracotta;
 mod tunnel;
+pub(crate) use lan::lan_port_from_log;
+pub use lan::detect_lan_port;
 pub use session::{CreateRequest, LaunchTarget, Multiplayer, Snapshot};
 pub use terracotta::Request as TerracottaRequest;
 #[cfg(test)]

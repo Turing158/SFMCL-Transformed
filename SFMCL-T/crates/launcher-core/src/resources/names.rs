@@ -1,7 +1,8 @@
+use flate2::read::GzDecoder;
 use serde::{Deserialize, Serialize};
-use std::{collections::HashMap, sync::OnceLock};
+use std::{collections::HashMap, io::Read, sync::OnceLock};
 
-const MODS: &str = include_str!("../../resources/hmcl/mod.csv");
+const MODS: &[u8] = include_bytes!(concat!(env!("OUT_DIR"), "/hmcl-mod.csv.gz"));
 const MODPACKS: &str = include_str!("../../resources/hmcl/modpack.csv");
 
 #[derive(Clone, Debug, Deserialize, Serialize)]
@@ -265,11 +266,19 @@ impl Registry {
     }
 }
 
+fn read_mod_catalog() -> String {
+    let mut catalog = String::new();
+    GzDecoder::new(MODS)
+        .read_to_string(&mut catalog)
+        .expect("bundled HMCL mod catalog is valid gzip-encoded UTF-8");
+    catalog
+}
+
 fn registry(kind: NameKind) -> &'static Registry {
     static MOD_REGISTRY: OnceLock<Registry> = OnceLock::new();
     static MODPACK_REGISTRY: OnceLock<Registry> = OnceLock::new();
     match kind {
-        NameKind::Mod => MOD_REGISTRY.get_or_init(|| Registry::parse(MODS, kind)),
+        NameKind::Mod => MOD_REGISTRY.get_or_init(|| Registry::parse(&read_mod_catalog(), kind)),
         NameKind::Modpack => MODPACK_REGISTRY.get_or_init(|| Registry::parse(MODPACKS, kind)),
     }
 }
@@ -410,7 +419,11 @@ mod tests {
     fn pinned_resources_are_complete_and_match_recorded_checksums() {
         let metadata: serde_json::Value =
             serde_json::from_str(include_str!("../../resources/hmcl/source.json")).unwrap();
-        for (data, kind, file) in [(MODS, NameKind::Mod, 0), (MODPACKS, NameKind::Modpack, 1)] {
+        let mods = read_mod_catalog();
+        for (data, kind, file) in [
+            (mods.as_str(), NameKind::Mod, 0),
+            (MODPACKS, NameKind::Modpack, 1),
+        ] {
             let registry = Registry::parse(data, kind);
             assert_eq!(
                 registry.records.len(),

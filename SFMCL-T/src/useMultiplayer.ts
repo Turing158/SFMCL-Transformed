@@ -70,7 +70,7 @@ export function useMultiplayer() {
   );
   const [service, setService] = useSessionState<MultiplayerService>(
     "useMultiplayer.service",
-    "official",
+    "terracotta",
   );
   const [roomName, setRoomName] = useSessionState(
     "useMultiplayer.roomName",
@@ -84,6 +84,10 @@ export function useMultiplayer() {
   const [hostLaunchId, setHostLaunchId] = useSessionState(
     "useMultiplayer.hostLaunchId",
     "",
+  );
+  const [hostChosen, setHostChosen] = useSessionState(
+    "useMultiplayer.hostChosen",
+    false,
   );
   // Credentials stay in memory; never persist or log the draft.
   const [drafts, setDrafts] = useSessionState("useMultiplayer.invitations", {
@@ -106,7 +110,7 @@ export function useMultiplayer() {
   const [inspecting, setInspecting] = useState(false);
   const [loading, setLoading] = useState(desktop);
   const [statusUnavailable, setStatusUnavailable] = useState(false);
-  const [checkingPort, setCheckingPort] = useState(false);
+  const [portAction, setPortAction] = useState<"check" | "fill" | null>(null);
   const statusErrorReported = useRef(false);
   const reportedSessionError = useRef("");
   const pending = useRef(false);
@@ -153,7 +157,7 @@ export function useMultiplayer() {
       generation.current++;
       previewGeneration.current++;
       portGeneration.current++;
-      setCheckingPort(false);
+      setPortAction(null);
       setInspecting(false);
     };
   }, [active, refresh]);
@@ -208,18 +212,29 @@ export function useMultiplayer() {
     setDrafts((previous) => ({ ...previous, [service]: value }));
     setPreview(null);
   }
+  function clearPortAction() {
+    portGeneration.current++;
+    setPortAction(null);
+  }
+  function changeMode(value: "create" | "join") {
+    clearPortAction();
+    setMode(value);
+  }
   function changeService(value: MultiplayerService) {
     previewGeneration.current++;
     setInspecting(false);
     setService(value);
-    portGeneration.current++;
-    setCheckingPort(false);
+    clearPortAction();
     setPreview(null);
   }
+  function changeHostLaunch(id: string) {
+    clearPortAction();
+    setHostLaunchId(id);
+    setHostChosen(!!id);
+  }
   function changePort(value: string) {
-    portGeneration.current++;
+    clearPortAction();
     setPort(value);
-    setCheckingPort(false);
   }
   async function inspect() {
     if (inspecting) return;
@@ -255,7 +270,7 @@ export function useMultiplayer() {
   async function checkPort() {
     if (!validatePort()) return;
     const request = ++portGeneration.current;
-    setCheckingPort(true);
+    setPortAction("check");
     try {
       const result = await api<{ reachable: boolean }>(
         "multiplayer.check-local-port",
@@ -268,12 +283,35 @@ export function useMultiplayer() {
     } catch {
       if (request === portGeneration.current) reportError("检查失败，请重试");
     } finally {
-      if (request === portGeneration.current) setCheckingPort(false);
+      if (request === portGeneration.current) setPortAction(null);
+    }
+  }
+  async function fillPort() {
+    const request = ++portGeneration.current;
+    setPortAction("fill");
+    try {
+      const result = await api<{ launchId: string; port: number } | null>(
+        "multiplayer.detect-lan-port",
+        { launchId: hostChosen ? hostLaunchId : undefined },
+      );
+      if (request !== portGeneration.current) return;
+      if (result) {
+        setHostLaunchId(result.launchId);
+        if (result.launchId !== hostLaunchId) setHostChosen(false);
+        setPort(String(result.port));
+      } else {
+        reportError("请先启动游戏进入存档并开启局域网");
+      }
+    } catch {
+      if (request === portGeneration.current)
+        reportError("无法自动填写游戏端口，请重试");
+    } finally {
+      if (request === portGeneration.current) setPortAction(null);
     }
   }
   return {
     mode,
-    setMode,
+    changeMode,
     service,
     changeService,
     inspecting,
@@ -286,7 +324,7 @@ export function useMultiplayer() {
     server,
     setServer,
     hostLaunchId,
-    setHostLaunchId,
+    changeHostLaunch,
     invitation,
     changeInvitation,
     oldRoom,
@@ -301,8 +339,9 @@ export function useMultiplayer() {
     busy,
     action,
     refresh,
-    checkingPort,
+    portAction,
     validatePort,
     checkPort,
+    fillPort,
   };
 }

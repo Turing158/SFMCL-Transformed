@@ -347,6 +347,15 @@ async fn dispatch(app: tauri::AppHandle, r: Arc<Runtime>, op: &str, p: Value) ->
         "multiplayer.check-local-port" => Ok(serde_json::to_value(
             sfmcl_t_core::multiplayer::check_local_port(decode(p)?).await?,
         )?),
+        "multiplayer.detect-lan-port" => Ok(json!(
+            sfmcl_t_core::multiplayer::detect_lan_port(
+                &r.jobs,
+                &r.directory,
+                &r.settings.get(),
+                p["launchId"].as_str(),
+            )
+            .await?
+        )),
         "bootstrap" => Ok(
             json!({"settings":r.settings.get(),"players":r.accounts.list(),"dataDir":r.directory,"defaultDownloadCacheDir":r.directory.join("downloads").join("cache"),"backgroundPath":sfmcl_t_core::notices::background(&r.directory,&r.settings.get()),"version":env!("CARGO_PKG_VERSION"),"localDataResult":app.try_state::<crate::local_data::DataManager>().and_then(|manager| manager.result.clone())}),
         ),

@@ -76,6 +76,7 @@ try {
       exact: true,
     });
   await nav("联机");
+  await page.getByRole("tab", { name: "SFMCL联机", exact: true }).click();
   await expect(option()).toBeEnabled();
   await expect(option()).not.toBeChecked();
   await expect(page.locator(".multiplayer-offline-lan small")).toHaveCount(0);

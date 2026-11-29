@@ -13,7 +13,9 @@ import {
   RefreshCw,
   Upload,
   SlidersHorizontal,
+  ScanSearch,
   ShieldCheck,
+  TextCursorInput,
   UserRound,
   X,
 } from "lucide-react";
@@ -59,6 +61,24 @@ const routes: Record<string, string> = {
 const formatOfficialCode = (value: string) =>
   `${value.slice(0, 4)}-${value.slice(4)}`;
 
+const serviceTabs = [
+  {
+    value: "terracotta",
+    label: "陶瓦联机",
+    icon: <Blocks size={17} />,
+  },
+  {
+    value: "official",
+    label: "SFMCL联机",
+    icon: <ShieldCheck size={17} />,
+  },
+  {
+    value: "custom",
+    label: "自定义",
+    icon: <SlidersHorizontal size={17} />,
+  },
+];
+
 export function Multiplayer() {
   const app = useApp();
   const tasks = useTasks();
@@ -89,10 +109,12 @@ export function Multiplayer() {
   const official = service === "official";
   const terracotta = service === "terracotta";
   const custom = service === "custom";
+  const compactGuestRoom = inSession && !hosting && (official || terracotta);
   const unsupported = terracotta && !!s.terracottaUnavailable;
   const canCreate =
     !locked &&
     !unsupported &&
+    mp.portAction !== "fill" &&
     (terracotta || usingHostGame
       ? !!hostContext?.running
       : !!version && !!player);
@@ -127,7 +149,7 @@ export function Multiplayer() {
       s.state !== "idle" ||
       !!s.sessionId);
   const serviceContent = useTabContentTransition(
-    official ? 0 : terracotta ? 1 : 2,
+    serviceTabs.findIndex((tab) => tab.value === service),
     !inSession,
   );
   const roomContent = useTabContentTransition(hosting ? 0 : 1, !inSession);
@@ -364,23 +386,7 @@ export function Multiplayer() {
                 onValueChange={(value) =>
                   mp.changeService(value as MultiplayerService)
                 }
-                items={[
-                  {
-                    value: "official",
-                    label: "SFMCL联机",
-                    icon: <ShieldCheck size={17} />,
-                  },
-                  {
-                    value: "terracotta",
-                    label: "陶瓦联机",
-                    icon: <Blocks size={17} />,
-                  },
-                  {
-                    value: "custom",
-                    label: "自定义",
-                    icon: <SlidersHorizontal size={17} />,
-                  },
-                ]}
+                items={serviceTabs}
               />
             </div>
           </div>
@@ -396,6 +402,7 @@ export function Multiplayer() {
         <section
           className="multiplayer-room panel has-surface"
           aria-label={inSession ? "当前房间" : "房间准备"}
+          data-compact-guest={compactGuestRoom ? service : undefined}
         >
           <PixelFrame />
           {inSession ? (
@@ -427,10 +434,16 @@ export function Multiplayer() {
               {scanning && (
                 <p>请在目标世界中选择「对局域网开放」，启动器会继续查找。</p>
               )}
-              {terracotta && !hosting && s.worldOpen && (
-                <p>
-                  在游戏的多人游戏列表中双击「陶瓦联机大厅」，或使用下方地址直连。
-                </p>
+              {compactGuestRoom && s.worldOpen && (terracotta || s.address) && (
+                <ErrorBanner
+                  message={
+                    terracotta
+                      ? "在游戏的多人游戏列表中双击「陶瓦联机大厅」，或使用下方地址直连。"
+                      : "复制连接，在 多人游戏 - 添加服务器/直接连接 - 服务器地址 中输入（粘贴）以下连接即可与小伙伴游玩啦！"
+                  }
+                  tone="info"
+                  compact
+                />
               )}
               {!hosting && (!terracotta || s.address) && (
                 <div className="multiplayer-address">
@@ -572,7 +585,7 @@ export function Multiplayer() {
                 label="联机方式"
                 value={hosting ? "create" : "join"}
                 onValueChange={(value) =>
-                  !s.role && mp.setMode(value as "create" | "join")
+                  !s.role && mp.changeMode(value as "create" | "join")
                 }
                 items={[
                   {
@@ -632,7 +645,7 @@ export function Multiplayer() {
                         <Select
                           id={`${id}-host-game`}
                           value={hostLaunch?.id || ""}
-                          onValueChange={mp.setHostLaunchId}
+                          onValueChange={mp.changeHostLaunch}
                           disabled={locked}
                           placeholder="选择用于创建房间的游戏"
                           animateValue
@@ -689,7 +702,7 @@ export function Multiplayer() {
                               onChange={(event) =>
                                 mp.changePort(event.target.value)
                               }
-                              disabled={preparing || mp.checkingPort}
+                              disabled={preparing || mp.portAction === "check"}
                               pattern="[0-9]{1,5}"
                               inputMode="numeric"
                               maxLength={5}
@@ -697,15 +710,26 @@ export function Multiplayer() {
                               autoComplete="off"
                             />
                             <Button
-                              disabled={locked || mp.checkingPort}
+                              disabled={locked || !!mp.portAction}
                               onClick={() => void mp.checkPort()}
                             >
-                              {mp.checkingPort ? (
+                              {mp.portAction === "check" ? (
                                 <LoaderCircle size={16} className="spin" />
                               ) : (
-                                <Network size={16} />
+                                <ScanSearch size={16} aria-hidden="true" />
                               )}
-                              {mp.checkingPort ? "检查中…" : "检查端口"}
+                              {mp.portAction === "check" ? "检查中…" : "检查端口"}
+                            </Button>
+                            <Button
+                              disabled={locked || !!mp.portAction}
+                              onClick={() => void mp.fillPort()}
+                            >
+                              {mp.portAction === "fill" ? (
+                                <LoaderCircle size={16} className="spin" />
+                              ) : (
+                                <TextCursorInput size={16} aria-hidden="true" />
+                              )}
+                              {mp.portAction === "fill" ? "识别中…" : "自动填写"}
                             </Button>
                           </div>
                         </div>
