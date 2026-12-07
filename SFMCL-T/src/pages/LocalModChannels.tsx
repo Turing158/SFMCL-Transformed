@@ -89,6 +89,7 @@ export function LocalModChannels({
             {pending === source && (
               <LoaderCircle
                 className="local-mod-channel-loading"
+                data-essential-motion
                 size={10}
                 aria-hidden="true"
               />

@@ -11,6 +11,11 @@ import type { BufferGeometry, Material, Mesh } from "three";
 import type { CameraPose } from "./playerPreview";
 import { player3dFpsMin, player3dFpsMax } from "./playerPreview";
 import type { Player3DAction } from "./player3dActions";
+import {
+  interfaceMotionDuration,
+  interfaceMotionEnabled,
+  subscribeInterfaceMotion,
+} from "./interfaceMotion";
 
 // Diagnostics are available only in development, never in the product UI.
 export const diagnostics = {
@@ -146,6 +151,12 @@ export class Player3DRenderer {
       this.removeListeners.push(() =>
         document.removeEventListener("visibilitychange", visibility),
       );
+      this.removeListeners.push(
+        subscribeInterfaceMotion(() => {
+          this.animationTime = undefined;
+          this.invalidate();
+        }),
+      );
       diagnostics.created++;
       diagnostics.active++;
       diagnostics.maxActive = Math.max(
@@ -207,7 +218,7 @@ export class Player3DRenderer {
     )
       return false;
     const now = performance.now();
-    const animation = this.viewer.animation;
+    const animation = interfaceMotionEnabled() ? this.viewer.animation : null;
     if (animation && !animation.paused) {
       // Use our capped render loop, with no elapsed hidden/zero-size time.
       const delta =
@@ -217,7 +228,10 @@ export class Player3DRenderer {
               Math.max(0.1, 2 / this.frameRate),
               (now - this.animationTime) / 1000,
             );
-      animation.update(this.viewer.playerObject, delta);
+      animation.update(
+        this.viewer.playerObject,
+        interfaceMotionDuration(delta),
+      );
       this.animationTime = now;
     }
     this.viewer.renderer.render(this.viewer.scene, this.viewer.camera);

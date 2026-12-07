@@ -1,3 +1,4 @@
+import { animateInterface, interfaceMotionReduced } from "./interfaceMotion";
 import { useLayoutEffect, useRef } from "react";
 import type { RefObject } from "react";
 
@@ -66,7 +67,7 @@ export function useVersionPickerPopup(
       panel.style.transformOrigin = `${Math.max(0, Math.min(width, rect.left + rect.width / 2 - x))}px ${upward ? "bottom" : "top"}`;
       panel.style.setProperty(
         "--launch-picker-offset",
-        upward ? "8px" : "-8px",
+        upward ? "10px" : "-10px",
       );
     };
     position();
@@ -97,7 +98,7 @@ export function useVersionPickerPopup(
     const style = getComputedStyle(panel);
     const collapsed = {
       opacity: 0,
-      transform: `translateY(${style.getPropertyValue("--launch-picker-offset").trim()}) scale(0.96)`,
+      transform: `translateY(${style.getPropertyValue("--launch-picker-offset").trim()})`,
       filter: "drop-shadow(0 0 0 transparent) drop-shadow(0 0 0 transparent)",
     };
     // Preserve the painted frame when an opening/closing animation reverses.
@@ -110,21 +111,27 @@ export function useVersionPickerPopup(
           }
         : collapsed;
     motion.current?.cancel();
-    const animation = panel.animate(
-      [
-        from,
-        open
-          ? {
-              opacity: 1,
-              transform: "translateY(0) scale(1)",
-              filter: style.getPropertyValue("--launch-picker-shadow").trim(),
-            }
-          : collapsed,
-      ],
+    const reduced = interfaceMotionReduced();
+    const animation = animateInterface(
+      panel,
+      reduced
+        ? [{ opacity: from.opacity }, { opacity: open ? 1 : 0 }]
+        : [
+            from,
+            open
+              ? {
+                  opacity: 1,
+                  transform: "translateY(0)",
+                  filter: style
+                    .getPropertyValue("--launch-picker-shadow")
+                    .trim(),
+                }
+              : collapsed,
+          ],
       {
         id: "sfmcl-t-version-picker",
-        duration: open ? 240 : 180,
-        easing: "cubic-bezier(0.22, 0.8, 0.25, 1)",
+        duration: open ? 240 : 160,
+        easing: reduced ? "ease-out" : "steps(6, end)",
         fill: "both",
       },
     );

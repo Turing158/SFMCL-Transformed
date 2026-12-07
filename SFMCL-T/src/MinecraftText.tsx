@@ -4,18 +4,20 @@ import {
   type MinecraftTextRun,
 } from "./minecraftFormatting";
 import "./minecraft-text.css";
+import { useInterfaceMotion } from "./useInterfaceMotion";
 
 const glyphs = Array.from(
   "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789!@#$%&*+=?<>|/\\[]{}.,:;_-方块星光森林天空世界山水火木石矿云雨雪风金银铜钻红绿蓝黄紫黑白◆◇■□▲△",
 );
 
 function ObfuscatedText({ text }: { text: string }) {
+  const motion = useInterfaceMotion();
   const root = useRef<HTMLSpanElement>(null);
   const characters = useMemo(() => Array.from(text), [text]);
   const [scrambled, setScrambled] = useState<string[]>([]);
   useLayoutEffect(() => {
     const element = root.current;
-    if (!element) return;
+    if (!element || motion === "off") return;
     const context = document.createElement("canvas").getContext("2d");
     const style = getComputedStyle(element);
     if (context)
@@ -38,9 +40,10 @@ function ObfuscatedText({ text }: { text: string }) {
     shuffle();
     const timer = window.setInterval(() => {
       if (!document.hidden && element.getClientRects().length) shuffle();
-    }, 80);
+    }, motion === "reduced" ? 160 : 80);
     return () => window.clearInterval(timer);
-  }, [characters]);
+  }, [characters, motion]);
+  if (motion === "off") return text;
   return (
     <span ref={root} className="minecraft-obfuscated">
       <span className="sr-only">{text}</span>

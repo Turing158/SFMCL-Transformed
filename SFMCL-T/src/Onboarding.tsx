@@ -12,6 +12,12 @@ import { ArrowRight, Check } from "lucide-react";
 import { appIcon } from "./branding";
 import { Button, PixelFrame } from "./components";
 import { useApp } from "./store";
+import {
+  interfaceMotionDuration,
+  interfaceMotionEnabled,
+  interfaceMotionTravel,
+} from "./interfaceMotion";
+import { useInterfaceMotion } from "./useInterfaceMotion";
 import { thirdPartyOAuthEnabled } from "./playerLoginAvailability";
 import type { NavigationEntry } from "./navigation";
 import "./onboarding.css";
@@ -359,7 +365,6 @@ function TourDialog({
     } | null = null;
     let destination = "";
     let previous = JSON.stringify(currentLayout.current);
-    const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)");
     const publish = (value: MotionLayout) => {
       const key = JSON.stringify(value);
       if (key === previous) return;
@@ -431,23 +436,26 @@ function TourDialog({
         },
       };
       const key = JSON.stringify(next);
-      if (!currentLayout.current) {
+      const motion = interfaceMotionEnabled();
+      if (!motion) {
+        transition = null;
+      } else if (!currentLayout.current) {
         transition = {
           from: {
             card: {
               ...next.card,
-              top: next.card.top + (reducedMotion.matches ? 6 : 18),
+              top: next.card.top + 18 * interfaceMotionTravel(),
             },
             rects: [],
           },
           started: now,
-          duration: reducedMotion.matches ? 120 : 260,
+          duration: interfaceMotionDuration(260),
         };
       } else if (key !== destination && !transition && key !== previous) {
         transition = {
           from: currentLayout.current,
           started: now,
-          duration: reducedMotion.matches ? 160 : 380,
+          duration: interfaceMotionDuration(380),
         };
       }
       destination = key;
@@ -465,10 +473,12 @@ function TourDialog({
       // The clock survives step changes so early input never restarts the fade.
       if (currentOpacity.current < 1) {
         entryStarted.current ??= now;
-        const progress = Math.min(
-          1,
-          (now - entryStarted.current) / (reducedMotion.matches ? 120 : 260),
-        );
+        const progress = motion
+          ? Math.min(
+              1,
+              (now - entryStarted.current) / interfaceMotionDuration(260),
+            )
+          : 1;
         currentOpacity.current = 1 - (1 - progress) ** 3;
         setOpacity(currentOpacity.current);
         if (progress >= 1) setEntering(false);
@@ -480,15 +490,17 @@ function TourDialog({
     return () => cancelAnimationFrame(frame);
   }, [index, step, closing]);
 
+  const motion = useInterfaceMotion();
   useLayoutEffect(() => {
     if (!closing) return;
+    if (motion === "off") {
+      exitCallback.current();
+      return;
+    }
     const from = currentLayout.current;
     const fromOpacity = currentOpacity.current;
-    const reducedMotion = window.matchMedia(
-      "(prefers-reduced-motion: reduce)",
-    ).matches;
     const to = from && {
-      card: { ...from.card, top: from.card.top + (reducedMotion ? 6 : 18) },
+      card: { ...from.card, top: from.card.top + 18 * interfaceMotionTravel() },
       rects: [],
     };
     let frame = 0;
@@ -497,7 +509,7 @@ function TourDialog({
       started ??= now;
       const progress = Math.min(
         1,
-        (now - started) / (reducedMotion ? 120 : 220),
+        (now - started) / interfaceMotionDuration(220),
       );
       if (from && to) {
         const value = interpolateLayout(from, to, progress);
@@ -512,7 +524,7 @@ function TourDialog({
     };
     frame = requestAnimationFrame(animate);
     return () => cancelAnimationFrame(frame);
-  }, [closing]);
+  }, [closing, motion]);
 
   const measured = measuredIndex === index;
   useEffect(() => {

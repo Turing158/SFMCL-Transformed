@@ -1,3 +1,4 @@
+import { animateInterface } from "./interfaceMotion";
 import { useLayoutEffect, useRef, useState } from "react";
 import type { HTMLAttributes, ReactNode } from "react";
 import type { PointerReorderOptions } from "./usePointerReorder";
@@ -195,7 +196,8 @@ export function AnimatedNoticeList<T>({
       const targetGap = getComputedStyle(row).paddingBottom;
       const leaving = entry.phase === "exiting";
       const animations = [
-        row.animate(
+        animateInterface(
+          row,
           [
             {
               height: `${previous || leaving ? height : 0}px`,
@@ -208,7 +210,8 @@ export function AnimatedNoticeList<T>({
           ],
           { ...timing, id: "sfmcl-t-notice-list-height" },
         ),
-        content.animate(
+        animateInterface(
+          content,
           [
             {
               opacity: previous ? opacity : leaving ? 1 : 0,

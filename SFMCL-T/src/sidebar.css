@@ -46,7 +46,7 @@
 }
 .sidebar .surface-frame::before,
 .sidebar .surface-frame::after {
-  transition: background-color 180ms;
+  transition: background-color calc(180ms * var(--interface-motion-scale, 1));
 }
 .sidebar button:focus-visible {
   outline: 3px solid var(--sidebar-tip);
@@ -142,9 +142,10 @@
   color: var(--sidebar-muted);
   text-align: left;
   transition:
-    --surface-depth 160ms cubic-bezier(0.32, 0.72, 0, 1),
-    color 180ms,
-    opacity 220ms ease;
+    --surface-depth calc(160ms * var(--interface-motion-scale, 1))
+      cubic-bezier(0.32, 0.72, 0, 1),
+    color calc(180ms * var(--interface-motion-scale, 1)),
+    opacity calc(220ms * var(--interface-motion-scale, 1)) ease;
 }
 .sidebar nav button.has-surface {
   --surface-edge: transparent;
@@ -160,7 +161,8 @@
   padding-left: calc(4px + 12px * var(--rail-open));
   font-size: 13px;
   font-weight: 500;
-  animation: rail-enter 240ms cubic-bezier(0.32, 0.72, 0, 1) both;
+  animation: rail-enter calc(240ms * var(--interface-motion-scale, 1))
+    cubic-bezier(0.32, 0.72, 0, 1) both;
 }
 .sidebar :is(.nav-copy, .profile-copy, .task-copy) {
   flex: var(--rail-open) 1 auto;
@@ -200,19 +202,19 @@
   color: var(--on-accent);
 }
 .sidebar nav button:nth-child(2) {
-  animation-delay: 35ms;
+  animation-delay: calc(35ms * var(--interface-motion-scale, 1));
 }
 .sidebar nav button:nth-child(3) {
-  animation-delay: 70ms;
+  animation-delay: calc(70ms * var(--interface-motion-scale, 1));
 }
 .sidebar nav button:nth-child(4) {
-  animation-delay: 105ms;
+  animation-delay: calc(105ms * var(--interface-motion-scale, 1));
 }
 .sidebar nav button:nth-child(5) {
-  animation-delay: 140ms;
+  animation-delay: calc(140ms * var(--interface-motion-scale, 1));
 }
 .sidebar nav button:nth-child(6) {
-  animation-delay: 175ms;
+  animation-delay: calc(175ms * var(--interface-motion-scale, 1));
 }
 .sidebar .nav-count {
   --surface-shape: var(--corner-badge);
@@ -238,7 +240,8 @@
     monospace;
 }
 .sidebar .nav-count > .surface-frame::after {
-  animation: rail-badge-pulse 2.4s ease-in-out infinite;
+  animation: rail-badge-pulse calc(2.4s * var(--interface-motion-loop-scale, 1))
+    ease-in-out infinite;
 }
 .sidebar-bottom {
   display: grid;
@@ -279,7 +282,7 @@
     var(--sidebar),
     transparent
   );
-  transition: opacity 280ms ease-in-out;
+  transition: opacity calc(280ms * var(--interface-motion-scale, 1)) ease-in-out;
 }
 .sidebar-favorites-viewport::before {
   top: 0;
@@ -325,7 +328,7 @@
   outline-offset: -1px;
   touch-action: none;
   user-select: none;
-  transition: opacity 220ms ease;
+  transition: opacity calc(220ms * var(--interface-motion-scale, 1)) ease;
 }
 .sidebar-favorites-viewport:hover > .sidebar-favorites-scrollbar,
 .sidebar-favorites-scrollbar:is(
@@ -349,7 +352,8 @@
   border-radius: 2px;
   background: color-mix(in srgb, var(--sidebar-tip) 40%, transparent);
   background-clip: padding-box;
-  transition: background-color 180ms ease;
+  transition: background-color calc(180ms * var(--interface-motion-scale, 1))
+    ease;
 }
 .sidebar-favorites-scrollbar:is(:hover, :focus-visible)
   .sidebar-favorites-scrollbar-thumb {
@@ -385,8 +389,8 @@
   color: var(--sidebar-muted);
   background: transparent;
   transition:
-    color 180ms,
-    opacity 220ms ease;
+    color calc(180ms * var(--interface-motion-scale, 1)),
+    opacity calc(220ms * var(--interface-motion-scale, 1)) ease;
 }
 .sidebar
   .sidebar-favorite:not(.active):is(:hover, :focus-visible):not(:disabled) {
@@ -440,7 +444,7 @@
 }
 .sidebar.rail-collapsed .sidebar-favorite-copy {
   visibility: hidden;
-  transition-delay: 240ms;
+  transition-delay: calc(240ms * var(--interface-motion-scale, 1));
 }
 .sidebar:has(.sidebar-favorites-space) .sidebar-bottom {
   /* Together with the sidebar's 10px gap this leaves the normal 12px spacing. */
@@ -518,7 +522,8 @@
   width: 30px;
   height: 30px;
   color: var(--chrome-accent);
-  transition: color 320ms cubic-bezier(0.22, 0.8, 0.25, 1);
+  transition: color calc(320ms * var(--interface-motion-scale, 1))
+    cubic-bezier(0.22, 0.8, 0.25, 1);
 }
 .sidebar-progress:is(
   [data-status="paused"],
@@ -677,8 +682,8 @@
   opacity: 0;
   pointer-events: none;
   transition:
-    opacity 160ms,
-    color 180ms;
+    opacity calc(160ms * var(--interface-motion-scale, 1)),
+    color calc(180ms * var(--interface-motion-scale, 1));
 }
 .sidebar .brand-logo:hover .sidebar-collapse:not(:disabled),
 .sidebar .sidebar-collapse:focus-visible {
@@ -704,10 +709,13 @@
   rotate: 0deg;
   scale: 1;
   transition:
-    transform 200ms cubic-bezier(0.32, 0.72, 0, 1),
-    rotate 180ms cubic-bezier(0.32, 0.72, 0, 1),
-    scale 180ms cubic-bezier(0.32, 0.72, 0, 1),
-    opacity 160ms;
+    transform calc(200ms * var(--interface-motion-scale, 1))
+      cubic-bezier(0.32, 0.72, 0, 1),
+    rotate calc(180ms * var(--interface-motion-scale, 1))
+      cubic-bezier(0.32, 0.72, 0, 1),
+    scale calc(180ms * var(--interface-motion-scale, 1))
+      cubic-bezier(0.32, 0.72, 0, 1),
+    opacity calc(160ms * var(--interface-motion-scale, 1));
 }
 .sidebar .brand:hover .brand-mark,
 .sidebar .profile-button:hover:not(:disabled) .avatar,
@@ -730,7 +738,7 @@
 /* The effective class includes both the manual preference and the media query. */
 .sidebar.rail-collapsed :is(.profile-copy, .task-copy, .brand-copy, .nav-copy) {
   visibility: hidden;
-  transition-delay: 240ms;
+  transition-delay: calc(240ms * var(--interface-motion-scale, 1));
 }
 .sidebar.rail-collapsed .nav-count {
   position: absolute;

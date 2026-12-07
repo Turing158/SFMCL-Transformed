@@ -391,7 +391,7 @@ export function Versions() {
           loading={showAll && all.loading}
         >
           {showAll && all.loading ? (
-            <div className="versions-loading">
+            <div className="versions-loading" data-essential-motion>
               <div className="versions-loading-status" role="status">
                 <LoaderCircle
                   className="versions-loading-spinner"

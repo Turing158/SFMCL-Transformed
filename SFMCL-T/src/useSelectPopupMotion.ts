@@ -1,3 +1,4 @@
+import { animateInterface, interfaceMotionReduced } from "./interfaceMotion";
 import { useLayoutEffect, useRef } from "react";
 import type { RefObject } from "react";
 
@@ -42,12 +43,21 @@ export function useSelectPopupMotion(
           }
         : collapsed;
     popupMotion.current?.cancel();
-    const animation = panel.animate([from, open ? expanded : collapsed], {
-      id: "sfmcl-t-select-popup",
-      duration: open ? 220 : 160,
-      easing: "cubic-bezier(0.22, 0.8, 0.25, 1)",
-      fill: "both",
-    });
+    const animation = animateInterface(
+      panel,
+      interfaceMotionReduced()
+        ? [
+            { opacity: from.opacity, clipPath: expanded.clipPath },
+            { opacity: open ? 1 : 0, clipPath: expanded.clipPath },
+          ]
+        : [from, open ? expanded : collapsed],
+      {
+        id: "sfmcl-t-select-popup",
+        duration: open ? 220 : 160,
+        easing: "cubic-bezier(0.22, 0.8, 0.25, 1)",
+        fill: "both",
+      },
+    );
     popupMotion.current = animation;
     animation.onfinish = () => {
       if (popupMotion.current !== animation) return;

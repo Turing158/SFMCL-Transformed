@@ -40,8 +40,10 @@ import { gameDirectoryName, gameDirectoryPath } from "./gameDirectories";
 import { useApp } from "./store";
 import { useTasks } from "./tasks";
 import { FooterText } from "./FooterText";
+import { animateInterface } from "./interfaceMotion";
 import { useLaunchDisclosure } from "./useLaunchDisclosure";
 import { useVersionPickerPopup } from "./useVersionPickerPopup";
+import { VersionSwitchButton } from "./VersionSwitchButton";
 import type { Tasks, Version } from "./types";
 import "./launch-dock.css";
 
@@ -79,15 +81,17 @@ function LaunchButton({
       onClick={(event) => {
         // Native clicks cover pointer, touch and keyboard activation alike.
         feedback.current?.cancel();
-        feedback.current =
-          pulse.current?.animate(
-            [
-              { opacity: 0, transform: "scale(0.12, 0.55)" },
-              { opacity: 1, transform: "scale(0.36, 1)", offset: 0.2 },
-              { opacity: 0, transform: "scale(1, 1)" },
-            ],
-            { duration: 300, easing: "steps(8, end)" },
-          ) ?? null;
+        feedback.current = pulse.current
+          ? animateInterface(
+              pulse.current,
+              [
+                { opacity: 0, transform: "scale(0.12, 0.55)" },
+                { opacity: 1, transform: "scale(0.36, 1)", offset: 0.2 },
+                { opacity: 0, transform: "scale(1, 1)" },
+              ],
+              { duration: 300, easing: "steps(8, end)" },
+            )
+          : null;
         onClick?.(event);
       }}
     >
@@ -616,6 +620,7 @@ export function LaunchDock({
   }
 
   const canCancel = locked && mode !== "running";
+  const SwitchButton = locked ? LaunchButton : VersionSwitchButton;
   const showPicker = () => {
     if (locked || app.busy || requestInFlight.current) return;
     if (localError) app.clearError();
@@ -747,7 +752,7 @@ export function LaunchDock({
               </div>
             </div>
             <div ref={actions} className="launch-actions">
-              <LaunchButton
+              <SwitchButton
                 className="launch-switch"
                 aria-haspopup={!locked ? "dialog" : undefined}
                 aria-expanded={!locked ? pickerOpen : undefined}
@@ -770,10 +775,8 @@ export function LaunchDock({
                   <X size={16} />
                 ) : mode === "running" ? (
                   <Plus size={16} />
-                ) : (
-                  <ChevronUp size={16} />
-                )}
-              </LaunchButton>
+                ) : null}
+              </SwitchButton>
               <LaunchButton
                 primary
                 className="launch-primary"

@@ -32,18 +32,24 @@
 .multiplayer-page button {
   cursor: pointer;
   transition:
-    --surface-depth 220ms var(--multiplayer-motion-easing),
-    transform 220ms var(--multiplayer-motion-easing),
-    scale 220ms var(--multiplayer-motion-easing),
-    filter 220ms ease,
-    color 220ms ease,
-    opacity 220ms ease,
-    outline-color 180ms ease,
-    outline-offset 220ms var(--multiplayer-motion-easing);
+    --surface-depth calc(220ms * var(--interface-motion-scale, 1))
+      var(--multiplayer-motion-easing),
+    transform calc(220ms * var(--interface-motion-scale, 1))
+      var(--multiplayer-motion-easing),
+    scale calc(220ms * var(--interface-motion-scale, 1))
+      var(--multiplayer-motion-easing),
+    filter calc(220ms * var(--interface-motion-scale, 1)) ease,
+    color calc(220ms * var(--interface-motion-scale, 1)) ease,
+    opacity calc(220ms * var(--interface-motion-scale, 1)) ease,
+    outline-color calc(180ms * var(--interface-motion-scale, 1)) ease,
+    outline-offset calc(220ms * var(--interface-motion-scale, 1))
+      var(--multiplayer-motion-easing);
 }
 .multiplayer-page
   :is(button, input, textarea):not([type="hidden"], [role="tab"]) {
-  animation: multiplayer-control-in 320ms var(--multiplayer-motion-easing);
+  animation: multiplayer-control-in
+    calc(320ms * var(--interface-motion-scale, 1))
+    var(--multiplayer-motion-easing);
 }
 .multiplayer-page
   button:is(:hover, :focus-visible):not(:disabled, .collapsible-panel-toggle) {
@@ -53,7 +59,7 @@
 }
 .multiplayer-page button:active:not(:disabled, .collapsible-panel-toggle) {
   scale: 0.97;
-  transition-duration: 90ms;
+  transition-duration: calc(90ms * var(--interface-motion-scale, 1));
 }
 .multiplayer-page button:disabled {
   cursor: not-allowed;
@@ -83,12 +89,14 @@
 }
 .multiplayer-page :is(.pixel-input, .pixel-select-trigger) {
   transition:
-    --pixel-field-border 220ms ease,
-    transform 240ms var(--multiplayer-motion-easing),
-    scale 240ms var(--multiplayer-motion-easing),
-    filter 220ms ease,
-    color 220ms ease,
-    opacity 220ms ease;
+    --pixel-field-border calc(220ms * var(--interface-motion-scale, 1)) ease,
+    transform calc(240ms * var(--interface-motion-scale, 1))
+      var(--multiplayer-motion-easing),
+    scale calc(240ms * var(--interface-motion-scale, 1))
+      var(--multiplayer-motion-easing),
+    filter calc(220ms * var(--interface-motion-scale, 1)) ease,
+    color calc(220ms * var(--interface-motion-scale, 1)) ease,
+    opacity calc(220ms * var(--interface-motion-scale, 1)) ease;
 }
 .multiplayer-page
   :is(.pixel-input, .pixel-select-trigger):hover:not(:disabled) {
@@ -104,11 +112,13 @@
     drop-shadow(0 0 5px color-mix(in srgb, var(--accent), transparent 75%));
 }
 .multiplayer-page .pixel-input:focus:not(:disabled) {
-  animation: multiplayer-field-focus 280ms var(--multiplayer-motion-easing);
+  animation: multiplayer-field-focus
+    calc(280ms * var(--interface-motion-scale, 1))
+    var(--multiplayer-motion-easing);
 }
 .multiplayer-page .pixel-select-trigger:active:not(:disabled) {
   scale: 0.98;
-  transition-duration: 90ms;
+  transition-duration: calc(90ms * var(--interface-motion-scale, 1));
 }
 .multiplayer-page :is(.pixel-input, .pixel-select-trigger):disabled {
   transform: none;
@@ -116,7 +126,7 @@
   filter: none;
 }
 .multiplayer-page .pixel-input::placeholder {
-  transition: opacity 180ms ease;
+  transition: opacity calc(180ms * var(--interface-motion-scale, 1)) ease;
 }
 .multiplayer-page .pixel-input:focus::placeholder {
   opacity: 0.55;
@@ -131,24 +141,32 @@
   filter: none;
 }
 .multiplayer-page .tab-content {
-  animation: multiplayer-control-in 320ms var(--multiplayer-motion-easing);
+  animation: multiplayer-control-in
+    calc(320ms * var(--interface-motion-scale, 1))
+    var(--multiplayer-motion-easing);
   transition:
-    transform 220ms var(--multiplayer-motion-easing),
-    scale 220ms var(--multiplayer-motion-easing),
-    opacity 220ms ease;
+    transform calc(220ms * var(--interface-motion-scale, 1))
+      var(--multiplayer-motion-easing),
+    scale calc(220ms * var(--interface-motion-scale, 1))
+      var(--multiplayer-motion-easing),
+    opacity calc(220ms * var(--interface-motion-scale, 1)) ease;
 }
 .multiplayer-page .tab-items > button:disabled .tab-content {
   opacity: 0.46;
 }
 .multiplayer-page .tab-items > button:active:not(:disabled) .tab-content {
   scale: 0.97;
-  transition-duration: 90ms;
+  transition-duration: calc(90ms * var(--interface-motion-scale, 1));
 }
 .multiplayer-page .tab-items > button[aria-selected="true"] .tab-content {
-  animation: multiplayer-field-focus 280ms var(--multiplayer-motion-easing);
+  animation: multiplayer-field-focus
+    calc(280ms * var(--interface-motion-scale, 1))
+    var(--multiplayer-motion-easing);
 }
 .multiplayer-page .pixel-select-value.is-changing {
-  animation: multiplayer-control-in 240ms var(--multiplayer-motion-easing);
+  animation: multiplayer-control-in
+    calc(240ms * var(--interface-motion-scale, 1))
+    var(--multiplayer-motion-easing);
 }
 @keyframes multiplayer-control-in {
   from {
@@ -199,9 +217,11 @@
   transform: translateY(0);
   visibility: visible;
   transition:
-    grid-template-rows 320ms var(--multiplayer-motion-easing),
-    opacity 220ms ease,
-    transform 320ms var(--multiplayer-motion-easing),
+    grid-template-rows calc(320ms * var(--interface-motion-scale, 1))
+      var(--multiplayer-motion-easing),
+    opacity calc(220ms * var(--interface-motion-scale, 1)) ease,
+    transform calc(320ms * var(--interface-motion-scale, 1))
+      var(--multiplayer-motion-easing),
     visibility 0s;
 }
 .multiplayer-service-switch[data-collapsed="true"] {
@@ -210,7 +230,7 @@
   transform: translateY(-14px);
   visibility: hidden;
   pointer-events: none;
-  transition-delay: 0s, 0s, 0s, 320ms;
+  transition-delay: 0s, 0s, 0s, calc(320ms * var(--interface-motion-scale, 1));
 }
 .multiplayer-service-switch-clip {
   min-height: 0;
@@ -237,9 +257,10 @@
   justify-content: center;
   white-space: nowrap;
   transition:
-    flex-grow 280ms var(--multiplayer-motion-easing),
-    color 200ms ease,
-    opacity 200ms ease;
+    flex-grow calc(280ms * var(--interface-motion-scale, 1))
+      var(--multiplayer-motion-easing),
+    color calc(200ms * var(--interface-motion-scale, 1)) ease,
+    opacity calc(200ms * var(--interface-motion-scale, 1)) ease;
 }
 .multiplayer-service-tabs .tab-items > button[aria-selected="true"] {
   flex-grow: 1;
@@ -292,10 +313,13 @@
   color: var(--ink);
   font: 700 clamp(16px, 4.8cqi, 24px) / 1 monospace;
   transition:
-    --pixel-field-border 200ms ease,
-    transform 200ms var(--multiplayer-motion-easing),
-    filter 200ms ease;
-  animation: multiplayer-control-in 240ms var(--multiplayer-motion-easing);
+    --pixel-field-border calc(200ms * var(--interface-motion-scale, 1)) ease,
+    transform calc(200ms * var(--interface-motion-scale, 1))
+      var(--multiplayer-motion-easing),
+    filter calc(200ms * var(--interface-motion-scale, 1)) ease;
+  animation: multiplayer-control-in
+    calc(240ms * var(--interface-motion-scale, 1))
+    var(--multiplayer-motion-easing);
 }
 .multiplayer-invite-cell:hover,
 .multiplayer-invite-cell[data-active="true"] {
@@ -308,7 +332,8 @@
   width: 2px;
   height: 40%;
   background: var(--accent);
-  animation: multiplayer-invite-caret 1s step-end infinite;
+  animation: multiplayer-invite-caret
+    calc(1s * var(--interface-motion-loop-scale, 1)) step-end infinite;
 }
 .multiplayer-invite-divider {
   display: grid;
@@ -377,9 +402,9 @@
   text-shadow: none;
   animation: none;
   transition:
-    color 220ms ease,
-    text-shadow 220ms ease,
-    opacity 220ms ease;
+    color calc(220ms * var(--interface-motion-scale, 1)) ease,
+    text-shadow calc(220ms * var(--interface-motion-scale, 1)) ease,
+    opacity calc(220ms * var(--interface-motion-scale, 1)) ease;
 }
 .multiplayer-page button.multiplayer-invite-copy,
 .multiplayer-page
@@ -567,16 +592,22 @@
 .multiplayer-room .error-banner[data-tone="info"] .inline-error {
   margin-block: 0;
 }
-.multiplayer-room .error-banner[data-tone="info"] + .multiplayer-terracotta-options {
+.multiplayer-room
+  .error-banner[data-tone="info"]
+  + .multiplayer-terracotta-options {
   margin-block-start: 12px;
 }
 .multiplayer-room[data-compact-guest] > .multiplayer-session-heading {
   margin-bottom: 14px;
 }
-.multiplayer-room[data-compact-guest] .error-banner[data-tone="info"] .inline-error {
+.multiplayer-room[data-compact-guest]
+  .error-banner[data-tone="info"]
+  .inline-error {
   text-wrap: balance;
 }
-.multiplayer-room[data-compact-guest="terracotta"] .error-banner[data-tone="info"] .inline-error {
+.multiplayer-room[data-compact-guest="terracotta"]
+  .error-banner[data-tone="info"]
+  .inline-error {
   font-size: 12px;
 }
 .multiplayer-room[data-compact-guest] > .multiplayer-address {
@@ -623,8 +654,9 @@
   font-size: 13px;
   font-weight: 650;
   transition:
-    color 220ms ease,
-    transform 220ms var(--multiplayer-motion-easing);
+    color calc(220ms * var(--interface-motion-scale, 1)) ease,
+    transform calc(220ms * var(--interface-motion-scale, 1))
+      var(--multiplayer-motion-easing);
 }
 .multiplayer-field:focus-within label {
   color: var(--accent);
@@ -646,8 +678,10 @@
   align-items: center;
   column-gap: 0;
   transition:
-    grid-template-columns 320ms var(--multiplayer-motion-easing),
-    column-gap 320ms var(--multiplayer-motion-easing);
+    grid-template-columns calc(320ms * var(--interface-motion-scale, 1))
+      var(--multiplayer-motion-easing),
+    column-gap calc(320ms * var(--interface-motion-scale, 1))
+      var(--multiplayer-motion-easing);
 }
 .multiplayer-connection-row[data-mode="shared"] {
   grid-template-columns: minmax(0, 1fr) minmax(174px, 0.6fr);

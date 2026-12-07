@@ -103,7 +103,11 @@ pub(crate) fn create_main_window(
 ) -> tauri::Result<()> {
     let runtime = app.state::<Arc<commands::Runtime>>();
     let settings = runtime.settings.get();
-    let appearance = serde_json::json!({ "theme": settings.theme, "accent": settings.accent });
+    let appearance = serde_json::json!({
+        "theme": settings.theme,
+        "accent": settings.accent,
+        "interfaceMotion": settings.interface_motion,
+    });
     let session = saved
         .map(|saved| saved.ui.clone())
         .unwrap_or(serde_json::Value::Null);

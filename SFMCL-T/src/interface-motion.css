@@ -1,0 +1,36 @@
+/* Each UI transition scales its own timing so discrete changes stay instant.
+   Decorative loops slow down to avoid increasing the rate of repeated motion. */
+:root[data-interface-motion="reduced"] {
+  --interface-motion-loop-scale: 1.5;
+}
+
+/* Keep loading and progress cadence independent of the interface preset. */
+:where([data-essential-motion]) {
+  --interface-motion-scale: 1;
+  --interface-motion-loop-scale: 1;
+  --interface-motion-travel: 1;
+}
+
+/* Progress feedback stays live even when interface motion is disabled.
+   Zero-length keyframes still dispatch animationend for outgoing content. */
+:root[data-interface-motion="off"]
+  :where(
+    :not(
+      .spin,
+      .launch-primary[data-progress-active],
+      [data-essential-motion],
+      [data-essential-motion] *
+    )
+  ),
+:root[data-interface-motion="off"]
+  :where(:not([data-essential-motion], [data-essential-motion] *))::before,
+:root[data-interface-motion="off"]
+  :where(:not([data-essential-motion], [data-essential-motion] *))::after,
+:root[data-interface-motion="off"] :where(dialog)::backdrop {
+  animation-duration: 0s !important;
+  animation-delay: 0s !important;
+  animation-iteration-count: 1 !important;
+  transition-duration: 0s !important;
+  transition-delay: 0s !important;
+  scroll-behavior: auto !important;
+}

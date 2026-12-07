@@ -1,6 +1,8 @@
+import { animateInterface } from "./interfaceMotion";
 import { invoke, isTauri } from "@tauri-apps/api/core";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import {
+  adaptSurfacePose,
   readSurfacePose,
   revealDuration,
   surfaceMotionFrames,
@@ -45,14 +47,17 @@ export function initializeWindowMotion() {
     const start = animation
       ? readSurfacePose(document.body)
       : action === "show"
-        ? concealed[lastAction]
+        ? adaptSurfacePose(concealed[lastAction])
         : visibleSurface;
     animation?.cancel();
     document.documentElement.dataset.windowMotion = action;
-    animation = document.body.animate(
+    animation = animateInterface(
+      document.body,
       surfaceMotionFrames(
         start,
-        action === "show" ? visibleSurface : concealed[action],
+        action === "show"
+          ? visibleSurface
+          : adaptSurfacePose(concealed[action]),
         action === "show",
       ),
       {

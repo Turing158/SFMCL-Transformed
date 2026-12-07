@@ -40,9 +40,9 @@
   visibility: hidden;
   pointer-events: none;
   transition:
-    opacity 180ms ease,
-    color 180ms ease,
-    visibility 0s linear 180ms;
+    opacity calc(180ms * var(--interface-motion-scale, 1)) ease,
+    color calc(180ms * var(--interface-motion-scale, 1)) ease,
+    visibility 0s linear calc(180ms * var(--interface-motion-scale, 1));
 }
 .launch-dock[data-has-processes] .launch-process-toggle {
   opacity: 1;
@@ -92,7 +92,8 @@
 }
 .launch-process-card > .surface-frame::before,
 .launch-process-card > .surface-frame::after {
-  transition: background-color 220ms ease;
+  transition: background-color calc(220ms * var(--interface-motion-scale, 1))
+    ease;
 }
 .launch-process-restore {
   display: flex;
@@ -150,7 +151,7 @@
   color: var(--ink);
   font-size: 13px;
   line-height: 18px;
-  transition: color 220ms ease;
+  transition: color calc(220ms * var(--interface-motion-scale, 1)) ease;
 }
 .launch-process-copy > time {
   color: var(--muted);
@@ -167,8 +168,8 @@
   color: var(--danger);
   transform: none;
   transition:
-    color 220ms ease,
-    opacity 220ms ease;
+    color calc(220ms * var(--interface-motion-scale, 1)) ease,
+    opacity calc(220ms * var(--interface-motion-scale, 1)) ease;
 }
 .launch-process-stop::after {
   content: "";
@@ -179,7 +180,7 @@
   clip-path: var(--corner-control);
   opacity: 0;
   pointer-events: none;
-  transition: opacity 220ms ease;
+  transition: opacity calc(220ms * var(--interface-motion-scale, 1)) ease;
 }
 .launch-dock .launch-process-stop:is(:hover, :focus-visible):not(:disabled) {
   color: color-mix(in srgb, var(--danger), var(--ink) 15%);
@@ -262,7 +263,8 @@
   translate: 0 var(--launch-card-offset);
   scale: 0.98;
   transform-origin: center bottom;
-  transition: scale 240ms cubic-bezier(0.2, 0.8, 0.2, 1);
+  transition: scale calc(240ms * var(--interface-motion-scale, 1))
+    cubic-bezier(0.2, 0.8, 0.2, 1);
 }
 .launch-dock-card:hover,
 .launch-dock[data-processes-expanded] .launch-dock-card {
@@ -284,7 +286,8 @@
   gap: 15px;
 }
 .launch-dock .launch-version > .resource-icon {
-  transition: transform 180ms cubic-bezier(0.2, 0.8, 0.2, 1);
+  transition: transform calc(180ms * var(--interface-motion-scale, 1))
+    cubic-bezier(0.2, 0.8, 0.2, 1);
 }
 .launch-dock .launch-version > .resource-icon:hover {
   transform: rotate(8deg) scale(1.1);
@@ -321,12 +324,13 @@
   font-size: 11px;
   line-height: 18px;
   transition:
-    color 180ms ease,
-    transform 180ms ease;
+    color calc(180ms * var(--interface-motion-scale, 1)) ease,
+    transform calc(180ms * var(--interface-motion-scale, 1)) ease;
 }
 .launch-version-tags .badge > .surface-frame::before,
 .launch-version-tags .badge > .surface-frame::after {
-  transition: background-color 180ms ease;
+  transition: background-color calc(180ms * var(--interface-motion-scale, 1))
+    ease;
 }
 .launch-version-tags .badge:hover {
   --surface-fill: var(--soft);
@@ -356,9 +360,10 @@
   transform-origin: center;
   transition:
     var(--surface-depth-transition),
-    color 180ms ease,
-    opacity 220ms ease,
-    transform 180ms cubic-bezier(0.2, 0.8, 0.2, 1);
+    color calc(180ms * var(--interface-motion-scale, 1)) ease,
+    opacity calc(220ms * var(--interface-motion-scale, 1)) ease,
+    transform calc(180ms * var(--interface-motion-scale, 1))
+      cubic-bezier(0.2, 0.8, 0.2, 1);
 }
 .launch-dock
   .launch-actions
@@ -368,12 +373,13 @@
 .launch-dock .launch-actions > .button > .surface-frame,
 .launch-dock .launch-actions > .button > .surface-frame::before,
 .launch-dock .launch-actions > .button > .surface-frame::after {
-  transition: background-color 180ms ease;
+  transition: background-color calc(180ms * var(--interface-motion-scale, 1))
+    ease;
 }
 .launch-dock .launch-actions > .button:active:not(:disabled) {
   --surface-fill: color-mix(in srgb, var(--accent) 18%, var(--panel));
   transform: none;
-  transition-duration: 90ms;
+  transition-duration: calc(90ms * var(--interface-motion-scale, 1));
 }
 .launch-control-fx {
   position: absolute;
@@ -418,8 +424,8 @@
   background-repeat: no-repeat;
   transform: scaleX(0.86);
   transition:
-    opacity 180ms ease,
-    transform 220ms steps(4, end);
+    opacity calc(180ms * var(--interface-motion-scale, 1)) ease,
+    transform calc(220ms * var(--interface-motion-scale, 1)) steps(4, end);
 }
 .launch-switch:is(:hover, :focus-visible, [aria-expanded="true"]):not(:disabled)
   .launch-control-fx::before {
@@ -427,7 +433,8 @@
   transform: scaleX(1);
 }
 .launch-switch > svg {
-  transition: transform 220ms cubic-bezier(0.2, 0.8, 0.2, 1);
+  transition: transform calc(220ms * var(--interface-motion-scale, 1))
+    cubic-bezier(0.2, 0.8, 0.2, 1);
 }
 .launch-switch[aria-expanded="true"] > svg {
   transform: rotate(180deg);
@@ -453,13 +460,21 @@
   gap: 10px;
   transition:
     var(--surface-depth-transition),
-    transform 180ms cubic-bezier(0.2, 0.8, 0.2, 1);
+    transform calc(180ms * var(--interface-motion-scale, 1))
+      cubic-bezier(0.2, 0.8, 0.2, 1);
 }
 .launch-dock .launch-actions > .launch-primary[data-progress-active] {
   transition:
     var(--surface-depth-transition),
     --launch-button-progress 240ms linear,
-    transform 180ms cubic-bezier(0.2, 0.8, 0.2, 1);
+    transform calc(180ms * var(--interface-motion-scale, 1))
+      cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+:root[data-interface-motion="off"]
+  .launch-dock
+  .launch-actions
+  > .launch-primary[data-progress-active] {
+  transition: --launch-button-progress 240ms linear;
 }
 .launch-dock
   .launch-actions
@@ -503,7 +518,8 @@
   background: var(--launch-button-color);
   color: var(--launch-button-ink);
   clip-path: inset(0 calc(100% - var(--launch-button-progress)) 0 0);
-  transition: background-color 180ms ease;
+  transition: background-color calc(180ms * var(--interface-motion-scale, 1))
+    ease;
 }
 .launch-button-fill-label::before {
   content: attr(data-label);
@@ -611,7 +627,7 @@
   filter: var(--launch-picker-shadow);
   transition:
     var(--surface-depth-transition),
-    filter 240ms ease;
+    filter calc(240ms * var(--interface-motion-scale, 1)) ease;
 }
 :root[data-theme="dark"] .launch-version-picker.panel {
   --launch-picker-shadow-color: rgb(0 0 0 / 32%);
@@ -625,15 +641,17 @@
 .launch-version-picker button {
   transition:
     var(--surface-depth-transition),
-    transform 180ms cubic-bezier(0.22, 0.8, 0.25, 1),
-    color 180ms ease,
-    opacity 220ms ease,
-    background-color 180ms ease;
+    transform calc(180ms * var(--interface-motion-scale, 1))
+      cubic-bezier(0.22, 0.8, 0.25, 1),
+    color calc(180ms * var(--interface-motion-scale, 1)) ease,
+    opacity calc(220ms * var(--interface-motion-scale, 1)) ease,
+    background-color calc(180ms * var(--interface-motion-scale, 1)) ease;
 }
 .launch-version-picker button > .surface-frame,
 .launch-version-picker button > .surface-frame::before,
 .launch-version-picker button > .surface-frame::after {
-  transition: background-color 180ms ease;
+  transition: background-color calc(180ms * var(--interface-motion-scale, 1))
+    ease;
 }
 .launch-version-picker :is(.button, .icon-button):active:not(:disabled) {
   --surface-fill: color-mix(in srgb, var(--accent) 16%, var(--panel));
@@ -709,7 +727,7 @@
     var(--panel),
     transparent
   );
-  transition: opacity 280ms ease-in-out;
+  transition: opacity calc(280ms * var(--interface-motion-scale, 1)) ease-in-out;
 }
 .launch-version-viewport::before {
   top: 0;

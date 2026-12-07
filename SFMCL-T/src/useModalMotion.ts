@@ -1,3 +1,4 @@
+import { animateInterface, interfaceMotionReduced } from "./interfaceMotion";
 import { useCallback, useLayoutEffect, useRef } from "react";
 import type { RefObject } from "react";
 import { usePageActive } from "./PageActivity";
@@ -31,14 +32,17 @@ export function useModalMotion(
       .querySelector<HTMLElement>("[data-modal-autofocus]")
       ?.focus({ preventScroll: true });
     animations.current = [
-      dialog.animate(
-        [
-          { opacity: 0, transform: "translateY(8px) scale(0.99)" },
-          { opacity: 1, transform: "translateY(0) scale(1)" },
-        ],
+      animateInterface(
+        dialog,
+        interfaceMotionReduced()
+          ? [{ opacity: 0 }, { opacity: 1 }]
+          : [
+              { opacity: 0, transform: "translateY(8px) scale(0.99)" },
+              { opacity: 1, transform: "translateY(0) scale(1)" },
+            ],
         { id: "sfmcl-t-modal-enter", duration: 220, easing, fill: "both" },
       ),
-      dialog.animate([{ opacity: 0 }, { opacity: 1 }], {
+      animateInterface(dialog, [{ opacity: 0 }, { opacity: 1 }], {
         id: "sfmcl-t-modal-backdrop-enter",
         pseudoElement: "::backdrop",
         duration: 220,
@@ -78,8 +82,11 @@ export function useModalMotion(
     closing.current = true;
     dialog.dataset.closing = "true";
     animations.current = [
-      dialog.animate(
-        [from, { opacity: 0, transform: "translateY(8px) scale(0.98)" }],
+      animateInterface(
+        dialog,
+        interfaceMotionReduced()
+          ? [{ opacity: from.opacity }, { opacity: 0 }]
+          : [from, { opacity: 0, transform: "translateY(8px) scale(0.98)" }],
         {
           id: "sfmcl-t-modal-exit",
           duration: 180,
@@ -87,7 +94,7 @@ export function useModalMotion(
           fill: "both",
         },
       ),
-      dialog.animate([{ opacity: backdropOpacity }, { opacity: 0 }], {
+      animateInterface(dialog, [{ opacity: backdropOpacity }, { opacity: 0 }], {
         id: "sfmcl-t-modal-backdrop-exit",
         pseudoElement: "::backdrop",
         duration: 180,

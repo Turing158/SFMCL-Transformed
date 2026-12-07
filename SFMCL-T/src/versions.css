@@ -163,12 +163,12 @@
 .versions-skeleton-meta {
   width: 48%;
   height: 10px;
-  animation-delay: 120ms;
+  animation-delay: calc(120ms * var(--interface-motion-scale, 1));
 }
 .versions-skeleton-directory {
   width: 34%;
   height: 10px;
-  animation-delay: 240ms;
+  animation-delay: calc(240ms * var(--interface-motion-scale, 1));
 }
 .versions-skeleton-action {
   width: 32px;
@@ -199,8 +199,8 @@
 .version-kind .badge {
   white-space: nowrap;
   transition:
-    transform 180ms ease,
-    color 180ms ease;
+    transform calc(180ms * var(--interface-motion-scale, 1)) ease,
+    color calc(180ms * var(--interface-motion-scale, 1)) ease;
 }
 .version-kind:hover .badge {
   color: var(--accent);
@@ -249,7 +249,7 @@
   color: var(--accent);
   white-space: nowrap;
   opacity: 0;
-  transition: opacity 180ms;
+  transition: opacity calc(180ms * var(--interface-motion-scale, 1));
 }
 .selected .version-selection {
   opacity: 1;
@@ -281,7 +281,8 @@
 }
 .versions-local .version-card > .surface-frame::before,
 .versions-local .version-card > .surface-frame::after {
-  transition: background-color 180ms ease;
+  transition: background-color calc(180ms * var(--interface-motion-scale, 1))
+    ease;
 }
 .version-card:has(.version-select:focus-visible) {
   outline: 2px solid var(--accent);
@@ -341,8 +342,8 @@
 .versions-directory-select .pixel-select-trigger > .pixel-icon {
   opacity: 0;
   transition:
-    opacity 180ms,
-    transform 180ms;
+    opacity calc(180ms * var(--interface-motion-scale, 1)),
+    transform calc(180ms * var(--interface-motion-scale, 1));
 }
 .versions-directory-select
   .pixel-select-trigger:is(:hover, :focus-visible, [aria-expanded="true"]):not(
@@ -358,7 +359,8 @@
   opacity: 1;
 }
 .pixel-select-value.is-changing {
-  animation: version-directory-in 240ms ease-out;
+  animation: version-directory-in calc(240ms * var(--interface-motion-scale, 1))
+    ease-out;
 }
 @keyframes version-directory-in {
   from {
@@ -383,7 +385,7 @@
   margin: 0;
 }
 .settings-card-fields {
-  transition: opacity 220ms ease;
+  transition: opacity calc(220ms * var(--interface-motion-scale, 1)) ease;
 }
 .settings-card-fields > p {
   font-size: 11px;
@@ -412,12 +414,12 @@
   ) {
   transition:
     var(--surface-depth-transition),
-    color 180ms,
-    background-color 180ms,
-    opacity 220ms ease,
-    filter 180ms,
-    transform 180ms,
-    scale 180ms;
+    color calc(180ms * var(--interface-motion-scale, 1)),
+    background-color calc(180ms * var(--interface-motion-scale, 1)),
+    opacity calc(220ms * var(--interface-motion-scale, 1)) ease,
+    filter calc(180ms * var(--interface-motion-scale, 1)),
+    transform calc(180ms * var(--interface-motion-scale, 1)),
+    scale calc(180ms * var(--interface-motion-scale, 1));
 }
 :is(.version-management, .version-settings-page, .local-resources)
   button:not(
@@ -439,7 +441,8 @@
     [role="tab"]
   )
   > .surface-frame::after {
-  transition: background-color 180ms ease;
+  transition: background-color calc(180ms * var(--interface-motion-scale, 1))
+    ease;
 }
 :is(.version-management, .version-settings-page, .local-resources)
   button:not(
@@ -455,7 +458,7 @@
 :is(.version-management, .version-settings-page, .local-resources)
   button:not(.pixel-select-trigger, .catalog-view, [role="tab"])
   > svg {
-  transition: transform 180ms ease;
+  transition: transform calc(180ms * var(--interface-motion-scale, 1)) ease;
 }
 :is(.version-management, .version-settings-page, .local-resources)
   button:not(.pixel-select-trigger, .catalog-view, [role="tab"]):is(

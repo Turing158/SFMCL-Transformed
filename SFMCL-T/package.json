@@ -43,6 +43,7 @@
     "test:controls": "node scripts/verify-pixel-controls.mjs",
     "test:memory": "node scripts/verify-memory-controls.mjs",
     "test:auto-save": "node scripts/verify-auto-save.mjs",
+    "test:interface-motion": "node scripts/verify-interface-motion.mjs",
     "test:backgrounds": "node scripts/verify-backgrounds.mjs",
     "test:themes-cache": "node scripts/verify-themes-cache.mjs",
     "test:updates": "node scripts/verify-updates.mjs",

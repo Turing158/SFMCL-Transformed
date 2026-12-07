@@ -11,6 +11,7 @@ import { useImageResource } from "./useImageResource";
 import { beginStartupWork } from "./startupReadiness";
 import { AnimatedSwap } from "./AnimatedSwap";
 import { useModalMotion } from "./useModalMotion";
+import { useInterfaceMotion } from "./useInterfaceMotion";
 import "./error-banner.css";
 import "./split-button.css";
 import "./collapsible-panel.css";
@@ -377,9 +378,12 @@ export function ErrorBanner({
   compact?: boolean;
 }) {
   const [display, setDisplay] = useState({ message, present: !!message });
+  const motion = useInterfaceMotion();
   const open = !!message;
   if (open && (display.message !== message || !display.present)) {
     setDisplay({ message, present: true });
+  } else if (!open && motion === "off" && display.present) {
+    setDisplay({ message: "", present: false });
   }
   return (
     <div

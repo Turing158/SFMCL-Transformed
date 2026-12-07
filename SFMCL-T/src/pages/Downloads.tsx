@@ -1,3 +1,4 @@
+import { animateInterface } from "../interfaceMotion";
 import { useSessionState } from "../windowSession";
 import {
   useEffect,
@@ -334,7 +335,8 @@ function DownloadRow({
     const gap =
       parseFloat(getComputedStyle(element.parentElement!).rowGap) || 0;
     const easing = "cubic-bezier(0.22, 0.8, 0.25, 1)";
-    const fade = element.firstElementChild!.animate(
+    const fade = animateInterface(
+      element.firstElementChild!,
       [
         { opacity: 1, transform: "translateX(0) scale(1)" },
         { opacity: 0, transform: "translateX(16px) scale(0.98)" },
@@ -343,7 +345,8 @@ function DownloadRow({
     );
     // Collapse the row and its gap together so siblings move continuously,
     // including when multiple removals overlap or the page is scrolled.
-    const collapse = element.animate(
+    const collapse = animateInterface(
+      element,
       [
         {
           height: `${element.getBoundingClientRect().height}px`,
@@ -590,6 +593,7 @@ function DownloadCard({
       </div>
       <div
         className={`progress ${d.status}`}
+        data-essential-motion
         role="progressbar"
         aria-label={`${d.title} 进度`}
         aria-valuemin={0}
@@ -814,6 +818,7 @@ function FileDialog({ id, onClose }: { id: string; onClose: () => void }) {
                         {!["completed", "queued"].includes(f.status) && (
                           <div
                             className={`download-file-progress ${f.status}${progress === null ? " unknown" : ""}`}
+                            data-essential-motion
                             role="progressbar"
                             aria-label={`${name} 下载进度${progress === null ? "，大小未知" : ""}`}
                             aria-valuemin={0}

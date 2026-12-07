@@ -133,7 +133,11 @@ export function InstallComponentCard({
                 }}
               >
                 {loading ? (
-                  <div className="install-component-loading" role="status">
+                  <div
+                    className="install-component-loading"
+                    role="status"
+                    data-essential-motion
+                  >
                     正在获取 {name} 版本…
                   </div>
                 ) : error ? (

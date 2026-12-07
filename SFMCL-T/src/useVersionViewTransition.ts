@@ -1,3 +1,4 @@
+import { animateInterface } from "./interfaceMotion";
 import { useCallback, useLayoutEffect, useRef } from "react";
 import { flushSync } from "react-dom";
 import { usePageActive } from "./PageActivity";
@@ -52,7 +53,8 @@ export function useVersionViewTransition(enabled: boolean, revision: string) {
       const next: Animation[] = [];
       if (firstHeight !== lastHeight)
         next.push(
-          element.animate(
+          animateInterface(
+            element,
             [{ height: `${firstHeight}px` }, { height: `${lastHeight}px` }],
             { ...timing, id: "sfmcl-t-version-view-height" },
           ),
@@ -65,7 +67,8 @@ export function useVersionViewTransition(enabled: boolean, revision: string) {
         const last = item.getBoundingClientRect();
         if (!first || !first.bounds.width || !last.width) return;
         next.push(
-          item.animate(
+          animateInterface(
+            item,
             [
               {
                 translate: `${first.bounds.left - last.left}px ${first.bounds.top - last.top}px`,

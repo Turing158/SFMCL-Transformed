@@ -6,7 +6,8 @@
   initial-value: 0px;
 }
 :root {
-  --surface-depth-transition: --surface-depth 180ms
+  --surface-depth-transition: --surface-depth
+    calc(180ms * var(--interface-motion-scale, 1))
     cubic-bezier(0.22, 0.8, 0.25, 1);
   --surface-line: color-mix(in srgb, var(--muted), var(--panel) 74%);
   --surface-strong-line: color-mix(in srgb, var(--muted), var(--accent) 25%);
@@ -110,9 +111,10 @@
   line-height: 20px;
   transition:
     var(--surface-depth-transition),
-    transform 180ms cubic-bezier(0.22, 0.8, 0.25, 1),
-    color 220ms ease,
-    opacity 220ms ease;
+    transform calc(180ms * var(--interface-motion-scale, 1))
+      cubic-bezier(0.22, 0.8, 0.25, 1),
+    color calc(220ms * var(--interface-motion-scale, 1)) ease,
+    opacity calc(220ms * var(--interface-motion-scale, 1)) ease;
 }
 :is(.button, .icon-button, .split-button, .players-split-button)
   > .surface-frame,
@@ -120,7 +122,8 @@
   > .surface-frame::before,
 :is(.button, .icon-button, .split-button, .players-split-button)
   > .surface-frame::after {
-  transition: background-color 220ms ease;
+  transition: background-color calc(220ms * var(--interface-motion-scale, 1))
+    ease;
 }
 .button {
   padding: 7px 16px;
@@ -138,7 +141,7 @@
 }
 :is(.button, .icon-button):active:not(:disabled) {
   --surface-highlight: transparent;
-  transition-duration: 90ms;
+  transition-duration: calc(90ms * var(--interface-motion-scale, 1));
 }
 .button.primary {
   --surface-fill: var(--accent);
@@ -188,9 +191,10 @@
   opacity: 0.55;
   transition:
     var(--surface-depth-transition),
-    transform 180ms cubic-bezier(0.22, 0.8, 0.25, 1),
-    opacity 180ms ease,
-    color 220ms ease;
+    transform calc(180ms * var(--interface-motion-scale, 1))
+      cubic-bezier(0.22, 0.8, 0.25, 1),
+    opacity calc(180ms * var(--interface-motion-scale, 1)) ease,
+    color calc(220ms * var(--interface-motion-scale, 1)) ease;
 }
 :root .pagination > :is(.button, .page-indicator):is(:hover, :focus-visible) {
   opacity: 1;
@@ -324,7 +328,7 @@
   overscroll-behavior-x: contain;
   scrollbar-width: thin;
   scroll-padding-inline: 7px;
-  transition: opacity 220ms ease;
+  transition: opacity calc(220ms * var(--interface-motion-scale, 1)) ease;
 }
 /* Fade the strip together: opacity on a button would trap its label below
    the sibling selection indicator in a separate stacking context. */
@@ -345,8 +349,10 @@
   z-index: 1;
   pointer-events: none;
   transition:
-    transform 240ms cubic-bezier(0.22, 1, 0.36, 1),
-    width 240ms cubic-bezier(0.22, 1, 0.36, 1);
+    transform calc(240ms * var(--interface-motion-scale, 1))
+      cubic-bezier(0.22, 1, 0.36, 1),
+    width calc(240ms * var(--interface-motion-scale, 1))
+      cubic-bezier(0.22, 1, 0.36, 1);
 }
 .tab-items > button {
   --surface-stroke: 2px;
@@ -367,8 +373,8 @@
   font-weight: 600;
   white-space: nowrap;
   transition:
-    color 180ms ease,
-    opacity 220ms ease;
+    color calc(180ms * var(--interface-motion-scale, 1)) ease,
+    opacity calc(220ms * var(--interface-motion-scale, 1)) ease;
 }
 .tab-content {
   position: relative;
@@ -388,7 +394,8 @@
 .tab-items > button > .surface-frame::after,
 .tab-indicator > .surface-frame::before,
 .tab-indicator > .surface-frame::after {
-  transition: background-color 180ms ease;
+  transition: background-color calc(180ms * var(--interface-motion-scale, 1))
+    ease;
 }
 .tab-items > button.active {
   color: var(--accent);

@@ -1,3 +1,4 @@
+import { animateInterface, interfaceMotionReduced } from "./interfaceMotion";
 import { useLayoutEffect, useRef } from "react";
 import type { RefObject } from "react";
 import { usePageActive } from "./PageActivity";
@@ -48,11 +49,20 @@ export function usePlayerLoginTransition(
     const animations = targets.flatMap(([selector, part, distance]) => {
       const element = root.current?.querySelector<HTMLElement>(selector);
       if (!element) return [];
-      return element.animate(
-        [
-          { opacity: 0, transform: `translateY(${direction * distance}px)` },
-          { opacity: 1, transform: "translateY(0)" },
-        ],
+      const fadeOnly =
+        interfaceMotionReduced() &&
+        !element.hasAttribute("data-essential-motion");
+      return animateInterface(
+        element,
+        fadeOnly
+          ? [{ opacity: 0 }, { opacity: 1 }]
+          : [
+              {
+                opacity: 0,
+                transform: `translateY(${direction * distance}px)`,
+              },
+              { opacity: 1, transform: "translateY(0)" },
+            ],
         {
           id: `sfmcl-t-player-login-${part}`,
           duration: 280,

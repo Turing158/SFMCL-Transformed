@@ -87,6 +87,7 @@ export function PlayerAuthStage({
       data-provider={provider.id}
       data-failed={auth.failed || undefined}
       data-completed={auth.completed || undefined}
+      data-essential-motion={(!auth.failed && !auth.completed) || undefined}
     >
       <div className="players-auth-grid" aria-hidden="true" />
       <div className="players-auth-orbit" aria-hidden="true" />

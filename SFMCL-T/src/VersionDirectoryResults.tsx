@@ -1,3 +1,4 @@
+import { animateInterface, interfaceMotionReduced } from "./interfaceMotion";
 import { useLayoutEffect, useRef, useState } from "react";
 import type { ReactNode, RefObject } from "react";
 import { usePageActive } from "./PageActivity";
@@ -43,13 +44,17 @@ export function VersionDirectoryResults({
       const style = getComputedStyle(element);
       return { opacity: style.opacity, transform: style.transform };
     };
+    const fadeOnly = interfaceMotionReduced() && !displayed.loading;
     let motion: Animation | undefined;
     if (switching) {
       needsEntry.current = true;
       root.dataset.versionDirectoryTransition = "exit";
       const start = frame.current ?? visibleFrame();
-      motion = element.animate(
-        [start, { opacity: "0", transform: "translateY(-8px)" }],
+      motion = animateInterface(
+        element,
+        fadeOnly
+          ? [{ opacity: start.opacity }, { opacity: 0 }]
+          : [start, { opacity: 0, transform: "translateY(-8px)" }],
         {
           id: "sfmcl-t-version-directory-exit",
           duration: Math.max(40, 160 * Number(start.opacity)),
@@ -76,8 +81,11 @@ export function VersionDirectoryResults({
       newContent.current = false;
       frame.current = null;
       root.dataset.versionDirectoryTransition = "enter";
-      motion = element.animate(
-        [start, { opacity: "1", transform: "translateY(0)" }],
+      motion = animateInterface(
+        element,
+        fadeOnly
+          ? [{ opacity: start.opacity }, { opacity: 1 }]
+          : [start, { opacity: 1, transform: "translateY(0)" }],
         {
           id: "sfmcl-t-version-directory-enter",
           duration: 240,
@@ -119,6 +127,7 @@ export function VersionDirectoryResults({
       <div
         ref={content}
         className="version-directory-content"
+        data-essential-motion={displayed.loading || undefined}
         inert={switching}
         aria-hidden={switching || undefined}
       >

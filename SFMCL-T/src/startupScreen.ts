@@ -1,3 +1,4 @@
+import { animateInterface, interfaceMotionReduced } from "./interfaceMotion";
 import { StartupAnimation } from "./startupAnimation";
 import {
   closeStartupWork,
@@ -7,7 +8,11 @@ import {
 import { isTauri } from "@tauri-apps/api/core";
 import { setStartupWindow } from "./startupWindow";
 import { startupTimeout } from "./startupTimeout";
-import { surfaceMotionFrames, visibleSurface } from "./surfaceMotion";
+import {
+  adaptSurfacePose,
+  surfaceMotionFrames,
+  visibleSurface,
+} from "./surfaceMotion";
 
 // Rebuilt tray windows share the startup entrance after restoring their content.
 const startupRevealDuration = 480;
@@ -85,8 +90,13 @@ export async function revealStartup(root: HTMLElement, signal: AbortSignal) {
   let enter: Animation | undefined;
   let exit: Animation | undefined;
   try {
-    enter = root.animate(
-      surfaceMotionFrames(startupRevealSurface, visibleSurface, true),
+    enter = animateInterface(
+      root,
+      surfaceMotionFrames(
+        adaptSurfacePose(startupRevealSurface),
+        visibleSurface,
+        true,
+      ),
       {
         id: "sfmcl-t-startup-reveal",
         duration: startupRevealDuration,
@@ -102,10 +112,16 @@ export async function revealStartup(root: HTMLElement, signal: AbortSignal) {
       await withAbort(setStartupWindow("reveal"), signal);
       enter.play();
     }
-    exit = splash.animate(
+    exit = animateInterface(
+      splash,
       [
         { opacity: 1, transform: "translateY(0) scale(1)" },
-        { opacity: 0, transform: "translateY(-10px) scale(0.96)" },
+        {
+          opacity: 0,
+          transform: interfaceMotionReduced()
+            ? "translateY(-4px) scale(0.985)"
+            : "translateY(-10px) scale(0.96)",
+        },
       ],
       {
         id: "sfmcl-t-startup-exit",
@@ -114,7 +130,10 @@ export async function revealStartup(root: HTMLElement, signal: AbortSignal) {
         fill: "both",
       },
     );
-    await withAbort(Promise.allSettled([enter.finished, exit.finished]), signal);
+    await withAbort(
+      Promise.allSettled([enter.finished, exit.finished]),
+      signal,
+    );
     signal.throwIfAborted();
     shown = true;
     cancelTimeout();

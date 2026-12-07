@@ -1,3 +1,4 @@
+import { animateInterface } from "./interfaceMotion";
 import { useCallback, useLayoutEffect, useRef } from "react";
 import type { ReactNode } from "react";
 import { FooterTextProvider } from "./FooterText";
@@ -103,7 +104,8 @@ export function WorkspaceFooter({
       return;
 
     host.dataset.resizing = "true";
-    const animation = host.animate(
+    const animation = animateInterface(
+      host,
       footerFrames(
         {
           height: `${from}px`,

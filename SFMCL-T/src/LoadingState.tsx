@@ -66,6 +66,7 @@ export function LoadingState({
       {showing ? (
         <div
           className="loading-state"
+          data-essential-motion
           data-loading={loading}
           role={loading ? "status" : undefined}
           aria-live={loading ? "polite" : "off"}

@@ -1,3 +1,4 @@
+import { animateInterface } from "./interfaceMotion";
 import { useLayoutEffect, useRef, useState } from "react";
 import type { RefObject } from "react";
 import { flushSync } from "react-dom";
@@ -116,7 +117,8 @@ export function usePointerReorder(
         const x = first.left - last.left;
         const y = first.top - last.top;
         if (Math.abs(x) < 0.5 && Math.abs(y) < 0.5) return;
-        const animation = row.animate(
+        const animation = animateInterface(
+          row,
           [{ translate: `${x}px ${y}px` }, { translate: "0px 0px" }],
           { ...motion, id: `${options.animationPrefix}-reorder` },
         );
@@ -226,7 +228,8 @@ export function usePointerReorder(
         restore();
         return;
       }
-      const animation = ended.ghost.animate(
+      const animation = animateInterface(
+        ended.ghost,
         [
           {
             left: ended.ghost.style.left,
@@ -309,7 +312,8 @@ export function usePointerReorder(
       list.setPointerCapture(press.pointer);
       window.getSelection()?.removeAllRanges();
       positionGhost();
-      ghost.animate(
+      animateInterface(
+        ghost,
         [{ transform: "scale(1)" }, { transform: "scale(1.025)" }],
         { ...motion, duration: 180, id: `${options.animationPrefix}-lift` },
       );

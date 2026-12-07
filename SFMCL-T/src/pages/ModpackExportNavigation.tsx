@@ -1,3 +1,4 @@
+import { animateInterface } from "../interfaceMotion";
 import { useLayoutEffect, useRef, useState } from "react";
 import { ChevronLeft, ChevronRight } from "lucide-react";
 import { Button, TabList } from "../components";
@@ -74,14 +75,16 @@ export function ExportBackButton({
       fill: "both",
     } as const;
     const animations = [
-      element.animate(
+      animateInterface(
+        element,
         [
           { width: `${from.width}px` },
           { width: visible ? `${button.offsetWidth + 12}px` : "0px" },
         ],
         { ...timing, id: "sfmcl-t-export-back-space" },
       ),
-      button.animate(
+      animateInterface(
+        button,
         [
           { opacity: from.opacity, transform: from.transform },
           {

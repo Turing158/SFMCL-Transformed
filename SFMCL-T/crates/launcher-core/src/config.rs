@@ -50,6 +50,7 @@ pub struct Settings {
     pub offline_lan: bool,
     pub theme: String,
     pub accent: String,
+    pub interface_motion: String,
     pub background_type: String,
     pub background: String,
     pub background_overlay_opacity: u8,
@@ -162,6 +163,7 @@ impl Default for Settings {
             offline_lan: false,
             theme: "light".into(),
             accent: "forest".into(),
+            interface_motion: "on".into(),
             background_type: "none".into(),
             background: String::new(),
             background_overlay_opacity: 65,
@@ -258,6 +260,9 @@ impl Settings {
         }
         if !["forest", "nether", "end", "sift"].contains(&self.accent.as_str()) {
             bail!("未知主题配色");
+        }
+        if !["system", "reduced", "on", "off"].contains(&self.interface_motion.as_str()) {
+            bail!("未知界面动画设置");
         }
         if !["none", "default", "local", "remote"].contains(&self.background_type.as_str()) {
             bail!("未知背景类型");
@@ -457,6 +462,32 @@ pub fn import_legacy(value: &Value, base: &Path) -> Settings {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn interface_motion_defaults_to_on_and_persists_supported_modes() {
+        assert_eq!(Settings::default().interface_motion, "on");
+        let directory = match std::env::var_os("SFMCL_T_TEST_ARTIFACT_DIR") {
+            Some(root) => tempfile::Builder::new()
+                .prefix("interface-motion-")
+                .tempdir_in(root)
+                .unwrap(),
+            None => tempfile::tempdir().unwrap(),
+        };
+        let path = directory.path();
+        std::fs::write(path.join("settings.json"), br#"{"theme":"dark"}"#).unwrap();
+        let store = ConfigStore::open(path).unwrap();
+        assert_eq!(store.get().interface_motion, "on");
+        for mode in ["system", "reduced", "off", "on"] {
+            let mut settings = store.get();
+            settings.interface_motion = mode.into();
+            store.save(settings).unwrap();
+            assert_eq!(ConfigStore::open(path).unwrap().get().interface_motion, mode);
+        }
+        let mut settings = store.get();
+        settings.interface_motion = "unexpected".into();
+        assert!(store.save(settings).is_err());
+        assert_eq!(ConfigStore::open(path).unwrap().get().interface_motion, "on");
+    }
+
     #[test]
     fn onboarding_only_prompts_fresh_configs_and_persists_dismissal() {
         let directory = match std::env::var_os("SFMCL_T_TEST_ARTIFACT_DIR") {

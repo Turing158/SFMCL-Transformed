@@ -8,6 +8,8 @@ import {
 import type { CSSProperties } from "react";
 import { Check } from "lucide-react";
 import { PixelFrame } from "./components";
+import { interfaceMotionDuration } from "./interfaceMotion";
+import { useInterfaceMotion } from "./useInterfaceMotion";
 import {
   NOTIFICATION_EXIT_DURATION,
   NOTIFICATION_LIFETIME,
@@ -143,6 +145,7 @@ function NotificationCard({
   const [hovered, setHovered] = useState(false);
   const [focused, setFocused] = useState(false);
   const [exit, setExit] = useState<"click" | "timeout" | null>(null);
+  const motion = useInterfaceMotion();
   const paused = hovered || focused;
   const covered = !expanded && index > 0;
   const { id, kind, message } = notification;
@@ -173,12 +176,16 @@ function NotificationCard({
 
   useEffect(() => {
     if (!exit) return;
+    if (motion === "off") {
+      onDismiss(id);
+      return;
+    }
     const timer = window.setTimeout(
       () => onDismiss(id),
-      NOTIFICATION_EXIT_DURATION,
+      interfaceMotionDuration(NOTIFICATION_EXIT_DURATION),
     );
     return () => window.clearTimeout(timer);
-  }, [exit, id, onDismiss]);
+  }, [exit, id, motion, onDismiss]);
 
   return (
     <div

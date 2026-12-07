@@ -9,7 +9,8 @@
   pointer-events: none;
 }
 .download-empty {
-  animation: download-empty-enter 220ms ease-out both;
+  animation: download-empty-enter calc(220ms * var(--interface-motion-scale, 1))
+    ease-out both;
 }
 @keyframes download-empty-enter {
   from {
@@ -26,7 +27,7 @@
 .downloads-page .stat > span:not(.surface-frame),
 .downloads-page .stat > strong,
 .downloads-page .stat > span > svg {
-  transition: color 180ms ease;
+  transition: color calc(180ms * var(--interface-motion-scale, 1)) ease;
 }
 .downloads-page .stat:hover > span:not(.surface-frame),
 .downloads-page .stat:hover > strong {
@@ -40,10 +41,11 @@
 .downloads-page button:not([role="tab"]) {
   transition:
     var(--surface-depth-transition),
-    transform 180ms cubic-bezier(0.22, 0.8, 0.25, 1),
-    color 180ms ease,
-    background-color 180ms ease,
-    opacity 180ms ease;
+    transform calc(180ms * var(--interface-motion-scale, 1))
+      cubic-bezier(0.22, 0.8, 0.25, 1),
+    color calc(180ms * var(--interface-motion-scale, 1)) ease,
+    background-color calc(180ms * var(--interface-motion-scale, 1)) ease,
+    opacity calc(180ms * var(--interface-motion-scale, 1)) ease;
 }
 .downloads-page button:disabled {
   transform: none;
@@ -65,10 +67,11 @@
 .downloads-page .surface-frame,
 .downloads-page .surface-frame::before,
 .downloads-page .surface-frame::after {
-  transition: background-color 180ms ease;
+  transition: background-color calc(180ms * var(--interface-motion-scale, 1))
+    ease;
 }
 .downloads-page .badge:not(.tab-count) {
-  transition: color 180ms ease;
+  transition: color calc(180ms * var(--interface-motion-scale, 1)) ease;
 }
 .downloads-page .badge:not(.tab-count):hover {
   --surface-edge: currentColor;
@@ -77,8 +80,8 @@
 .downloads-page .job-toggle {
   min-height: var(--button-compact-height);
   transition:
-    transform 180ms ease,
-    color 180ms ease;
+    transform calc(180ms * var(--interface-motion-scale, 1)) ease,
+    color calc(180ms * var(--interface-motion-scale, 1)) ease;
 }
 .downloads-page .job-toggle:is(:hover, :focus-visible) {
   color: var(--accent);
@@ -90,7 +93,8 @@
   display: inline-flex;
   flex: 0 0 auto;
   transform: rotate(-90deg);
-  transition: transform 240ms cubic-bezier(0.22, 0.8, 0.25, 1);
+  transition: transform calc(240ms * var(--interface-motion-scale, 1))
+    cubic-bezier(0.22, 0.8, 0.25, 1);
 }
 .job-card[data-open="true"] .job-chevron {
   transform: rotate(0deg);
@@ -101,9 +105,10 @@
   opacity: 0;
   visibility: hidden;
   transition:
-    grid-template-rows 240ms cubic-bezier(0.22, 0.8, 0.25, 1),
-    opacity 180ms ease,
-    visibility 0s 240ms;
+    grid-template-rows calc(240ms * var(--interface-motion-scale, 1))
+      cubic-bezier(0.22, 0.8, 0.25, 1),
+    opacity calc(180ms * var(--interface-motion-scale, 1)) ease,
+    visibility 0s calc(240ms * var(--interface-motion-scale, 1));
 }
 .job-card[data-open="true"] .job-body {
   grid-template-rows: 1fr;
@@ -146,7 +151,7 @@
   width: 100%;
 }
 .steps-animated :is(li, strong, small, .step-number) {
-  transition: color 220ms ease;
+  transition: color calc(220ms * var(--interface-motion-scale, 1)) ease;
 }
 .steps-animated .step-number .animated-swap > span {
   justify-content: center;
@@ -166,8 +171,8 @@
 .steps-animated .cancelled {
   opacity: 0.65;
   transition:
-    color 220ms ease,
-    opacity 220ms ease;
+    color calc(220ms * var(--interface-motion-scale, 1)) ease,
+    opacity calc(220ms * var(--interface-motion-scale, 1)) ease;
 }
 .download-files-dialog .modal-body {
   height: min(520px, calc(100dvh - 150px));
@@ -225,7 +230,8 @@
 }
 .download-file-content tbody tr {
   background-color: var(--panel);
-  transition: background-color 180ms ease;
+  transition: background-color calc(180ms * var(--interface-motion-scale, 1))
+    ease;
 }
 .download-file-content
   tbody
@@ -261,8 +267,8 @@
   color: color-mix(in srgb, var(--muted), var(--accent) 25%);
   background: var(--bg);
   transition:
-    color 180ms ease,
-    background-color 180ms ease;
+    color calc(180ms * var(--interface-motion-scale, 1)) ease,
+    background-color calc(180ms * var(--interface-motion-scale, 1)) ease;
 }
 .download-file-content tbody tr:is(:hover, :focus-within) .download-file-icon {
   color: var(--accent);
@@ -276,7 +282,7 @@
   font-weight: 550;
   line-height: 1.55;
   overflow-wrap: anywhere;
-  transition: color 180ms ease;
+  transition: color calc(180ms * var(--interface-motion-scale, 1)) ease;
 }
 .download-file-content tbody tr:is(:hover, :focus-within) .download-file-name {
   color: var(--accent);
@@ -416,9 +422,10 @@
 :root .downloads-page .pagination > button {
   transition:
     var(--surface-depth-transition),
-    transform 180ms cubic-bezier(0.22, 0.8, 0.25, 1),
-    color 180ms ease,
-    opacity 180ms ease;
+    transform calc(180ms * var(--interface-motion-scale, 1))
+      cubic-bezier(0.22, 0.8, 0.25, 1),
+    color calc(180ms * var(--interface-motion-scale, 1)) ease,
+    opacity calc(180ms * var(--interface-motion-scale, 1)) ease;
 }
 @media (max-width: 650px) {
   .download-file-content {

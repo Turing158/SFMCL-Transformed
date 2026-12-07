@@ -1,3 +1,4 @@
+import { animateInterface } from "./interfaceMotion";
 import {
   createContext,
   useContext,
@@ -90,7 +91,8 @@ export function FooterStatusIcon({
 
     if (previous && previous.identity !== identity) {
       animations.push(
-        container.animate(
+        animateInterface(
+          container,
           footerFrames(
             {
               transform: `translate(${previous.center.x - destination.x}px, ${previous.center.y - destination.y}px)`,
@@ -107,7 +109,8 @@ export function FooterStatusIcon({
       outgoing.style.top = `calc(50% - ${parseFloat(outgoing.style.height) / 2}px)`;
       container.append(outgoing);
       animations.push(
-        outgoing.animate(
+        animateInterface(
+          outgoing,
           footerFrames(
             {
               opacity: previous.frame.opacity,
@@ -117,7 +120,8 @@ export function FooterStatusIcon({
           ),
           { ...footerTiming, id: "sfmcl-t-footer-icon-out" },
         ),
-        icon.animate(
+        animateInterface(
+          icon,
           footerFrames(
             { opacity: 0, transform: "rotate(30deg) scale(0.7)" },
             { opacity: 1, transform: "rotate(0deg) scale(1)" },

@@ -5,7 +5,14 @@ use anyhow::{ensure, Context, Result};
 use reqwest::{Client, Method};
 use serde::Deserialize;
 use serde_json::{json, Value};
-use std::{net::Ipv4Addr, time::Duration};
+use std::{
+    net::Ipv4Addr,
+    sync::{
+        atomic::{AtomicUsize, Ordering},
+        Arc, Mutex as StdMutex,
+    },
+    time::Duration,
+};
 use tokio::{sync::Mutex, task::JoinHandle, time::Instant};
 use tokio_util::sync::CancellationToken;
 use uuid::Uuid;
@@ -21,7 +28,32 @@ pub(super) struct Network {
 #[derive(Clone)]
 pub(super) struct RoomApi {
     client: Client,
-    base: String,
+    endpoints: Arc<ApiEndpoints>,
+}
+
+struct ApiEndpoints {
+    urls: Vec<String>,
+    preferred: AtomicUsize,
+}
+
+// Keep a successful fallback across preview/join requests and owner leases.
+// Reloading a different private configuration starts with its primary address.
+static ENDPOINTS: StdMutex<Option<Arc<ApiEndpoints>>> = StdMutex::new(None);
+
+fn configured_endpoints(
+    cache: &StdMutex<Option<Arc<ApiEndpoints>>>,
+    urls: Vec<String>,
+) -> Arc<ApiEndpoints> {
+    let mut cached = cache.lock().unwrap_or_else(|error| error.into_inner());
+    if let Some(endpoints) = cached.as_ref().filter(|endpoints| endpoints.urls == urls) {
+        return endpoints.clone();
+    }
+    let endpoints = Arc::new(ApiEndpoints {
+        urls,
+        preferred: AtomicUsize::new(0),
+    });
+    *cached = Some(endpoints.clone());
+    endpoints
 }
 
 #[derive(Deserialize)]
@@ -65,6 +97,7 @@ struct ApiFailure {
     status: u16,
     retry_after: Option<u64>,
     message: &'static str,
+    failover: bool,
 }
 impl std::fmt::Debug for ApiFailure {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
@@ -114,28 +147,14 @@ fn deadline(room: &Room, started: Instant) -> Result<Instant> {
 
 impl RoomApi {
     pub fn new() -> Result<Self> {
-        Self::from_base(&crate::vault::playtogether_api_url()?)
-    }
-
-    fn from_base(base: &str) -> Result<Self> {
-        let url =
-            reqwest::Url::parse(base).map_err(|_| anyhow::anyhow!("SFMCL联机房间 API 地址无效"))?;
-        ensure!(
-            url.scheme() == "https"
-                && url.host_str().is_some()
-                && url.username().is_empty()
-                && url.password().is_none()
-                && matches!(url.path(), "" | "/")
-                && url.query().is_none()
-                && url.fragment().is_none(),
-            "SFMCL联机房间 API 需要 HTTPS 根地址"
-        );
+        let urls = crate::vault::playtogether_api_urls()?;
         Ok(Self {
             client: Client::builder()
+                .connect_timeout(Duration::from_secs(3))
                 .timeout(Duration::from_secs(8))
                 .redirect(reqwest::redirect::Policy::none())
                 .build()?,
-            base: base.trim_end_matches('/').into(),
+            endpoints: configured_endpoints(&ENDPOINTS, urls),
         })
     }
 
@@ -146,20 +165,88 @@ impl RoomApi {
         body: Option<Value>,
         token: Option<&str>,
     ) -> Result<Value> {
+        let count = self.endpoints.urls.len();
+        let start = self.endpoints.preferred.load(Ordering::Relaxed);
+        // Creation has no server-side idempotency contract. Only a connection
+        // failure proves that it is safe to send the POST to another address.
+        let replay_safe = method != Method::POST || path != "/api/rooms";
+        for offset in 0..count {
+            let index = (start + offset) % count;
+            match self
+                .request_once(
+                    &self.endpoints.urls[index],
+                    method.clone(),
+                    path,
+                    body.as_ref(),
+                    token,
+                    replay_safe,
+                )
+                .await
+            {
+                Ok(value) => {
+                    self.endpoints.preferred.store(index, Ordering::Relaxed);
+                    return Ok(value);
+                }
+                Err(error) => {
+                    let failover = error
+                        .downcast_ref::<ApiFailure>()
+                        .is_some_and(|failure| failure.failover);
+                    if !failover {
+                        // A business error still proves this address is reachable.
+                        if error.downcast_ref::<ApiFailure>().is_some_and(|failure| {
+                            (400..500).contains(&failure.status) && failure.status != 408
+                        }) {
+                            self.endpoints.preferred.store(index, Ordering::Relaxed);
+                        } else {
+                            // Do not replay an ambiguous creation, but let the next
+                            // explicit operation start at the alternate address.
+                            self.endpoints
+                                .preferred
+                                .store((index + 1) % count, Ordering::Relaxed);
+                        }
+                        return Err(error);
+                    }
+                    // Remember the next candidate even if every address fails.
+                    self.endpoints
+                        .preferred
+                        .store((index + 1) % count, Ordering::Relaxed);
+                    if offset + 1 == count {
+                        return Err(error);
+                    }
+                }
+            }
+        }
+        anyhow::bail!("此启动器尚未配置SFMCL联机，请联系维护者")
+    }
+
+    async fn request_once(
+        &self,
+        base: &str,
+        method: Method,
+        path: &str,
+        body: Option<&Value>,
+        token: Option<&str>,
+        replay_safe: bool,
+    ) -> Result<Value> {
         let mut request = self
             .client
-            .request(method, format!("{}{path}", self.base))
+            .request(method, format!("{base}{path}"))
             .header("Accept", "application/json");
         if let Some(body) = body {
-            request = request.json(&body);
+            request = request.json(body);
         }
         if let Some(token) = token {
             request = request.bearer_auth(token);
         }
-        let mut response = request.send().await.map_err(|_| ApiFailure {
+        let mut response = request.send().await.map_err(|error| ApiFailure {
             status: 0,
             retry_after: None,
-            message: "无法连接SFMCL联机房间服务，请检查网络后重试",
+            message: if replay_safe || error.is_connect() {
+                "无法连接SFMCL联机房间服务，请检查网络后重试"
+            } else {
+                "建房结果未确认，请稍后重试"
+            },
+            failover: replay_safe || error.is_connect(),
         })?;
         let status = response.status();
         let retry_after = response
@@ -168,20 +255,33 @@ impl RoomApi {
             .and_then(|v| v.to_str().ok())
             .and_then(|v| v.parse::<u64>().ok())
             .filter(|v| *v > 0);
+        let response_failure = |message| ApiFailure {
+            status: status.as_u16(),
+            retry_after,
+            message: if replay_safe {
+                message
+            } else {
+                "建房结果未确认，请稍后重试"
+            },
+            failover: replay_safe && (!status.is_client_error() || status.as_u16() == 408),
+        };
+        // Gateways frequently return HTML, so classify failures before JSON parsing.
+        if status.is_server_error() || status.is_redirection() || status.as_u16() == 408 {
+            return Err(response_failure("SFMCL联机房间服务暂不可用，请稍后重试").into());
+        }
         let mut bytes = Vec::new();
         while let Some(chunk) = response
             .chunk()
             .await
-            .map_err(|_| anyhow::anyhow!("读取SFMCL联机房间服务失败"))?
+            .map_err(|_| response_failure("读取SFMCL联机房间服务失败"))?
         {
-            ensure!(
-                bytes.len() + chunk.len() <= 16 * 1024,
-                "SFMCL联机房间响应过大"
-            );
+            if bytes.len() + chunk.len() > 16 * 1024 {
+                return Err(response_failure("SFMCL联机房间响应过大").into());
+            }
             bytes.extend_from_slice(&chunk);
         }
         let value: Value = serde_json::from_slice(&bytes)
-            .map_err(|_| anyhow::anyhow!("SFMCL联机房间服务响应无效"))?;
+            .map_err(|_| response_failure("SFMCL联机房间服务响应无效"))?;
         if !status.is_success() {
             let message = match value["error"]["code"].as_str().unwrap_or_default() {
                 "room_unavailable" => "房间不存在、已关闭或已过期，请向房主获取新邀请码",
@@ -198,6 +298,7 @@ impl RoomApi {
                 status: status.as_u16(),
                 retry_after,
                 message,
+                failover: false,
             }
             .into());
         }
@@ -372,6 +473,7 @@ impl Owner {
                     // heartbeat race with explicit room closure.
                     match api.request(Method::POST, &format!("/api/rooms/{id}/heartbeat"), None, Some(&token)).await {
                         Ok(value) => {
+                            ensure!(Instant::now() < expires, "SFMCL联机房间心跳超时，请重新创建");
                             let room: Room = serde_json::from_value(value["room"].clone()).map_err(|_| anyhow::anyhow!("SFMCL联机房间心跳响应无效"))?;
                             ensure!(room.id == id, "SFMCL联机房间心跳不匹配");
                             expires = deadline(&room, started)?;
@@ -441,6 +543,8 @@ mod tests {
     #[derive(Default)]
     struct Fixture {
         calls: StdMutex<Vec<(String, String, bool, Value)>>,
+        response_failure: StdMutex<Option<(u16, String)>>,
+        response_delay: StdMutex<Option<Duration>>,
         fail_heartbeat: StdMutex<Option<u16>>,
         fail_close: StdMutex<bool>,
         heartbeat_gate: StdMutex<Option<Arc<tokio::sync::Notify>>>,
@@ -476,6 +580,13 @@ mod tests {
             .lock()
             .unwrap()
             .push((method.clone(), path.clone(), authorized, body));
+        let delay = *fixture.response_delay.lock().unwrap();
+        if let Some(delay) = delay {
+            tokio::time::sleep(delay).await;
+        }
+        if let Some((status, body)) = fixture.response_failure.lock().unwrap().clone() {
+            return (StatusCode::from_u16(status).unwrap(), body).into_response();
+        }
         if path.ends_with("heartbeat") {
             let gate = fixture.heartbeat_gate.lock().unwrap().clone();
             if let Some(gate) = gate {
@@ -525,10 +636,16 @@ mod tests {
             .unwrap();
         let api = RoomApi {
             client: Client::builder()
+                .connect_timeout(Duration::from_millis(300))
                 .timeout(Duration::from_secs(2))
+                .no_proxy()
+                .redirect(reqwest::redirect::Policy::none())
                 .build()
                 .unwrap(),
-            base: format!("http://{}", listener.local_addr().unwrap()),
+            endpoints: Arc::new(ApiEndpoints {
+                urls: vec![format!("http://{}", listener.local_addr().unwrap())],
+                preferred: AtomicUsize::new(0),
+            }),
         };
         let router = Router::new()
             .fallback(any(handler))
@@ -540,23 +657,207 @@ mod tests {
     }
 
     #[test]
-    fn private_api_roots_require_https_without_embedded_credentials() {
-        let api = RoomApi::from_base("https://rooms.example.com/").unwrap();
-        assert_eq!(api.base, "https://rooms.example.com");
-        for invalid in [
-            "http://rooms.example.com",
-            "https://private-user:private-key@rooms.example.com",
-            "https://rooms.example.com/api",
-            "https://rooms.example.com/?private-key=secret",
-            "https://rooms.example.com/#secret",
-            "private-invalid-root",
+    fn preferred_endpoint_survives_new_clients_and_resets_on_configuration_change() {
+        let cache = StdMutex::new(None);
+        let urls = vec![
+            "https://rooms.invalid".into(),
+            "https://backup.invalid".into(),
+        ];
+        let endpoints = configured_endpoints(&cache, urls.clone());
+        endpoints.preferred.store(1, Ordering::Relaxed);
+        let reused = configured_endpoints(&cache, urls);
+        assert!(Arc::ptr_eq(&endpoints, &reused));
+        assert_eq!(reused.preferred.load(Ordering::Relaxed), 1);
+        let replaced = configured_endpoints(&cache, vec!["https://new.invalid".into()]);
+        assert!(!Arc::ptr_eq(&endpoints, &replaced));
+        assert_eq!(replaced.preferred.load(Ordering::Relaxed), 0);
+    }
+
+    fn with_fallback(mut primary: RoomApi, backup: &RoomApi) -> RoomApi {
+        primary.endpoints = Arc::new(ApiEndpoints {
+            urls: vec![
+                primary.endpoints.urls[0].clone(),
+                backup.endpoints.urls[0].clone(),
+            ],
+            preferred: AtomicUsize::new(0),
+        });
+        primary
+    }
+
+    #[tokio::test]
+    async fn connection_failure_uses_backup_to_create_exactly_one_room() {
+        let (primary, primary_state, primary_server) = fixture().await;
+        let (backup, backup_state, backup_server) = fixture().await;
+        primary_server.abort();
+        let _ = primary_server.await;
+        let api = with_fallback(primary, &backup);
+        let (_, owner) = api.create("room", 25565, "1.21.4").await.unwrap();
+        api.preview("A1B2C3D4").await.unwrap();
+        assert_eq!(api.endpoints.preferred.load(Ordering::Relaxed), 1);
+        assert!(primary_state.calls.lock().unwrap().is_empty());
+        assert_eq!(
+            backup_state
+                .calls
+                .lock()
+                .unwrap()
+                .iter()
+                .filter(|call| call.1 == "/api/rooms")
+                .count(),
+            1
+        );
+        let cancelled = CancellationToken::new();
+        cancelled.cancel();
+        owner.start(cancelled).stop_close().await.unwrap();
+        assert!(backup_state.calls.lock().unwrap().last().unwrap().2);
+        backup_server.abort();
+    }
+
+    #[tokio::test]
+    async fn query_failures_switch_once_and_keep_the_working_address() {
+        for (status, body) in [
+            (502, "gateway-private-details".to_owned()),
+            (503, String::new()),
+            (408, String::new()),
+            (302, String::new()),
+            (200, "not-json-private-details".to_owned()),
+            (200, "x".repeat(16 * 1024 + 1)),
         ] {
-            let error = match RoomApi::from_base(invalid) {
-                Ok(_) => panic!("invalid root accepted"),
-                Err(error) => format!("{error:#}"),
-            };
-            assert!(error.contains("API") && !error.contains(invalid));
+            let (primary, primary_state, primary_server) = fixture().await;
+            let (backup, backup_state, backup_server) = fixture().await;
+            *primary_state.response_failure.lock().unwrap() = Some((status, body));
+            let api = with_fallback(primary, &backup);
+            api.preview("A1B2C3D4").await.unwrap();
+            api.join("A1B2C3D4").await.unwrap();
+            assert_eq!(primary_state.calls.lock().unwrap().len(), 1);
+            assert_eq!(backup_state.calls.lock().unwrap().len(), 2);
+            assert_eq!(api.endpoints.preferred.load(Ordering::Relaxed), 1);
+            primary_server.abort();
+            backup_server.abort();
         }
+    }
+
+    #[tokio::test]
+    async fn timeout_switches_queries_but_does_not_repeat_ambiguous_creation() {
+        let (mut primary, primary_state, primary_server) = fixture().await;
+        let (backup, backup_state, backup_server) = fixture().await;
+        primary.client = Client::builder()
+            .no_proxy()
+            .timeout(Duration::from_millis(100))
+            .build()
+            .unwrap();
+        *primary_state.response_delay.lock().unwrap() = Some(Duration::from_millis(500));
+        let api = with_fallback(primary, &backup);
+        assert!(api
+            .create("room", 25565, "1.21.4")
+            .await
+            .err()
+            .unwrap()
+            .to_string()
+            .contains("建房结果未确认"));
+        assert!(backup_state.calls.lock().unwrap().is_empty());
+        api.endpoints.preferred.store(0, Ordering::Relaxed);
+        api.preview("A1B2C3D4").await.unwrap();
+        assert_eq!(backup_state.calls.lock().unwrap().len(), 1);
+        primary_server.abort();
+        backup_server.abort();
+    }
+
+    #[tokio::test]
+    async fn ambiguous_creation_and_business_errors_are_not_replayed() {
+        let (primary, primary_state, primary_server) = fixture().await;
+        let (backup, backup_state, backup_server) = fixture().await;
+        let api = with_fallback(primary, &backup);
+        for status in [502, 503, 200] {
+            api.endpoints.preferred.store(0, Ordering::Relaxed);
+            *primary_state.response_failure.lock().unwrap() =
+                Some((status, "private-invalid-response".into()));
+            let error = api
+                .create("room", 25565, "1.21.4")
+                .await
+                .err()
+                .unwrap()
+                .to_string();
+            assert!(error.contains("建房结果未确认"));
+            assert!(!error.contains("private-invalid-response"));
+            assert_eq!(api.endpoints.preferred.load(Ordering::Relaxed), 1);
+        }
+        for status in [400, 401, 403, 404, 410, 429] {
+            api.endpoints.preferred.store(0, Ordering::Relaxed);
+            // Preserve HTTP classification even when a proxy returns non-JSON.
+            *primary_state.response_failure.lock().unwrap() =
+                Some((status, "private-invalid-response".into()));
+            let error = api.preview("A1B2C3D4").await.err().unwrap();
+            assert_eq!(error.downcast_ref::<ApiFailure>().unwrap().status, status);
+        }
+        assert!(backup_state.calls.lock().unwrap().is_empty());
+        primary_server.abort();
+        backup_server.abort();
+    }
+
+    #[tokio::test]
+    async fn every_address_is_attempted_only_once_when_all_are_down() {
+        let (primary, primary_state, primary_server) = fixture().await;
+        let (backup, backup_state, backup_server) = fixture().await;
+        *primary_state.response_failure.lock().unwrap() =
+            Some((503, "private-primary-details".into()));
+        *backup_state.response_failure.lock().unwrap() =
+            Some((503, "private-backup-details".into()));
+        let api = with_fallback(primary, &backup);
+        let error = api.preview("A1B2C3D4").await.err().unwrap().to_string();
+        assert!(!error.contains("private-") && !error.contains("http://"));
+        assert_eq!(primary_state.calls.lock().unwrap().len(), 1);
+        assert_eq!(backup_state.calls.lock().unwrap().len(), 1);
+        primary_server.abort();
+        backup_server.abort();
+    }
+
+    #[tokio::test]
+    async fn heartbeat_and_close_fail_over_with_the_same_owner_token() {
+        let (primary, primary_state, primary_server) = fixture().await;
+        let (backup, backup_state, backup_server) = fixture().await;
+        let api = with_fallback(primary, &backup);
+        let (_, mut owner) = api.create("room", 25565, "1.21.4").await.unwrap();
+        owner.interval = Duration::from_millis(10);
+        *primary_state.response_failure.lock().unwrap() = Some((503, "gateway".into()));
+        let session = CancellationToken::new();
+        let lease = owner.start(session.clone());
+        wait_heartbeat(&backup_state, 1).await;
+        *primary_state.response_failure.lock().unwrap() = None;
+        *backup_state.fail_close.lock().unwrap() = true;
+        lease.stop_close().await.unwrap();
+        assert!(!session.is_cancelled());
+        for state in [&primary_state, &backup_state] {
+            let calls = state.calls.lock().unwrap();
+            assert!(calls
+                .iter()
+                .filter(|call| call.1.ends_with("heartbeat") || call.0 == "DELETE")
+                .all(|call| call.2));
+            assert_eq!(calls.last().unwrap().0, "DELETE");
+        }
+        assert_eq!(api.endpoints.preferred.load(Ordering::Relaxed), 0);
+        primary_server.abort();
+        backup_server.abort();
+    }
+
+    #[tokio::test]
+    async fn late_heartbeat_response_does_not_revive_an_expired_lease() {
+        let (api, state, server) = fixture().await;
+        let (_, mut owner) = api.create("room", 25565, "1.21.4").await.unwrap();
+        owner.interval = Duration::from_millis(5);
+        owner.deadline = Instant::now() + Duration::from_millis(50);
+        *state.response_delay.lock().unwrap() = Some(Duration::from_millis(100));
+        let session = CancellationToken::new();
+        let lease = owner.start(session.clone());
+        tokio::time::timeout(Duration::from_secs(2), session.cancelled())
+            .await
+            .unwrap();
+        assert!(lease
+            .stop_close()
+            .await
+            .unwrap_err()
+            .to_string()
+            .contains("心跳超时"));
+        server.abort();
     }
 
     #[test]

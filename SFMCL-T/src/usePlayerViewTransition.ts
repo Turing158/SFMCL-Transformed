@@ -1,3 +1,9 @@
+import {
+  animateInterface,
+  interfaceMotionEnabled,
+  interfaceMotionReduced,
+  subscribeInterfaceMotion,
+} from "./interfaceMotion";
 import { useCallback, useLayoutEffect, useRef } from "react";
 import { flushSync } from "react-dom";
 import { usePageActive } from "./PageActivity";
@@ -11,6 +17,13 @@ export function usePlayerViewTransition() {
   const root = useRef<HTMLDivElement>(null);
   const transition = useRef<ViewTransition | null>(null);
   const animations = useRef<Animation[]>([]);
+  useLayoutEffect(
+    () =>
+      subscribeInterfaceMotion(() => {
+        if (!interfaceMotionEnabled()) transition.current?.skipTransition();
+      }),
+    [],
+  );
 
   useLayoutEffect(
     () => () => {
@@ -30,8 +43,13 @@ export function usePlayerViewTransition() {
     const commit = () => {
       if (root.current?.isConnected) flushSync(update);
     };
+    if (!interfaceMotionEnabled()) {
+      commit();
+      return;
+    }
 
-    if (typeof document.startViewTransition === "function") {
+    const reduced = interfaceMotionReduced();
+    if (!reduced && typeof document.startViewTransition === "function") {
       document.documentElement.dataset.playerViewTransition = "active";
       const next = document.startViewTransition(async () => {
         commit();
@@ -52,7 +70,8 @@ export function usePlayerViewTransition() {
       return;
     }
 
-    // Older WebView2 runtimes animate the same two regions with FLIP.
+    // Reduced motion fades the regions in place. Older WebView2 runtimes
+    // otherwise animate the same two regions with FLIP.
     const before = new Map(
       Array.from(
         element.querySelectorAll<HTMLElement>(layoutTargets),
@@ -65,7 +84,13 @@ export function usePlayerViewTransition() {
       const last = node.getBoundingClientRect();
       if (!first.width || !first.height || !last.width || !last.height)
         return null;
-      return node.animate(
+      if (reduced)
+        return animateInterface(node, [{ opacity: 0.65 }, { opacity: 1 }], {
+          duration,
+          easing,
+        });
+      return animateInterface(
+        node,
         [
           {
             transformOrigin: "top left",

@@ -107,7 +107,7 @@
   color: var(--ink);
   text-decoration: none;
   cursor: pointer;
-  transition: box-shadow 240ms ease;
+  transition: box-shadow calc(240ms * var(--interface-motion-scale, 1)) ease;
 }
 
 .about-credit[data-tone="amber"] {
@@ -146,7 +146,8 @@
 .about-credit > .surface-frame::after,
 .about-credit-icon > .surface-frame::before,
 .about-credit-icon > .surface-frame::after {
-  transition: background-color 240ms ease;
+  transition: background-color calc(240ms * var(--interface-motion-scale, 1))
+    ease;
 }
 
 .about-credit:is(:hover, :focus-visible) {
@@ -179,7 +180,7 @@
 }
 
 .about-credit-icon > :is(svg, img) {
-  transition: filter 240ms ease;
+  transition: filter calc(240ms * var(--interface-motion-scale, 1)) ease;
 }
 
 .about-credit:is(:hover, :focus-visible) .about-credit-icon {
@@ -208,7 +209,7 @@
   font-size: 13px;
   font-weight: 650;
   line-height: 1.3;
-  transition: color 240ms ease;
+  transition: color calc(240ms * var(--interface-motion-scale, 1)) ease;
 }
 
 .about-credit:is(:hover, :focus-visible) .about-credit-name {
@@ -229,8 +230,8 @@
   color: var(--muted);
   opacity: 0.6;
   transition:
-    color 240ms ease,
-    opacity 240ms ease;
+    color calc(240ms * var(--interface-motion-scale, 1)) ease,
+    opacity calc(240ms * var(--interface-motion-scale, 1)) ease;
 }
 
 .about-credit:is(:hover, :focus-visible) .about-credit-external {

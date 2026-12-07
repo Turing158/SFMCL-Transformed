@@ -3,6 +3,11 @@ import { getCurrentWindow } from "@tauri-apps/api/window";
 import { failStartup, initializeStartupScreen } from "./startupScreen";
 import { setStartupWindow } from "./startupWindow";
 import { migrateLegacyPreferences } from "./legacyPreferences";
+import {
+  initializeInterfaceMotion,
+  type InterfaceMotion,
+} from "./interfaceMotion";
+import "./interface-motion.css";
 
 try {
   migrateLegacyPreferences(localStorage);
@@ -21,11 +26,19 @@ if (import.meta.hot) {
 
 declare global {
   interface Window {
-    __SFMCL_T_APPEARANCE__?: { theme: string; accent: string };
+    __SFMCL_T_APPEARANCE__?: {
+      theme: string;
+      accent: string;
+      interfaceMotion?: InterfaceMotion;
+    };
   }
 }
 
 const appearance = window.__SFMCL_T_APPEARANCE__;
+const disposeInterfaceMotion = initializeInterfaceMotion(
+  appearance?.interfaceMotion,
+);
+if (import.meta.hot) import.meta.hot.dispose(disposeInterfaceMotion);
 if (appearance) {
   document.documentElement.dataset.theme =
     appearance.theme === "system"

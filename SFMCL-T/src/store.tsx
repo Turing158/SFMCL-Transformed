@@ -4,6 +4,7 @@ import {
   useCallback,
   useContext,
   useEffect,
+  useLayoutEffect,
   useMemo,
   useRef,
   useState,
@@ -23,6 +24,7 @@ import {
 import { withJavaPaths, launchSettingDefaults } from "./gameSettings";
 import { changedValues, flushAutoSaves } from "./autoSave";
 import { playerPreviewDefaults } from "./playerPreview";
+import { setInterfaceMotion } from "./interfaceMotion";
 import { backgroundDefaults } from "./background";
 import { useAllVersions } from "./useAllVersions";
 import type { Notification, NotificationKind } from "./notifications";
@@ -64,6 +66,7 @@ const fallback: Settings = {
   gameArgs: "",
   theme: "light",
   accent: "forest",
+  interfaceMotion: "on",
   backgroundType: "none",
   background: "",
   ...backgroundDefaults,
@@ -239,6 +242,8 @@ export function Provider({ children }: { children: ReactNode }) {
         ...backgroundDefaults,
         ...launchSettingDefaults,
         ...value.settings,
+        interfaceMotion:
+          value.settings.interfaceMotion ?? fallback.interfaceMotion,
         downloadTaskDisplay:
           value.settings.downloadTaskDisplay ?? fallback.downloadTaskDisplay,
       };
@@ -464,6 +469,7 @@ export function Provider({ children }: { children: ReactNode }) {
           ...backgroundDefaults,
           ...launchSettingDefaults,
           ...saved,
+          interfaceMotion: saved.interfaceMotion ?? fallback.interfaceMotion,
         };
         // Resolve bg.png/bg.jpg again when switching back to the config directory.
         const backgroundPath =
@@ -611,6 +617,9 @@ export function Provider({ children }: { children: ReactNode }) {
     media.addEventListener("change", apply);
     return () => media.removeEventListener("change", apply);
   }, [data.settings.theme, data.settings.accent, initialized]);
+  useLayoutEffect(() => {
+    if (initialized) setInterfaceMotion(data.settings.interfaceMotion);
+  }, [data.settings.interfaceMotion, initialized]);
   const clearError = useCallback(() => setError(""), [setError]);
   const value = useMemo<AppState>(
     () => ({

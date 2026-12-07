@@ -4,6 +4,7 @@ mod native;
 #[cfg(not(windows))]
 use native::AccountFile;
 mod channels;
+mod playtogether;
 pub use channels::import_channel;
 use serde::{Deserialize, Serialize};
 use std::{
@@ -201,32 +202,22 @@ fn read_service_key(path: &Path) -> Result<String> {
     }
 }
 
-pub(crate) fn playtogether_api_url() -> Result<String> {
+pub(crate) fn playtogether_api_urls() -> Result<Vec<String>> {
     let base = directories::BaseDirs::new().context("无法定位用户凭据目录")?;
-    read_playtogether_api_url(
+    read_playtogether_api_urls(
         &base
             .data_local_dir()
             .join("SFMCL-T/service-credentials/playtogether.dat"),
     )
 }
 
-fn read_playtogether_api_url(path: &Path) -> Result<String> {
-    #[derive(Deserialize)]
-    struct Configuration {
-        api_url: String,
-    }
+fn read_playtogether_api_urls(path: &Path) -> Result<Vec<String>> {
     let plaintext = read_service_key(path).context("无法读取SFMCL联机配置")?;
     anyhow::ensure!(
         !plaintext.is_empty(),
         "此启动器尚未配置SFMCL联机，请联系维护者"
     );
-    let configuration: Configuration =
-        serde_json::from_str(&plaintext).map_err(|_| anyhow::anyhow!("SFMCL联机配置无效"))?;
-    anyhow::ensure!(
-        !configuration.api_url.trim().is_empty(),
-        "SFMCL联机配置无效"
-    );
-    Ok(configuration.api_url.trim().to_owned())
+    playtogether::parse(&plaintext)?.api_urls()
 }
 
 #[cfg(windows)]
@@ -336,7 +327,7 @@ mod tests {
     fn official_multiplayer_configuration_is_encrypted_and_reloadable() {
         let dir = tempfile::tempdir().unwrap();
         let path = dir.path().join("playtogether.dat");
-        assert!(read_playtogether_api_url(&path)
+        assert!(read_playtogether_api_urls(&path)
             .unwrap_err()
             .to_string()
             .contains("尚未配置"));
@@ -351,8 +342,18 @@ mod tests {
             .windows(sample.len())
             .any(|window| window == sample.as_bytes()));
         assert_eq!(
-            read_playtogether_api_url(&path).unwrap(),
-            "https://rooms.example.com"
+            read_playtogether_api_urls(&path).unwrap(),
+            ["https://rooms.example.com"]
+        );
+        let sample = serde_json::json!({
+            "api_url": "https://rooms.example.com",
+            "fallback_api_urls": ["https://backup.example.com/"]
+        })
+        .to_string();
+        std::fs::write(&path, protect(sample.as_bytes()).unwrap()).unwrap();
+        assert_eq!(
+            read_playtogether_api_urls(&path).unwrap(),
+            ["https://rooms.example.com", "https://backup.example.com"]
         );
         for invalid in [
             r#"{"api_url":""}"#,
@@ -360,11 +361,11 @@ mod tests {
             "private-invalid-json",
         ] {
             std::fs::write(&path, protect(invalid.as_bytes()).unwrap()).unwrap();
-            let error = format!("{:#}", read_playtogether_api_url(&path).unwrap_err());
+            let error = format!("{:#}", read_playtogether_api_urls(&path).unwrap_err());
             assert!(error.contains("配置无效") && !error.contains(invalid));
         }
         std::fs::write(&path, b"corrupted-configuration-file").unwrap();
-        assert!(read_playtogether_api_url(&path).is_err());
+        assert!(read_playtogether_api_urls(&path).is_err());
     }
 
     #[test]

@@ -50,10 +50,12 @@
   transform: translateY(-10px);
   visibility: hidden;
   transition:
-    grid-template-rows 300ms cubic-bezier(0.22, 0.8, 0.25, 1),
-    opacity 220ms ease,
-    transform 300ms cubic-bezier(0.22, 0.8, 0.25, 1),
-    visibility 0s 300ms;
+    grid-template-rows calc(300ms * var(--interface-motion-scale, 1))
+      cubic-bezier(0.22, 0.8, 0.25, 1),
+    opacity calc(220ms * var(--interface-motion-scale, 1)) ease,
+    transform calc(300ms * var(--interface-motion-scale, 1))
+      cubic-bezier(0.22, 0.8, 0.25, 1),
+    visibility 0s calc(300ms * var(--interface-motion-scale, 1));
 }
 .background-settings-disclosure[data-open="true"] {
   grid-template-rows: 1fr;

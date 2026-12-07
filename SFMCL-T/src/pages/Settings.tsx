@@ -1,6 +1,6 @@
 import { useSessionState } from "../windowSession";
 import { Input, Select, Switch } from "../controls";
-import { useEffect } from "react";
+import { useEffect, useLayoutEffect } from "react";
 import { Check, FolderOpen, Settings2 } from "lucide-react";
 import { BackgroundSettings } from "../BackgroundSettings";
 import { PageHeader } from "../PageHeader";
@@ -18,6 +18,7 @@ import {
   withJavaPaths,
 } from "../gameSettings";
 import { useAutoSavedSettings } from "../useAutoSavedSettings";
+import { previewInterfaceMotion } from "../interfaceMotion";
 import { useUpdateCheck } from "../UpdateCheckButton";
 import { About } from "./About";
 import { LocalDataSettings } from "../LocalDataSettings";
@@ -29,6 +30,13 @@ import type {
 import { player3dActions, player3dActionLabel } from "../player3dActions";
 import type { Player3DAction } from "../player3dActions";
 import "../settings.css";
+
+const interfaceMotionOptions = [
+  ["system", "跟随系统"],
+  ["reduced", "减弱"],
+  ["on", "开启"],
+  ["off", "关闭"],
+] as const;
 
 export function SettingsPage() {
   const app = useApp();
@@ -48,6 +56,10 @@ export function SettingsPage() {
     (error) => app.reportError(`设置自动保存失败：${String(error)}`),
   );
   const draft = autoSave.draft ?? app.data.settings;
+  useLayoutEffect(() => {
+    previewInterfaceMotion(draft.interfaceMotion);
+  }, [draft.interfaceMotion]);
+  useLayoutEffect(() => () => previewInterfaceMotion(), []);
   const downloadSource = draft.minecraftDownloadSource || "auto";
   const { setDraft } = autoSave;
   const change = <K extends keyof Settings>(key: K, value: Settings[K]) =>
@@ -148,6 +160,27 @@ export function SettingsPage() {
                   <option value="sift">筛界配色</option>
                 </Select>
               </label>
+              <fieldset className="field interface-motion-setting">
+                <legend>界面动画</legend>
+                <div className="interface-motion-options has-surface">
+                  <PixelFrame />
+                  <span className="interface-motion-indicator has-surface" aria-hidden="true">
+                    <PixelFrame />
+                  </span>
+                  {interfaceMotionOptions.map(([value, label]) => (
+                    <label key={value}>
+                      <input
+                        type="radio"
+                        name="interface-motion"
+                        value={value}
+                        checked={draft.interfaceMotion === value}
+                        onChange={() => change("interfaceMotion", value)}
+                      />
+                      <span>{label}</span>
+                    </label>
+                  ))}
+                </div>
+              </fieldset>
               {app.data.desktopCapabilities?.hardwareAccelerationSetting !== false &&
                 toggle(
                   "hardwareAcceleration",

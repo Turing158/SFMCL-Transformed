@@ -1,3 +1,4 @@
+import { animateInterface } from "./interfaceMotion";
 const opacityProperty = "--scrollbar-opacity";
 const excluded =
   'input, textarea, select, [contenteditable]:not([contenteditable="false"]), .pixel-select-popup, .pixel-select-list, .sidebar-favorites';
@@ -58,7 +59,8 @@ export function initializeScrollbars() {
     const current = getComputedStyle(element).getPropertyValue(opacityProperty);
     state.animation?.cancel();
     element.style.setProperty(opacityProperty, visible ? "1" : "0");
-    const animation = element.animate(
+    const animation = animateInterface(
+      element,
       [
         { [opacityProperty]: current },
         { [opacityProperty]: visible ? "1" : "0" },

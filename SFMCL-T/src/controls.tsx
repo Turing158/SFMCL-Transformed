@@ -233,6 +233,7 @@ export function SearchField({
     >
       <span
         className={`pixel-search-symbol pixel-surface ${loading ? "is-loading" : ""}`}
+        data-essential-motion={loading || undefined}
       >
         <span className="pixel-icon pixel-search-icon" aria-hidden="true" />
       </span>

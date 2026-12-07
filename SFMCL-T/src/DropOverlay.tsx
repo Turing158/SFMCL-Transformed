@@ -1,3 +1,4 @@
+import { animateInterface } from "./interfaceMotion";
 import { useLayoutEffect, useRef, useState } from "react";
 import type { ReactNode } from "react";
 import { PixelFrame } from "./components";
@@ -31,14 +32,19 @@ export function useDropOverlay<Phase extends string>(
       fill: "both" as FillMode,
     };
     const animations = [
-      element.animate([{ opacity: from }, { opacity: visible ? 0.75 : 0 }], {
-        ...timing,
-        id: `sfmcl-t-${kind}-drop-${visible ? "enter" : "exit"}`,
-      }),
+      animateInterface(
+        element,
+        [{ opacity: from }, { opacity: visible ? 0.75 : 0 }],
+        {
+          ...timing,
+          id: `sfmcl-t-${kind}-drop-${visible ? "enter" : "exit"}`,
+        },
+      ),
     ];
     if (content)
       animations.push(
-        content.animate(
+        animateInterface(
+          content,
           [
             { transform: contentFrom },
             {

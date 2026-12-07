@@ -30,6 +30,7 @@ import {
 import { Input, Textarea } from "./controls";
 import { useTabContentTransition } from "./useTabContentTransition";
 import { AnimatedNoticeList } from "./AnimatedNoticeList";
+import { animateInterface, interfaceMotionReduced } from "./interfaceMotion";
 import type { HomeNoticeLayout } from "./types";
 import "./notices.css";
 export interface Notice {
@@ -493,10 +494,16 @@ export function NoticeRefreshButton({
       onClick={() => {
         refreshFeedback.current?.cancel();
         refreshFeedback.current =
-          refreshGlyph.current?.animate(
-            [{ transform: "rotate(0deg)" }, { transform: "rotate(360deg)" }],
-            { duration: 380, easing: "cubic-bezier(0.2, 0.8, 0.2, 1)" },
-          ) ?? null;
+          refreshGlyph.current && !interfaceMotionReduced()
+            ? animateInterface(
+                refreshGlyph.current,
+                [
+                  { transform: "rotate(0deg)" },
+                  { transform: "rotate(360deg)" },
+                ],
+                { duration: 380, easing: "cubic-bezier(0.2, 0.8, 0.2, 1)" },
+              )
+            : null;
         onRefresh();
       }}
     >

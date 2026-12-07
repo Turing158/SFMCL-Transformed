@@ -1,3 +1,4 @@
+import { animateInterface } from "../interfaceMotion";
 import { useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import type { ResourceView } from "./CatalogView";
 
@@ -28,7 +29,8 @@ export function CatalogItems({
     Array.from(element.children).forEach((item, index) => {
       const delay = Math.min(index, 5) * 28;
       animations.push(
-        item.animate(
+        animateInterface(
+          item,
           [
             { opacity: 0, transform: "translateY(8px)" },
             { opacity: 1, transform: "translateY(0)" },
@@ -46,7 +48,8 @@ export function CatalogItems({
         .querySelectorAll(".catalog-tags .badge")
         .forEach((badge, tagIndex) => {
           animations.push(
-            badge.animate(
+            animateInterface(
+              badge,
               [
                 { opacity: 0, transform: "translateY(4px) scale(0.96)" },
                 { opacity: 1, transform: "translateY(0) scale(1)" },

@@ -3,7 +3,7 @@
 .SYNOPSIS
 Import a private multiplayer API and node configuration into the current user's DPAPI store.
 .DESCRIPTION
-The source JSON contains api_url and optional shared_node_urls. Only its path is
+The source JSON contains api_url, optional fallback_api_urls and shared_node_urls. Only its path is
 accepted; configuration values never pass through command-line arguments or stdout.
 #>
 [CmdletBinding()]
@@ -19,11 +19,28 @@ $temporary = $null
 try {
     Add-Type -AssemblyName System.Security
     $configuration = [IO.File]::ReadAllText($SourceFile) | ConvertFrom-Json
-    $api = $null
-    if (-not [Uri]::TryCreate([string]$configuration.api_url, [UriKind]::Absolute, [ref]$api) -or
-        $api.Scheme -ne 'https' -or -not $api.Host -or $api.UserInfo -or
-        $api.AbsolutePath -ne '/' -or $api.Query -or $api.Fragment) {
-        throw 'Invalid API root.'
+    function ConvertTo-ApiRoot($Value) {
+        $api = $null
+        if ($Value -isnot [string] -or
+            -not [Uri]::TryCreate($Value.Trim(), [UriKind]::Absolute, [ref]$api) -or
+            $api.Scheme -ne 'https' -or -not $api.Host -or $api.UserInfo -or
+            $api.AbsolutePath -ne '/' -or $api.Query -or $api.Fragment) {
+            throw 'Invalid API root.'
+        }
+        return $api.AbsoluteUri.TrimEnd('/')
+    }
+    $primaryApi = ConvertTo-ApiRoot $configuration.api_url
+    $fallbackApis = @()
+    if ($configuration.PSObject.Properties.Name -contains 'fallback_api_urls') {
+        if ($configuration.fallback_api_urls -isnot [Array] -or $configuration.fallback_api_urls.Count -gt 4) {
+            throw 'Expected at most four fallback API roots.'
+        }
+        foreach ($value in $configuration.fallback_api_urls) {
+            $fallback = ConvertTo-ApiRoot $value
+            if ($fallback -ne $primaryApi -and $fallback -notin $fallbackApis) {
+                $fallbackApis += $fallback
+            }
+        }
     }
     $nodes = @($configuration.shared_node_urls | Where-Object { $_ })
     if ($nodes.Count -gt 5) { throw 'Too many shared nodes.' }
@@ -38,7 +55,8 @@ try {
         }
     }
     $configuration = @{
-        api_url = $api.AbsoluteUri.TrimEnd('/')
+        api_url = $primaryApi
+        fallback_api_urls = @($fallbackApis)
         shared_node_urls = $nodes
     }
     $plaintext = [Text.Encoding]::UTF8.GetBytes(($configuration | ConvertTo-Json -Depth 4 -Compress))

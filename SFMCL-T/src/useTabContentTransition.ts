@@ -1,3 +1,4 @@
+import { animateInterface, interfaceMotionReduced } from "./interfaceMotion";
 import { useLayoutEffect, useRef } from "react";
 
 export function useTabContentTransition(
@@ -20,14 +21,17 @@ export function useTabContentTransition(
       return;
 
     const direction = index > last.index ? 1 : -1;
-    const animation = content.current.animate(
-      [
-        {
-          opacity: initialOpacity,
-          transform: `translateX(${direction * distance}px)`,
-        },
-        { opacity: 1, transform: "translateX(0)" },
-      ],
+    const animation = animateInterface(
+      content.current,
+      interfaceMotionReduced()
+        ? [{ opacity: 0.65 }, { opacity: 1 }]
+        : [
+            {
+              opacity: initialOpacity,
+              transform: `translateX(${direction * distance}px)`,
+            },
+            { opacity: 1, transform: "translateX(0)" },
+          ],
       {
         id: "sfmcl-t-resource-tab",
         duration,

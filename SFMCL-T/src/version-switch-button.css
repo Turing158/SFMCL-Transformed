@@ -1,0 +1,178 @@
+/* Keep the label and hit target still throughout hover, press and release. */
+.launch-dock .launch-actions > .button.launch-switch-pixels,
+.launch-dock
+  .launch-actions
+  > .button.launch-switch-pixels:is(:hover, :focus-visible, :active):not(
+    :disabled
+  ) {
+  transform: none;
+  touch-action: manipulation;
+}
+.launch-switch-label {
+  color: var(--ink);
+}
+.launch-switch-pixels:disabled .launch-switch-label {
+  color: var(--muted);
+}
+.launch-switch-icon {
+  --switch-grass: url("/assets/minecraft/version-switch/grass.png");
+  --switch-crack-light: url("/assets/minecraft/version-switch/crack-light.png");
+  --switch-crack-medium: url("/assets/minecraft/version-switch/crack-medium.png");
+  --switch-crack-deep: url("/assets/minecraft/version-switch/crack-deep.png");
+  position: relative;
+  display: block;
+  flex: 0 0 15px;
+  width: 15px;
+  height: 15px;
+  pointer-events: none;
+}
+.launch-switch-icon[data-hover],
+.launch-switch-pixels:focus-visible:not(:disabled) .launch-switch-icon {
+  --switch-slot-opacity: 1;
+  --switch-block-opacity: 1;
+  --switch-block-y: 0px;
+  --switch-placement-delay: calc(55ms * var(--interface-motion-scale, 1));
+  --switch-arrow: #fbfdf0;
+  --switch-arrow-outline: #293c24;
+}
+.launch-switch-pixels[aria-expanded="true"] .launch-switch-icon {
+  --switch-slot-opacity: 1;
+  --switch-block-opacity: 0;
+  --switch-block-y: 0px;
+  --switch-placement-delay: 0ms;
+  --switch-arrow: var(--accent);
+  --switch-arrow-outline: transparent;
+}
+.launch-switch-pixels .launch-switch-icon[data-pressed] {
+  --switch-slot-opacity: 1;
+  --switch-block-opacity: 1;
+  --switch-block-y: 0px;
+  --switch-placement-delay: 0ms;
+  --switch-arrow: #fbfdf0;
+  --switch-arrow-outline: #293c24;
+}
+.launch-switch-pixels:disabled .launch-switch-icon {
+  --switch-slot-opacity: 0;
+  --switch-block-opacity: 0;
+  --switch-arrow: var(--muted);
+  --switch-arrow-outline: transparent;
+}
+.launch-switch-slot {
+  position: absolute;
+  inset: -1px;
+  background: color-mix(in srgb, var(--accent) 12%, var(--panel));
+  box-shadow: inset 1px 1px color-mix(in srgb, var(--ink) 17%, transparent);
+  clip-path: polygon(
+    2px 0,
+    100% 0,
+    100% calc(100% - 2px),
+    calc(100% - 2px) calc(100% - 2px),
+    calc(100% - 2px) 100%,
+    0 100%,
+    0 2px,
+    2px 2px
+  );
+  opacity: var(--switch-slot-opacity, 0);
+  transition: opacity calc(120ms * var(--interface-motion-scale, 1)) ease-out;
+}
+.launch-switch-layer,
+.launch-switch-fracture {
+  position: absolute;
+  inset: 0;
+  background: var(--switch-grass) center / 100% 100% no-repeat;
+  image-rendering: pixelated;
+}
+.launch-switch-layer {
+  clip-path: inset(var(--layer-clip));
+  opacity: var(--switch-block-opacity, 0);
+  translate: 0 var(--switch-block-y, -8px);
+  transition:
+    opacity calc(90ms * var(--interface-motion-scale, 1)) steps(2, end),
+    translate calc(150ms * var(--interface-motion-scale, 1)) steps(4, end);
+  transition-delay: calc(
+    var(--switch-placement-delay, 0ms) * var(--layer-order)
+  );
+}
+.launch-switch-layer[data-layer="base"] {
+  --layer-clip: 10px 0 0;
+  --layer-order: 0;
+}
+.launch-switch-layer[data-layer="dirt"] {
+  --layer-clip: 5px 0 5px;
+  --layer-order: 1;
+}
+.launch-switch-layer[data-layer="grass"] {
+  --layer-clip: 0 0 10px;
+  --layer-order: 2;
+}
+.launch-switch-cracks,
+.launch-switch-fracture::after {
+  position: absolute;
+  inset: 0;
+  background: var(--switch-crack-deep) center / 100% 100% no-repeat;
+  mask: var(--switch-grass) center / 100% 100% no-repeat;
+  image-rendering: pixelated;
+}
+.launch-switch-fracture::after {
+  content: "";
+}
+.launch-switch-cracks,
+.launch-switch-fracture {
+  opacity: 0;
+}
+.launch-switch-icon[data-pressed] .launch-switch-cracks {
+  opacity: 1;
+  animation: launch-switch-cracks calc(200ms * var(--interface-motion-scale, 1))
+    steps(1, end) both;
+}
+@keyframes launch-switch-cracks {
+  0% {
+    background-image: var(--switch-crack-light);
+  }
+  35% {
+    background-image: var(--switch-crack-medium);
+  }
+  70%,
+  100% {
+    background-image: var(--switch-crack-deep);
+  }
+}
+.launch-switch-icon[data-breaking] .launch-switch-layer {
+  opacity: 0;
+  translate: 0 -8px;
+  transition: none;
+}
+.launch-switch-icon[data-breaking] .launch-switch-cracks {
+  opacity: 0;
+  animation: none;
+}
+.launch-switch-fragments,
+.launch-switch-flight {
+  position: absolute;
+  inset: 0;
+}
+.launch-switch-chip {
+  position: absolute;
+  opacity: 0;
+  background: #9a6944;
+  box-shadow: inset 1px 1px #c3976d;
+}
+.launch-switch-chip.sod {
+  background: #638731;
+  box-shadow: inset 1px 1px #a0bc57;
+}
+.launch-switch-chevron {
+  position: relative;
+  display: block;
+  fill: var(--switch-arrow, currentColor);
+  stroke: var(--switch-arrow-outline, transparent);
+  stroke-width: 1.5;
+  paint-order: stroke fill;
+  rotate: 0deg;
+  transition: rotate calc(160ms * var(--interface-motion-scale, 1))
+    steps(4, end);
+}
+.launch-switch-pixels[aria-expanded="true"] .launch-switch-chevron {
+  rotate: 180deg;
+  transition-duration: calc(240ms * var(--interface-motion-scale, 1));
+}

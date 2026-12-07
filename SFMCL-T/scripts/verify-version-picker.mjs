@@ -69,6 +69,130 @@ const close = async () => {
 };
 
 try {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto(`${url}?dock-test=many`);
+  await expect(trigger).toBeVisible();
+  await page.locator(".launch-version").hover();
+  await expect(page.locator(".launch-dock-card")).toHaveCSS("scale", "1");
+  const labelFrame = () =>
+    trigger.evaluate((button) => {
+      const label = button.querySelector(".launch-switch-label");
+      const text = label.getBoundingClientRect();
+      const bounds = button.getBoundingClientRect();
+      return {
+        geometry: [
+          text.x - bounds.x,
+          text.y - bounds.y,
+          text.width,
+          text.height,
+        ].map((value) => Math.round(value * 100) / 100),
+        color: getComputedStyle(label).color,
+      };
+    });
+  const label = await labelFrame();
+  await trigger.hover();
+  await expect(trigger.locator('[data-layer="grass"]')).toHaveCSS(
+    "opacity",
+    "1",
+  );
+  await expect(trigger).toHaveCSS("transform", "none");
+  expect(await labelFrame()).toEqual(label);
+  await page.mouse.down();
+  await expect(trigger.locator(".launch-switch-cracks")).toHaveCSS(
+    "opacity",
+    "1",
+  );
+  const cracks = await trigger
+    .locator(".launch-switch-cracks")
+    .evaluate((node) => {
+      const animation = node.getAnimations()[0];
+      animation.pause();
+      return [1, 80, 160].map((time) => {
+        animation.currentTime = time;
+        return getComputedStyle(node).backgroundImage;
+      });
+    });
+  expect(new Set(cracks).size).toBe(3);
+  expect(await labelFrame()).toEqual(label);
+  await page.mouse.up();
+  await expect(trigger).toHaveAttribute("aria-expanded", "true");
+  expect(await labelFrame()).toEqual(label);
+  const rapidClicks = await trigger.evaluate(async (button) => {
+    const nextFrame = () =>
+      new Promise((resolve) => requestAnimationFrame(resolve));
+    const icon = button.querySelector(".launch-switch-icon");
+    const chips = [...icon.querySelectorAll(".launch-switch-chip")];
+    const flights = chips.map((node) => node.getAnimations()[0]);
+    for (const animation of flights) {
+      animation.pause();
+      animation.currentTime = 120;
+    }
+    button.dispatchEvent(
+      new PointerEvent("pointerdown", {
+        bubbles: true,
+        isPrimary: true,
+        button: 0,
+        pointerType: "mouse",
+      }),
+    );
+    button.dispatchEvent(new PointerEvent("pointerup", { bubbles: true }));
+    button.click();
+    await nextFrame();
+    button.click();
+    await nextFrame();
+    const result = {
+      count: chips.length,
+      origins: new Set(
+        chips.map((node) => `${node.offsetLeft},${node.offsetTop}`),
+      ).size,
+      sameFlight: chips.every(
+        (node, index) =>
+          node.isConnected &&
+          flights[index].playState === "paused" &&
+          flights[index].currentTime === 120,
+      ),
+      batches: icon.querySelectorAll(".launch-switch-flight").length,
+      depositHidden: [...icon.querySelectorAll(".launch-switch-layer")].every(
+        (node) => getComputedStyle(node).opacity === "0",
+      ),
+    };
+    for (const animation of icon.getAnimations({ subtree: true }))
+      animation.finish();
+    return result;
+  });
+  expect(rapidClicks).toEqual({
+    count: 8,
+    origins: 8,
+    sameFlight: true,
+    batches: 3,
+    depositHidden: true,
+  });
+  await expect(trigger.locator(".launch-switch-flight")).toHaveCount(0);
+  await expect(trigger.locator(".launch-switch-icon")).not.toHaveAttribute(
+    "data-breaking",
+  );
+  await close();
+  await trigger.hover();
+  await page.mouse.down();
+  await trigger.dispatchEvent("pointercancel", { pointerType: "mouse" });
+  await expect(trigger.locator(".launch-switch-icon")).not.toHaveAttribute(
+    "data-pressed",
+  );
+  await page.mouse.move(50, 50);
+  await page.mouse.up();
+  await expect(trigger).toHaveAttribute("aria-expanded", "false");
+  await expect(trigger.locator(".launch-switch-flight")).toHaveCount(0);
+  await trigger.focus();
+  await page.keyboard.down("Space");
+  await page.keyboard.down("Space");
+  await expect(trigger).toHaveAttribute("aria-expanded", "false");
+  await page.keyboard.up("Space");
+  await expect(trigger).toHaveAttribute("aria-expanded", "true");
+  await close();
+  checks.push(
+    "Pixel switch: fixed label, staged cracks, distinct fragment origins, uninterrupted rapid clicks, cleanup, pointer cancellation and keyboard activation",
+  );
+
   for (const width of [375, 768, 1024, 1440]) {
     await page.setViewportSize({ width, height: width === 375 ? 568 : 720 });
     await page.goto(`${url}?dock-test=many`);
@@ -212,7 +336,7 @@ try {
         sameNode: node === document.querySelector(".launch-version-picker"),
       };
     });
-    expect(frames.durations).toEqual([240, 180, 240]);
+    expect(frames.durations).toEqual([240, 160, 240]);
     expect(frames.sameNode).toBe(true);
     expect(frames.openingFrame.opacity).toBeGreaterThan(0);
     expect(frames.openingFrame.opacity).toBeLessThan(1);

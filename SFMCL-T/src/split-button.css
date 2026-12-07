@@ -54,7 +54,8 @@
   inset: 2px;
   z-index: -1;
   clip-path: var(--corner-control);
-  transition: background-color 220ms ease;
+  transition: background-color calc(220ms * var(--interface-motion-scale, 1))
+    ease;
 }
 :is(.split-button, .players-split-button) > button:first-of-type::before {
   inset: 2px 0 calc(2px + var(--surface-depth)) 2px;
@@ -97,12 +98,12 @@
   color: inherit;
 }
 .split-button button > svg {
-  transition: transform 180ms ease;
+  transition: transform calc(180ms * var(--interface-motion-scale, 1)) ease;
 }
 .split-button button:is(:hover, :focus-visible):not(:disabled) > svg {
   transform: rotate(-8deg) scale(1.1);
 }
 .split-button button:active:not(:disabled) > svg {
   transform: scale(0.94);
-  transition-duration: 90ms;
+  transition-duration: calc(90ms * var(--interface-motion-scale, 1));
 }

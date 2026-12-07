@@ -1,3 +1,4 @@
+import { animateInterface } from "./interfaceMotion";
 import {
   createContext,
   useContext,
@@ -84,7 +85,8 @@ export function FooterText({
       // A live status update can interrupt this move before navigation settles.
       if (previous.kind !== kind || Math.abs(x) + Math.abs(y) > 0.1) {
         animations.push(
-          container.animate(
+          animateInterface(
+            container,
             footerFrames(
               { left: `${x}px`, top: `${y}px` },
               { left: "0px", top: "0px" },
@@ -103,7 +105,8 @@ export function FooterText({
         outgoing.setAttribute("aria-hidden", "true");
         container.append(outgoing);
         animations.push(
-          outgoing.animate(
+          animateInterface(
+            outgoing,
             footerFrames(
               {
                 "--footer-text-alpha": previous.frame.opacity,
@@ -116,7 +119,8 @@ export function FooterText({
         );
       }
       animations.push(
-        line.animate(
+        animateInterface(
+          line,
           footerFrames(
             { "--footer-text-alpha": 0, top: "6px" },
             { "--footer-text-alpha": 1, top: "0px" },

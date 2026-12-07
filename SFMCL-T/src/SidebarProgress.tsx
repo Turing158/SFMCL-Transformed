@@ -314,6 +314,7 @@ export function SidebarProgress({
   return (
     <span
       className="sidebar-progress-icon"
+      data-essential-motion
       data-icon={icon}
       data-running={(present && !stopped && !unknown) || undefined}
     >
@@ -399,7 +400,7 @@ export function SidebarProgressCopy({
     return () => clearTimeout(timer);
   }, [target, displayed]);
   return (
-    <small className="sidebar-progress-copy">
+    <small className="sidebar-progress-copy" data-essential-motion>
       {present && (
         <span
           className="sidebar-progress-percent"

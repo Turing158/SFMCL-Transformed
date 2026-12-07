@@ -1,4 +1,5 @@
 import type { HolidayConfig } from "./types";
+import type { animateInterface } from "../interfaceMotion";
 
 export interface HolidayOverlay {
   update(config: HolidayConfig): void;
@@ -7,6 +8,7 @@ export interface HolidayOverlay {
 export function mountHolidayOverlay(
   config: HolidayConfig,
   options?: {
+    animate?: typeof animateInterface;
     notify?: (message: string) => void;
     onSurrender?: () => void;
     onUnlock?: () => void;

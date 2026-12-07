@@ -115,6 +115,7 @@ export function SidebarDownloads({
         <div
           ref={entry.ref}
           className="sidebar-downloads"
+          data-essential-motion
           data-status={task?.status || "idle"}
           data-visible={showDownloadTasks}
           inert={!showDownloadTasks}

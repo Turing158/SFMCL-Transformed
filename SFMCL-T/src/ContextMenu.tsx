@@ -9,6 +9,11 @@ import {
 import type { CSSProperties, KeyboardEvent, ReactNode, Ref } from "react";
 import { createPortal } from "react-dom";
 import { PixelMenuIcon } from "./PixelMenuIcon";
+import {
+  interfaceMotionDuration,
+  interfaceMotionEnabled,
+  subscribeInterfaceMotion,
+} from "./interfaceMotion";
 import "./context-menu.css";
 
 export type ContextMenuItem = {
@@ -95,13 +100,27 @@ export function ContextMenu({
     clearTimeout(subTimer.current);
     if (restore && latest.current.anchor.element.isConnected)
       latest.current.anchor.element.focus({ preventScroll: true });
-    if (immediate) {
+    if (immediate || !interfaceMotionEnabled()) {
       latest.current.onClose();
       return;
     }
     setClosing(true);
-    closeTimer.current = setTimeout(() => latest.current.onClose(), 170);
+    closeTimer.current = setTimeout(() => {
+      closeTimer.current = undefined;
+      latest.current.onClose();
+    }, interfaceMotionDuration(170));
   }
+  useEffect(
+    () =>
+      subscribeInterfaceMotion(() => {
+        if (!interfaceMotionEnabled() && closeTimer.current !== undefined) {
+          clearTimeout(closeTimer.current);
+          closeTimer.current = undefined;
+          latest.current.onClose();
+        }
+      }),
+    [],
+  );
   function closeSub(restore = false) {
     clearTimeout(subTimer.current);
     if (restore)

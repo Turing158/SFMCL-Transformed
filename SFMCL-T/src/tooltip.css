@@ -25,14 +25,16 @@
   transform: translateY(4px);
   pointer-events: none;
   transition:
-    opacity 140ms cubic-bezier(0.4, 0, 1, 1),
-    transform 140ms cubic-bezier(0.4, 0, 1, 1);
+    opacity calc(140ms * var(--interface-motion-scale, 1))
+      cubic-bezier(0.4, 0, 1, 1),
+    transform calc(140ms * var(--interface-motion-scale, 1))
+      cubic-bezier(0.4, 0, 1, 1);
 }
 .sfmcl-t-tooltip[data-open="true"] {
   opacity: 1;
   transform: translateY(0);
   pointer-events: auto;
-  transition-duration: 180ms;
+  transition-duration: calc(180ms * var(--interface-motion-scale, 1));
   transition-timing-function: cubic-bezier(0.2, 0.8, 0.2, 1);
 }
 .sfmcl-t-tooltip::after {

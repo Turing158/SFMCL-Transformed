@@ -62,25 +62,8 @@ fn validate(channel: &str, value: &str) -> Result<()> {
         );
         return Ok(());
     }
-    #[derive(serde::Deserialize)]
-    struct Configuration {
-        api_url: String,
-        #[serde(default)]
-        shared_node_urls: Vec<String>,
-    }
-    let settings: Configuration =
-        serde_json::from_str(value).map_err(|_| anyhow::anyhow!("联机渠道 JSON 格式无效"))?;
-    let api = reqwest::Url::parse(&settings.api_url).ok();
-    ensure!(
-        api.is_some_and(|url| url.scheme() == "https"
-            && url.host_str().is_some()
-            && url.username().is_empty()
-            && url.password().is_none()
-            && url.path() == "/"
-            && url.query().is_none()
-            && url.fragment().is_none()),
-        "联机 API 需要 HTTPS 根地址"
-    );
+    let settings = super::playtogether::parse(value)?;
+    settings.api_urls()?;
     ensure!(settings.shared_node_urls.len() <= 5, "联机节点最多五个");
     for node in settings.shared_node_urls {
         ensure!(
@@ -154,6 +137,6 @@ mod tests {
         let vault = super::super::Vault::open(dir.path()).unwrap();
         assert!(vault.littleskin_client_id().unwrap() == "fixture-client");
         assert!(vault.curseforge_key().unwrap() == "fixture-key");
-        assert!(super::super::playtogether_api_url().unwrap() == "https://rooms.invalid");
+        assert!(super::super::playtogether_api_urls().unwrap() == ["https://rooms.invalid"]);
     }
 }

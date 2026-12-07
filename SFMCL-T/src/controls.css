@@ -68,10 +68,10 @@ textarea.pixel-input,
   --pixel-background-size: var(--pixel-field-background-size);
   --pixel-field-border: var(--px-frame-line-color);
   transition:
-    --pixel-field-border 180ms ease,
-    color 180ms ease,
-    opacity 220ms ease,
-    filter 180ms ease;
+    --pixel-field-border calc(180ms * var(--interface-motion-scale, 1)) ease,
+    color calc(180ms * var(--interface-motion-scale, 1)) ease,
+    opacity calc(220ms * var(--interface-motion-scale, 1)) ease,
+    filter calc(180ms * var(--interface-motion-scale, 1)) ease;
 }
 input.pixel-input,
 textarea.pixel-input,
@@ -158,8 +158,8 @@ input.pixel-checkbox::before {
   pointer-events: none;
   opacity: 0;
   transition:
-    background-color 180ms ease,
-    opacity 180ms ease;
+    background-color calc(180ms * var(--interface-motion-scale, 1)) ease,
+    opacity calc(180ms * var(--interface-motion-scale, 1)) ease;
 }
 input.pixel-checkbox:is(:checked, :indeterminate)::before {
   background-color: var(--pixel-checkbox-accent, var(--accent));
@@ -184,7 +184,7 @@ input.pixel-checkbox::after {
     9px -3px 0 var(--pixel-on-accent);
   pointer-events: none;
   opacity: 0;
-  transition: opacity 180ms ease;
+  transition: opacity calc(180ms * var(--interface-motion-scale, 1)) ease;
 }
 input.pixel-checkbox:is(:checked, :indeterminate)::after {
   opacity: 1;
@@ -212,7 +212,7 @@ input.pixel-checkbox:focus-visible {
 }
 
 .pixel-switch {
-  --switch-duration: 240ms;
+  --switch-duration: calc(240ms * var(--interface-motion-scale, 1));
   --switch-easing: cubic-bezier(0.4, 0, 0.2, 1);
   display: grid;
   place-items: center;
@@ -235,7 +235,7 @@ input.pixel-checkbox:focus-visible {
   border: 2px solid transparent;
   transition:
     --pixel-switch-fill var(--switch-duration) var(--switch-easing),
-    filter 180ms ease;
+    filter calc(180ms * var(--interface-motion-scale, 1)) ease;
 }
 /* Crossfade the pixel outline without moving or resizing the switch. */
 .pixel-switch-track::before,
@@ -266,7 +266,7 @@ input.pixel-checkbox:focus-visible {
   transition:
     transform var(--switch-duration) var(--switch-easing),
     --pixel-switch-fill var(--switch-duration) var(--switch-easing),
-    scale 120ms ease;
+    scale calc(120ms * var(--interface-motion-scale, 1)) ease;
 }
 .pixel-switch[aria-checked="true"] .pixel-switch-track {
   --pixel-switch-fill: var(--soft);
@@ -348,7 +348,7 @@ input.pixel-checkbox:focus-visible {
   transition:
     left var(--switch-duration) var(--switch-easing),
     --pixel-switch-fill var(--switch-duration) var(--switch-easing),
-    scale 120ms ease;
+    scale calc(120ms * var(--interface-motion-scale, 1)) ease;
 }
 .pixel-switch-labeled[aria-checked="true"] .pixel-switch-thumb {
   left: calc(100% - 24px);
@@ -362,7 +362,7 @@ input.pixel-checkbox:focus-visible {
   min-width: 0;
   width: 100%;
   height: 44px;
-  transition: opacity 220ms ease;
+  transition: opacity calc(220ms * var(--interface-motion-scale, 1)) ease;
 }
 .pixel-range-track {
   --pixel-background: var(--pixel-background-badge);
@@ -377,8 +377,9 @@ input.pixel-checkbox:focus-visible {
   border: 2px solid transparent;
   pointer-events: none;
   transition:
-    transform 180ms cubic-bezier(0.22, 0.8, 0.25, 1),
-    filter 180ms ease;
+    transform calc(180ms * var(--interface-motion-scale, 1))
+      cubic-bezier(0.22, 0.8, 0.25, 1),
+    filter calc(180ms * var(--interface-motion-scale, 1)) ease;
 }
 .pixel-range:has(.pixel-range-input:is(:hover, :focus-visible):not(:disabled))
   .pixel-range-track {
@@ -387,7 +388,7 @@ input.pixel-checkbox:focus-visible {
 }
 .pixel-range:has(.pixel-range-input:active:not(:disabled)) .pixel-range-track {
   transform: scaleY(1.18);
-  transition-duration: 90ms;
+  transition-duration: calc(90ms * var(--interface-motion-scale, 1));
 }
 .pixel-range-fill {
   display: block;
@@ -462,8 +463,9 @@ input.pixel-range-input::-webkit-slider-thumb {
   box-sizing: border-box;
   margin-top: -7px;
   transition:
-    transform 180ms cubic-bezier(0.22, 0.8, 0.25, 1),
-    filter 180ms ease;
+    transform calc(180ms * var(--interface-motion-scale, 1))
+      cubic-bezier(0.22, 0.8, 0.25, 1),
+    filter calc(180ms * var(--interface-motion-scale, 1)) ease;
 }
 input.pixel-range-input:is(:hover, :focus-visible):not(
     :disabled
@@ -474,7 +476,7 @@ input.pixel-range-input:is(:hover, :focus-visible):not(
 }
 input.pixel-range-input:active:not(:disabled)::-webkit-slider-thumb {
   transform: scale(1.04, 0.94);
-  transition-duration: 90ms;
+  transition-duration: calc(90ms * var(--interface-motion-scale, 1));
 }
 input.pixel-range-input:focus-visible::-webkit-slider-thumb {
   --pixel-frame: var(--px-frame-active-small);
@@ -517,8 +519,9 @@ input.pixel-range-input::-moz-range-thumb {
   border-radius: 0;
   box-sizing: border-box;
   transition:
-    transform 180ms cubic-bezier(0.22, 0.8, 0.25, 1),
-    filter 180ms ease;
+    transform calc(180ms * var(--interface-motion-scale, 1))
+      cubic-bezier(0.22, 0.8, 0.25, 1),
+    filter calc(180ms * var(--interface-motion-scale, 1)) ease;
 }
 input.pixel-range-input:is(:hover, :focus-visible):not(
     :disabled
@@ -529,7 +532,7 @@ input.pixel-range-input:is(:hover, :focus-visible):not(
 }
 input.pixel-range-input:active:not(:disabled)::-moz-range-thumb {
   transform: scale(1.04, 0.94);
-  transition-duration: 90ms;
+  transition-duration: calc(90ms * var(--interface-motion-scale, 1));
 }
 input.pixel-range-input:focus-visible::-moz-range-thumb {
   --pixel-frame: var(--px-frame-active-small);
@@ -565,8 +568,8 @@ input.pixel-range-input:focus-visible::-moz-range-thumb {
   height: 14px;
   color: var(--muted);
   transition:
-    transform 180ms ease,
-    color 180ms ease;
+    transform calc(180ms * var(--interface-motion-scale, 1)) ease,
+    color calc(180ms * var(--interface-motion-scale, 1)) ease;
 }
 .pixel-select-trigger[aria-expanded="true"] {
   --pixel-surface: var(--soft);
@@ -651,8 +654,8 @@ input.pixel-range-input:focus-visible::-moz-range-thumb {
   filter: none;
   cursor: pointer;
   transition:
-    color 180ms ease,
-    opacity 220ms ease;
+    color calc(180ms * var(--interface-motion-scale, 1)) ease,
+    opacity calc(220ms * var(--interface-motion-scale, 1)) ease;
 }
 .pixel-select-option::before,
 .pixel-select-option::after {
@@ -668,7 +671,7 @@ input.pixel-range-input:focus-visible::-moz-range-thumb {
   clip-path: var(--corner-menu);
   opacity: 0;
   pointer-events: none;
-  transition: opacity 180ms ease;
+  transition: opacity calc(180ms * var(--interface-motion-scale, 1)) ease;
 }
 .pixel-select-option::after {
   border-image-source: var(--px-frame-active-menu);
@@ -701,8 +704,8 @@ input.pixel-range-input:focus-visible::-moz-range-thumb {
   background: var(--muted);
   opacity: 0.6;
   transition:
-    opacity 180ms ease,
-    background-color 180ms ease;
+    opacity calc(180ms * var(--interface-motion-scale, 1)) ease,
+    background-color calc(180ms * var(--interface-motion-scale, 1)) ease;
 }
 .pixel-select-option[aria-selected="true"] .pixel-option-marker {
   background: var(--accent);
@@ -757,9 +760,9 @@ input.pixel-range-input:focus-visible::-moz-range-thumb {
   clip-path: var(--corner-badge);
   color: var(--muted);
   transition:
-    color 180ms ease,
-    background-color 180ms ease,
-    opacity 180ms ease;
+    color calc(180ms * var(--interface-motion-scale, 1)) ease,
+    background-color calc(180ms * var(--interface-motion-scale, 1)) ease,
+    opacity calc(180ms * var(--interface-motion-scale, 1)) ease;
 }
 .pixel-option-remove:not(:disabled):is(:hover, :focus-visible, .is-active) {
   background: color-mix(in srgb, var(--danger), transparent 88%);
@@ -814,10 +817,10 @@ input.pixel-range-input:focus-visible::-moz-range-thumb {
 .catalog-search {
   --pixel-search-shadow: drop-shadow(2px 2px 0 var(--pixel-shadow));
   transition:
-    --pixel-field-border 180ms ease,
-    opacity 220ms ease,
-    filter 180ms ease,
-    transform 180ms ease;
+    --pixel-field-border calc(180ms * var(--interface-motion-scale, 1)) ease,
+    opacity calc(220ms * var(--interface-motion-scale, 1)) ease,
+    filter calc(180ms * var(--interface-motion-scale, 1)) ease,
+    transform calc(180ms * var(--interface-motion-scale, 1)) ease;
   filter: var(--pixel-search-shadow);
 }
 .pixel-search:not([data-disabled]):not(:has(input:disabled)):hover,
@@ -845,7 +848,7 @@ input.pixel-range-input:focus-visible::-moz-range-thumb {
   color: var(--accent);
   border: 1px solid transparent;
   filter: none;
-  transition: transform 180ms ease;
+  transition: transform calc(180ms * var(--interface-motion-scale, 1)) ease;
 }
 .pixel-search:not([data-disabled]):not(:has(input:disabled)):is(
     :hover,
@@ -902,18 +905,18 @@ input.pixel-range-input:focus-visible::-moz-range-thumb {
 .pixel-search .pixel-search-clear,
 .catalog-search .catalog-search-submit {
   transition:
-    color 180ms ease,
-    background-color 180ms ease,
-    filter 180ms ease,
-    opacity 220ms ease,
-    transform 180ms ease,
-    scale 180ms ease;
+    color calc(180ms * var(--interface-motion-scale, 1)) ease,
+    background-color calc(180ms * var(--interface-motion-scale, 1)) ease,
+    filter calc(180ms * var(--interface-motion-scale, 1)) ease,
+    opacity calc(220ms * var(--interface-motion-scale, 1)) ease,
+    transform calc(180ms * var(--interface-motion-scale, 1)) ease,
+    scale calc(180ms * var(--interface-motion-scale, 1)) ease;
 }
 :is(.pixel-search-clear, .catalog-search-submit):active:not(:disabled) {
   scale: 0.96;
 }
 :is(.pixel-search-clear, .catalog-search-submit) > svg {
-  transition: transform 180ms ease;
+  transition: transform calc(180ms * var(--interface-motion-scale, 1)) ease;
 }
 :is(.pixel-search-clear, .catalog-search-submit):is(:hover, :focus-visible):not(
     :disabled

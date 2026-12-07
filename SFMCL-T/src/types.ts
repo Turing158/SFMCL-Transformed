@@ -1,3 +1,4 @@
+import type { InterfaceMotion } from "./interfaceMotion";
 import type {
   Player3DBackgroundType,
   PlayerPreviewMode,
@@ -70,6 +71,7 @@ export interface Settings extends GameSettings {
   activePlayer: string;
   theme: string;
   accent: string;
+  interfaceMotion: InterfaceMotion;
   backgroundType: string;
   background: string;
   backgroundOverlayOpacity: number;

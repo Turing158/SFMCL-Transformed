@@ -1,3 +1,4 @@
+import { animateInterface } from "./interfaceMotion";
 import { useCallback, useLayoutEffect, useRef } from "react";
 import type { RefObject } from "react";
 
@@ -81,7 +82,8 @@ export function useLaunchDisclosure({
     // Keep the full content mounted behind the animated clip in both directions.
     // Reading the current painted height before cancellation also makes reversals continuous.
     if (host.current) host.current.dataset.disclosureAnimating = "true";
-    const next = node.animate(
+    const next = animateInterface(
+      node,
       [{ height: `${from}px` }, { height: `${to}px` }],
       timing,
     );

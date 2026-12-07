@@ -92,7 +92,8 @@ html[data-startup="revealing"] #root {
   border-radius: 12px;
   background: var(--bg, var(--startup-bg));
   box-shadow: 0 3px 12px #00000018;
-  animation: startup-panel-enter 180ms ease-out both;
+  animation: startup-panel-enter calc(180ms * var(--interface-motion-scale, 1))
+    ease-out both;
 }
 @keyframes startup-panel-enter {
   from {

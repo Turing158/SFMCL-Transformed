@@ -1,3 +1,5 @@
+import { interfaceMotionTravel } from "./interfaceMotion";
+
 export interface SurfacePose {
   scale: number;
   y: number; // Percentage of the surface height, independent of window size.
@@ -7,6 +9,17 @@ export interface SurfacePose {
 export const visibleSurface: SurfacePose = { scale: 1, y: 0, opacity: 1 };
 export const revealSurface: SurfacePose = { scale: 0.965, y: 1.25, opacity: 0 };
 export const revealDuration = 150;
+
+export function adaptSurfacePose(pose: SurfacePose): SurfacePose {
+  const travel = interfaceMotionTravel();
+  return travel === 1
+    ? pose
+    : {
+        scale: 1 + (pose.scale - 1) * travel,
+        y: pose.y * travel,
+        opacity: pose.opacity,
+      };
+}
 
 export function readSurfacePose(element: HTMLElement): SurfacePose {
   const style = getComputedStyle(element);

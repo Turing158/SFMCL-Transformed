@@ -13,8 +13,10 @@ export function mountHolidayOverlay(initialConfig, options = {}) {
         : { ...settings, signal: controller.signal },
     );
   }
-  function animate(element, ...args) {
-    const animation = element.animate(...args);
+  function animate(element, frames, timing) {
+    const animation = options.animate
+      ? options.animate(element, frames, timing)
+      : element.animate(frames, timing);
     animations.add(animation);
     void animation.finished.then(
       () => animations.delete(animation),
@@ -34,9 +36,9 @@ export function mountHolidayOverlay(initialConfig, options = {}) {
 /* The paper replaces every native paint layer, including the hover frame. */
 :root[data-holiday-banner=true] .launch-dock .launch-actions>.launch-primary{--surface-fill:transparent;--surface-edge:transparent;--surface-base:transparent;background:none;border:0;box-shadow:none;outline:none}
 :root[data-holiday-banner=true] .launch-primary>:is(.surface-frame,.launch-button-surface,.launch-control-fx){visibility:hidden}
-@media(prefers-reduced-motion:no-preference){.holiday-couplet .couplet-paper path{transition:fill 140ms ease,opacity 140ms ease}}
+:root:is([data-interface-motion=on],[data-interface-motion=reduced]) .holiday-couplet .couplet-paper path{--holiday-fade:calc(140ms * var(--interface-motion-scale,1));transition:fill var(--holiday-fade) ease,opacity var(--holiday-fade) ease}@media(prefers-reduced-motion:no-preference){:root:not([data-interface-motion]) .holiday-couplet .couplet-paper path{transition:fill 140ms ease,opacity 140ms ease}}
 .holiday-cord{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}.holiday-cord path{fill:none;stroke:#b5946b;stroke-width:1.3;stroke-dasharray:3 2}.holiday-cord circle{fill:#bd9b68;stroke:#f8f4dc;stroke-width:2}
-.holiday-hanger{position:absolute;width:78px;height:116px;padding:0;border:0;background:transparent;pointer-events:auto;touch-action:none;cursor:grab;filter:drop-shadow(3px 5px 0 #29332312)}.holiday-hanger>svg{width:100%;height:100%;transform-origin:50% 3%}.holiday-hanger:focus-visible{outline:2px dashed var(--accent);outline-offset:4px}.holiday-hanger.dragging{cursor:grabbing}.holiday-overlay[data-motion=true] .holiday-hanger:not(.dragging)>svg{animation:holiday-sway 5s ease-in-out infinite}@keyframes holiday-sway{0%,100%{transform:rotate(-3deg)}50%{transform:rotate(3deg)}}@media(prefers-reduced-motion:reduce){.holiday-hanger>svg{animation:none!important}}
+.holiday-hanger{position:absolute;width:78px;height:116px;padding:0;border:0;background:transparent;pointer-events:auto;touch-action:none;cursor:grab;filter:drop-shadow(3px 5px 0 #29332312)}.holiday-hanger>svg{width:100%;height:100%;transform-origin:50% 3%}.holiday-hanger:focus-visible{outline:2px dashed var(--accent);outline-offset:4px}.holiday-hanger.dragging{cursor:grabbing}.holiday-overlay[data-motion=true] .holiday-hanger:not(.dragging)>svg{animation:holiday-sway 5s ease-in-out infinite}@keyframes holiday-sway{0%,100%{transform:rotate(-3deg)}50%{transform:rotate(3deg)}}:root:is([data-interface-motion=off],[data-interface-motion=reduced]) .holiday-hanger>svg{animation:none}@media(prefers-reduced-motion:reduce){:root:not([data-interface-motion]) .holiday-hanger>svg{animation:none}}
 .holiday-hanger[data-anchor=brand]{width:34px;height:51px}
 .holiday-tab-fu{display:block;position:absolute;left:0;top:50%;transform:translateY(-50%);pointer-events:none;user-select:none}.holiday-tab-fu>img{display:block;width:100%;height:100%;image-rendering:pixelated;transform-origin:center;opacity:0}
 .holiday-tab-fu[hidden]{display:none}
@@ -47,10 +49,10 @@ export function mountHolidayOverlay(initialConfig, options = {}) {
 .tab-pin-top-left>svg{transform-origin:35% 60%;opacity:0;will-change:transform,opacity}
 .tab-pin-bottom-left>svg{transform-origin:35% 40%;opacity:0;will-change:transform,opacity}
 .page-title-mark[data-holiday-title-moon=true]{position:relative;isolation:isolate}.page-title-mark[data-holiday-title-moon=true]>.surface-frame{visibility:hidden}.page-title-mark[data-holiday-title-moon=true]>:is(svg,img){position:relative;top:-4px;z-index:1;color:#815b2f}.holiday-title-moon{position:absolute;left:50%;top:50%;width:64px;height:64px;transform:translate(-50%,-50%);pointer-events:none;user-select:none;z-index:0}.holiday-title-moon>svg{display:block;width:100%;height:100%;overflow:visible;shape-rendering:crispEdges}
-.holiday-pumpkin-avatar{position:absolute;inset:4px;pointer-events:none;opacity:0;transform:rotate(-70deg) scale(.5);transition:opacity 180ms ease,transform 220ms cubic-bezier(.22,.8,.25,1)}.holiday-pumpkin-avatar>svg{display:block;width:100%;height:100%;shape-rendering:crispEdges}
+.holiday-pumpkin-avatar{position:absolute;inset:4px;pointer-events:none;opacity:0;transform:rotate(calc(-70deg * var(--interface-motion-travel,1))) scale(calc(1 - .5 * var(--interface-motion-travel,1)));transition:opacity calc(180ms * var(--interface-motion-scale,1)) ease,transform calc(220ms * var(--interface-motion-scale,1)) cubic-bezier(.22,.8,.25,1)}.holiday-pumpkin-avatar>svg{display:block;width:100%;height:100%;shape-rendering:crispEdges}
 .holiday-avatar-hat{position:absolute;left:0;bottom:calc(100% - 2px);width:36px;height:20px;pointer-events:none;user-select:none;z-index:3}.holiday-avatar-hat>svg{display:block;width:100%;height:100%;shape-rendering:crispEdges}
 .holiday-spring-profile{position:absolute;inset:0;pointer-events:none;user-select:none;z-index:3}.holiday-spring-profile>span{position:absolute;display:block}.holiday-spring-profile svg{display:block;width:100%;height:100%;overflow:visible;shape-rendering:crispEdges}.spring-profile-top{left:-2px;top:-2px;width:18px;height:12px}.spring-profile-bottom{left:-2px;bottom:-2px;width:18px;height:12px}.spring-profile-bottom>svg{transform:scaleY(-1)}.spring-profile-knot{right:-9px;top:-6px;width:16px;height:36px}
-.sidebar .avatar[data-holiday-pumpkin-avatar=true]>canvas{opacity:1;transform:rotate(0deg) scale(1);transition:opacity 180ms ease,transform 220ms cubic-bezier(.22,.8,.25,1)}
+.sidebar .avatar[data-holiday-pumpkin-avatar=true]>canvas{opacity:1;transform:rotate(0deg) scale(1);transition:opacity calc(180ms * var(--interface-motion-scale,1)) ease,transform calc(220ms * var(--interface-motion-scale,1)) cubic-bezier(.22,.8,.25,1)}
 .sidebar .profile-button:hover:not(:disabled) .avatar[data-holiday-pumpkin-avatar=true]>canvas{opacity:0;transform:rotate(70deg) scale(.5)}.sidebar .profile-button:hover:not(:disabled) .holiday-pumpkin-avatar{opacity:1;transform:rotate(0deg) scale(1)}
 [data-april-original=true]{visibility:hidden!important}
 [data-april-sidebar=true]{translate:var(--april-swap-x,0px) var(--april-swap-y,0px);will-change:translate}

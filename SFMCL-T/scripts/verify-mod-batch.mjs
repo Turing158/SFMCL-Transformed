@@ -335,17 +335,21 @@ try {
 
   const touchPage = await openMods({ hasTouch: true });
   await touchPage.emulateMedia({ reducedMotion: "reduce" });
+  await expect(touchPage.locator("html")).toHaveAttribute(
+    "data-interface-motion",
+    "on",
+  );
   const touch = await touchPage.context().newCDPSession(touchPage);
   const touchPoint = await point(button(touchPage, "Batch 01 详情"));
-  const reduced = await sampleBatchMotion(touchPage, true, () =>
+  const touchMotion = await sampleBatchMotion(touchPage, true, () =>
     touch.send("Input.dispatchTouchEvent", {
       type: "touchStart",
       touchPoints: [touchPoint],
     }),
   );
-  expect(reduced).toEqual({
-    toolbar: { opacity: [0, 1], slides: false, inert: false },
-    icons: Array(2).fill({ opacity: [1, 0], slides: false, inert: true }),
+  expect(touchMotion).toEqual({
+    toolbar: { opacity: [0, 1], slides: true, inert: false },
+    icons: Array(2).fill({ opacity: [1, 0], slides: true, inert: true }),
     count: "已选 1 项",
   });
   await expect(toolbar(touchPage)).toContainText("已选 1 项");

@@ -1,3 +1,8 @@
+import {
+  animateInterface,
+  interfaceMotionReduced,
+  interfaceMotionTravel,
+} from "./interfaceMotion";
 import { useCallback, useLayoutEffect, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 import type { Player } from "./types";
@@ -128,23 +133,39 @@ export function usePlayerAppearanceTransition(
 
       const animations: Animation[] = [];
       const ghosts: HTMLElement[] = [];
+      const travel = interfaceMotionTravel();
       if (skinChanged || previewChanged) {
         outgoing.className = "players-skin-outgoing";
         outgoing.setAttribute("aria-hidden", "true");
         canvas.parentElement?.append(outgoing);
         ghosts.push(outgoing);
-        if (previewChanged && (mode === "3d" || last?.mode === "3d")) {
+        const changing3d =
+          previewChanged && (mode === "3d" || last?.mode === "3d");
+        if (changing3d) {
           outgoing.style.width = `${last.width}px`;
           outgoing.style.height = `${last.height}px`;
           outgoing.style.left = "50%";
           outgoing.style.top = "50%";
           outgoing.style.translate = "-50% -50%";
+        }
+        if (interfaceMotionReduced()) {
           animations.push(
-            outgoing.animate(
+            animateInterface(
+              outgoing,
+              [{ opacity: skinStart.opacity }, { opacity: 0 }],
+              timing,
+            ),
+            animateInterface(canvas, [{ opacity: 0 }, { opacity: 1 }], timing),
+          );
+        } else if (changing3d) {
+          animations.push(
+            animateInterface(
+              outgoing,
               [skinStart, { transform: "scale(0.96)", opacity: 0 }],
               timing,
             ),
-            canvas.animate(
+            animateInterface(
+              canvas,
               [
                 { transform: "scale(0.96)", opacity: 0 },
                 { transform: "none", opacity: 1 },
@@ -156,7 +177,8 @@ export function usePlayerAppearanceTransition(
           const flipTiming = { ...timing, easing: "ease-in-out" };
           // Swap sides edge-on, without sliding the skin or fading the name.
           animations.push(
-            outgoing.animate(
+            animateInterface(
+              outgoing,
               [
                 skinStart,
                 { transform: "rotateY(-90deg)", opacity: 1, offset: 0.5 },
@@ -165,7 +187,8 @@ export function usePlayerAppearanceTransition(
               ],
               flipTiming,
             ),
-            canvas.animate(
+            animateInterface(
+              canvas,
               [
                 { transform: "rotateY(90deg)", opacity: 0 },
                 { transform: "rotateY(90deg)", opacity: 0, offset: 0.5 },
@@ -181,14 +204,16 @@ export function usePlayerAppearanceTransition(
             (stage?.clientWidth || canvas.clientWidth * 2) / 2 +
             canvas.clientWidth;
           animations.push(
-            outgoing.animate(
+            animateInterface(
+              outgoing,
               [
                 skinStart,
                 { transform: `translateX(-${distance}px)`, opacity: 0 },
               ],
               timing,
             ),
-            canvas.animate(
+            animateInterface(
+              canvas,
               [
                 { transform: `translateX(${distance}px)`, opacity: 0 },
                 { transform: "translateX(0)", opacity: 1 },
@@ -207,8 +232,12 @@ export function usePlayerAppearanceTransition(
         heading.parentElement?.append(outgoingName);
         ghosts.push(outgoingName);
         animations.push(
-          outgoingName.animate(
-            [nameStart, { transform: "translateY(-100%)", opacity: 0 }],
+          animateInterface(
+            outgoingName,
+            [
+              nameStart,
+              { transform: `translateY(${-100 * travel}%)`, opacity: 0 },
+            ],
             timing,
           ),
         );
@@ -222,9 +251,10 @@ export function usePlayerAppearanceTransition(
       );
       if (nameChanged && heading) {
         animations.push(
-          heading.animate(
+          animateInterface(
+            heading,
             [
-              { transform: "translateY(100%)", opacity: 0 },
+              { transform: `translateY(${100 * travel}%)`, opacity: 0 },
               { transform: "translateY(0)", opacity: 1 },
             ],
             timing,
