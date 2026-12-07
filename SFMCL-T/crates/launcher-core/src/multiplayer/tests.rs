@@ -48,29 +48,31 @@ fn shared_wss_node_is_used_as_a_peer_by_both_host_and_guest() {
     }
 }
 
-/// Exercises the complete public WSS path with verified official executables,
-/// two room engines and a Minecraft status fixture. It does not claim that an
-/// actual player has entered a game or that cross-network latency was measured.
-#[cfg(windows)]
+#[cfg(any(windows, target_os = "linux", target_os = "macos"))]
+fn cloudflared_asset() -> Option<std::path::PathBuf> {
+    std::env::var_os("SFMCL_CLOUDFLARED_ASSET")
+        .or_else(|| std::env::var_os("SFMCL_CLOUDFLARED_EXE"))
+        .map(Into::into)
+}
+
+/// Exercises the public WSS path with verified executables, two room engines
+/// and a Minecraft status fixture.
+#[cfg(any(windows, target_os = "linux", target_os = "macos"))]
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
-#[ignore = "requires official EasyTier ZIP, cloudflared EXE and Cloudflare access"]
+#[ignore = "requires official EasyTier ZIP, native cloudflared and Cloudflare access"]
 async fn real_cloudflare_invitation_and_lifecycle() {
     let work = tempfile::Builder::new()
         .prefix("real tunnel test ")
         .tempdir()
         .unwrap();
-    let release = components::release_for("x86_64").unwrap();
+    let release = components::release().unwrap();
     components::install_archive(
         work.path(),
         &std::path::PathBuf::from(std::env::var_os("SFMCL_EASYTIER_ZIP").unwrap()),
         &release,
     )
     .unwrap();
-    super::tunnel::install_for_test(
-        work.path(),
-        &std::path::PathBuf::from(std::env::var_os("SFMCL_CLOUDFLARED_EXE").unwrap()),
-    )
-    .unwrap();
+    super::tunnel::install_for_test(work.path(), &cloudflared_asset().unwrap()).unwrap();
     let host = manager(work.path());
     let guest = manager(work.path());
     let (port, world) = minecraft_fixture().await;
@@ -100,13 +102,14 @@ async fn real_cloudflare_invitation_and_lifecycle() {
     target.validate().await.unwrap();
     world.abort();
     let _ = world.await;
-    for _ in 0..15 {
-        if !host.snapshot().world_open && !guest.snapshot().world_open {
-            break;
+    assert!(target.validate().await.is_err());
+    tokio::time::timeout(Duration::from_secs(40), async {
+        while host.snapshot().world_open || guest.snapshot().world_open {
+            tokio::time::sleep(Duration::from_millis(500)).await;
         }
-        tokio::time::sleep(Duration::from_secs(1)).await;
-    }
-    assert!(!host.snapshot().world_open && !guest.snapshot().world_open);
+    })
+    .await
+    .expect("session continued to report a closed world as open");
     assert!(host.invitation(&host_id).is_err());
     guest.leave(None).await.unwrap();
     host.leave(None).await.unwrap();
@@ -120,7 +123,7 @@ async fn real_cloudflare_invitation_and_lifecycle() {
     println!("real Cloudflare: host ready before guests, WSS invitation, Minecraft status through tunnel, world closure and owned-process cleanup passed");
 }
 
-#[cfg(windows)]
+#[cfg(any(windows, target_os = "linux", target_os = "macos"))]
 async fn wait_ready(manager: &Multiplayer, seconds: u64) {
     for _ in 0..seconds {
         let snapshot = manager.snapshot();
@@ -133,9 +136,13 @@ async fn wait_ready(manager: &Multiplayer, seconds: u64) {
     panic!("session not ready: {:?}", manager.snapshot().error);
 }
 
-#[cfg(windows)]
+#[cfg(any(windows, target_os = "linux", target_os = "macos"))]
 #[path = "terracotta/native_tests.rs"]
 mod terracotta_native;
+
+#[cfg(any(windows, target_os = "linux", target_os = "macos"))]
+#[path = "real_game_test.rs"]
+mod real_game;
 
 fn manager(root: &std::path::Path) -> std::sync::Arc<Multiplayer> {
     Multiplayer::new(
@@ -253,6 +260,7 @@ async fn launch_target_is_transient_and_cancelled_session_is_rejected() {
     assert!(target.validate().await.is_err());
 }
 
+#[cfg(any(windows, target_os = "linux", target_os = "macos"))]
 #[tokio::test]
 async fn concurrent_sessions_cancellation_and_maintenance() {
     let temp = tempfile::tempdir().unwrap();
@@ -273,6 +281,7 @@ async fn concurrent_sessions_cancellation_and_maintenance() {
     assert!(manager.prepare(None, false).is_err());
 }
 
+#[cfg(windows)]
 #[tokio::test]
 async fn manual_tunnel_preparation_has_its_own_steps_and_cancels_without_a_room() {
     let work = tempfile::tempdir().unwrap();
@@ -296,7 +305,7 @@ async fn manual_tunnel_preparation_has_its_own_steps_and_cancels_without_a_room(
     assert!(!manager.active());
 }
 
-#[cfg(windows)]
+#[cfg(any(windows, target_os = "linux", target_os = "macos"))]
 #[tokio::test]
 #[ignore = "requires the official EasyTier ZIP and cloudflared fixture or download access"]
 async fn manual_tunnel_preparation_finishes_before_creating_a_room() {
@@ -307,8 +316,8 @@ async fn manual_tunnel_preparation_finishes_before_creating_a_room() {
     let manager = manager(work.path());
     assert!(manager.snapshot().component_ready);
     assert!(!manager.snapshot().tunnel_ready);
-    if let Some(executable) = std::env::var_os("SFMCL_CLOUDFLARED_EXE") {
-        tunnel::install_for_test(work.path(), &std::path::PathBuf::from(executable)).unwrap();
+    if let Some(asset) = cloudflared_asset() {
+        tunnel::install_for_test(work.path(), &asset).unwrap();
     }
     let preparation = manager.prepare(None, true).unwrap();
     let finished = tokio::time::timeout(Duration::from_secs(120), async {
@@ -352,7 +361,7 @@ fn component_import_rejects_unverified_archives() {
         .exists());
 }
 
-#[cfg(windows)]
+#[cfg(any(windows, target_os = "linux", target_os = "macos"))]
 #[tokio::test]
 #[ignore = "helper launched by real engine integration test"]
 async fn crash_engine_child() {
@@ -367,7 +376,7 @@ async fn crash_engine_child() {
     let config = format!("listeners = [\"tcp://127.0.0.1:{port}\"]\n[flags]\nno_tun = true\nbind_device = false\ndisable_upnp = true\n");
     let _engine = engine::Engine::start(
         components::Binaries {
-            cli: core.with_file_name("easytier-cli.exe"),
+            cli: core.with_file_name(format!("easytier-cli{}", std::env::consts::EXE_SUFFIX)),
             core,
         },
         &config,
@@ -376,7 +385,7 @@ async fn crash_engine_child() {
     tokio::time::sleep(Duration::from_secs(120)).await;
 }
 
-#[cfg(windows)]
+#[cfg(any(windows, target_os = "linux", target_os = "macos"))]
 async fn assert_crash_cleanup(files: &components::Binaries) {
     let port = engine::free_port().unwrap();
     let mut command = tokio::process::Command::new(std::env::current_exe().unwrap());
@@ -388,46 +397,97 @@ async fn assert_crash_cleanup(files: &components::Binaries) {
         ])
         .env("SFMCL_TEST_ENGINE_CORE", &files.core)
         .env("SFMCL_TEST_ENGINE_PORT", port.to_string())
-        .creation_flags(0x08000000)
         .stdin(std::process::Stdio::null())
         .stdout(std::process::Stdio::null())
         .stderr(std::process::Stdio::null())
         .kill_on_drop(true);
+    #[cfg(windows)]
+    command.creation_flags(0x08000000);
     let mut helper = command.spawn().unwrap();
     let address = (Ipv4Addr::LOCALHOST, port);
-    let mut listening = false;
-    for _ in 0..30 {
-        if tokio::net::TcpStream::connect(address).await.is_ok() {
-            listening = true;
-            break;
+    tokio::time::timeout(Duration::from_secs(30), async {
+        while tokio::net::TcpStream::connect(address).await.is_err() {
+            assert!(helper.try_wait().unwrap().is_none(), "engine helper exited");
+            tokio::time::sleep(Duration::from_millis(100)).await;
         }
-        tokio::time::sleep(Duration::from_millis(100)).await;
-    }
-    assert!(listening, "child engine failed to start");
+    })
+    .await
+    .expect("child engine did not start listening");
     helper.kill().await.unwrap();
     helper.wait().await.unwrap();
-    for _ in 0..30 {
-        if tokio::net::TcpStream::connect(address).await.is_err() {
-            println!("launcher crash: owned engine terminated by Windows job");
-            return;
+    tokio::time::timeout(Duration::from_secs(15), async {
+        while tokio::net::TcpStream::connect(address).await.is_ok() {
+            tokio::time::sleep(Duration::from_millis(100)).await;
         }
-        tokio::time::sleep(Duration::from_millis(100)).await;
-    }
-    panic!("engine survived its owning process");
+    })
+    .await
+    .expect("engine survived its owning process");
+    println!("launcher crash: owned engine listener closed");
+}
+
+#[cfg(any(windows, target_os = "linux", target_os = "macos"))]
+async fn wait_engine_listener(engine: &engine::Engine, port: u16) {
+    tokio::time::timeout(Duration::from_secs(30), async {
+        while tokio::net::TcpStream::connect((Ipv4Addr::LOCALHOST, port))
+            .await
+            .is_err()
+        {
+            assert!(
+                engine.running(),
+                "engine exited before opening its listener"
+            );
+            tokio::time::sleep(Duration::from_millis(200)).await;
+        }
+    })
+    .await
+    .expect("engine listener did not open");
+}
+
+#[cfg(any(windows, target_os = "linux", target_os = "macos"))]
+async fn wait_for_forward(
+    guest: &engine::Engine,
+    invite: &invitation::Invitation,
+    port: u16,
+    route: &str,
+) -> Vec<engine::Member> {
+    tokio::time::timeout(Duration::from_secs(40), async {
+        loop {
+            assert!(guest.running(), "guest engine exited");
+            if minecraft::ping((Ipv4Addr::LOCALHOST, port).into())
+                .await
+                .is_ok()
+            {
+                if let Ok((members, true)) = guest.members(invite).await {
+                    if members
+                        .iter()
+                        .any(|member| member.ip == invite.host_ip() && member.connection == route)
+                    {
+                        return members;
+                    }
+                }
+            }
+            tokio::time::sleep(Duration::from_millis(500)).await;
+        }
+    })
+    .await
+    .unwrap_or_else(|_| panic!("{route} connection did not forward Minecraft status"))
 }
 
 /// Run with SFMCL_EASYTIER_ZIP pointing to the official verified archive.
 /// Uses real binaries and an isolated relay plus a Minecraft status fixture.
-#[cfg(windows)]
+#[cfg(any(windows, target_os = "linux", target_os = "macos"))]
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
-#[ignore = "requires the official EasyTier v2.6.4 Windows ZIP"]
+#[ignore = "requires the official EasyTier v2.6.4 ZIP for this system"]
 async fn real_engine_relay_acl_and_lifecycle() {
     let archive = std::env::var_os("SFMCL_EASYTIER_ZIP").expect("SFMCL_EASYTIER_ZIP");
     let temp = tempfile::tempdir().unwrap();
+    #[cfg(windows)]
     let release = components::release_for(
         &std::env::var("SFMCL_EASYTIER_ARCH").unwrap_or(std::env::consts::ARCH.into()),
     )
     .unwrap();
+    #[cfg(any(target_os = "linux", target_os = "macos"))]
+    let release = components::release().unwrap();
     let files =
         components::install_archive(temp.path(), &std::path::PathBuf::from(archive), &release)
             .unwrap();
@@ -447,6 +507,7 @@ accept_dns = false
 "#
     );
     let relay = engine::Engine::start(files.clone(), &relay_config).unwrap();
+    wait_engine_listener(&relay, node_port).await;
     let (port, world) = minecraft_fixture().await;
     let invite = invitation::Invitation::new(
         "Fixture".into(),
@@ -463,11 +524,18 @@ accept_dns = false
         .insert("disable_p2p".into(), toml::Value::Boolean(true));
     let host =
         engine::Engine::start(files.clone(), &toml::to_string(&host_config).unwrap()).unwrap();
-    tokio::time::sleep(Duration::from_secs(2)).await;
-    assert!(
-        host.members(&invite).await.unwrap().1,
-        "host must be able to publish invitation before guests join"
-    );
+    tokio::time::timeout(Duration::from_secs(40), async {
+        while !host
+            .members(&invite)
+            .await
+            .is_ok_and(|(_, connected)| connected)
+        {
+            assert!(host.running(), "host engine exited");
+            tokio::time::sleep(Duration::from_millis(500)).await;
+        }
+    })
+    .await
+    .expect("host did not connect to the shared node before guests joined");
     let forward = engine::free_port().unwrap();
     let mut guest_config: toml::Value =
         toml::from_str(&engine::config(&invite, false, "Guest", forward).unwrap()).unwrap();
@@ -477,35 +545,7 @@ accept_dns = false
         .insert("disable_p2p".into(), toml::Value::Boolean(true));
     let guest =
         engine::Engine::start(files.clone(), &toml::to_string(&guest_config).unwrap()).unwrap();
-    let mut ready = false;
-    for _ in 0..20 {
-        if minecraft::ping((Ipv4Addr::LOCALHOST, forward).into())
-            .await
-            .is_ok()
-        {
-            ready = true;
-            break;
-        }
-        tokio::time::sleep(Duration::from_millis(500)).await;
-    }
-    if !ready {
-        println!(
-            "running: relay={} host={} guest={}",
-            relay.running(),
-            host.running(),
-            guest.running()
-        );
-        println!("host peers: {:?}", host.query("peer").await);
-        println!("guest peers: {:?}", guest.query("peer").await);
-        println!("host connectors: {:?}", host.query("connector").await);
-        println!("guest connectors: {:?}", guest.query("connector").await);
-    }
-    assert!(ready, "real relay forwarding failed");
-    let (members, connected) = guest.members(&invite).await.unwrap();
-    assert!(connected);
-    assert!(members
-        .iter()
-        .any(|member| member.ip == invite.host_ip() && member.connection == "relay"));
+    let members = wait_for_forward(&guest, &invite, forward, "relay").await;
     println!("real engine relay: Minecraft status forwarded, route reported relay");
     // A hostile room participant removes their own ACL. Host enforcement must
     // still protect a SECOND ACTUALLY LISTENING service, not just a closed port.
@@ -537,17 +577,21 @@ accept_dns = false
         .push(guest_forward);
     let hostile =
         engine::Engine::start(files.clone(), &toml::to_string(&guest_config).unwrap()).unwrap();
-    tokio::time::sleep(Duration::from_secs(3)).await;
+    tokio::time::timeout(Duration::from_secs(40), async {
+        while !hostile.members(&invite).await.is_ok_and(|(members, _)| {
+            members
+                .iter()
+                .any(|member| member.ip == guest_ip && !member.local)
+        }) {
+            assert!(hostile.running(), "peer probe engine exited");
+            tokio::time::sleep(Duration::from_millis(500)).await;
+        }
+    })
+    .await
+    .expect("guest ACL probe did not find its remote node");
     assert!(minecraft::ping((Ipv4Addr::LOCALHOST, private_port).into())
         .await
         .is_ok());
-    let attacker_members = hostile.members(&invite).await.unwrap().0;
-    assert!(
-        attacker_members
-            .iter()
-            .any(|member| member.ip == guest_ip && !member.local),
-        "guest ACL probe must target a remote node"
-    );
     assert!(minecraft::ping((Ipv4Addr::LOCALHOST, denied).into())
         .await
         .is_err());
@@ -570,44 +614,37 @@ accept_dns = false
     // An actual direct connection with the same security policy, using an
     // explicit local listener to avoid relying on Internet NAT/STUN in CI.
     let direct_port = engine::free_port().unwrap();
-    host_config["listeners"] = toml::Value::Array(vec![toml::Value::String(format!(
-        "tcp://127.0.0.1:{direct_port}"
-    ))]);
-    host_config["flags"]["disable_p2p"] = toml::Value::Boolean(false);
-    let direct_host =
-        engine::Engine::start(files.clone(), &toml::to_string(&host_config).unwrap()).unwrap();
+    let direct_invite = invitation::Invitation::new(
+        "Direct fixture".into(),
+        port,
+        format!("tcp://127.0.0.1:{direct_port}"),
+        "1.21.4".into(),
+    )
+    .unwrap();
+    let mut direct_host_config: toml::Value =
+        toml::from_str(&engine::config(&direct_invite, true, "Host", 0).unwrap()).unwrap();
+    direct_host_config["listeners"] =
+        toml::Value::Array(vec![toml::Value::String(direct_invite.server.clone())]);
+    direct_host_config.as_table_mut().unwrap().remove("peer");
+    let direct_host = engine::Engine::start(
+        files.clone(),
+        &toml::to_string(&direct_host_config).unwrap(),
+    )
+    .unwrap();
+    wait_engine_listener(&direct_host, direct_port).await;
     let direct_forward = engine::free_port().unwrap();
-    let mut direct_guest_config: toml::Value =
-        toml::from_str(&engine::config(&invite, false, "Guest", direct_forward).unwrap()).unwrap();
-    direct_guest_config["peer"][0]["uri"] =
-        toml::Value::String(format!("tcp://127.0.0.1:{direct_port}"));
-    let direct_guest =
-        engine::Engine::start(files, &toml::to_string(&direct_guest_config).unwrap()).unwrap();
-    let mut direct_ready = false;
-    for _ in 0..12 {
-        if minecraft::ping((Ipv4Addr::LOCALHOST, direct_forward).into())
-            .await
-            .is_ok()
-        {
-            direct_ready = true;
-            break;
-        }
-        tokio::time::sleep(Duration::from_millis(500)).await;
-    }
-    assert!(direct_ready);
-    assert!(direct_guest
-        .members(&invite)
-        .await
-        .unwrap()
-        .0
-        .iter()
-        .any(|member| member.ip == invite.host_ip() && member.connection == "direct"));
+    let direct_guest = engine::Engine::start(
+        files,
+        &engine::config(&direct_invite, false, "Guest", direct_forward).unwrap(),
+    )
+    .unwrap();
+    wait_for_forward(&direct_guest, &direct_invite, direct_forward, "direct").await;
     direct_guest.stop().unwrap();
     direct_host.stop().unwrap();
     println!("real engine direct: Minecraft status forwarded, route reported direct");
     // Exercise the public manager, including host-only ready, invitation,
     // guest target, closed world, cancellation, and invalidated launch lease.
-    if release.arch == "x86_64" {
+    if !cfg!(windows) || release.arch == "x86_64" {
         let guest_manager = manager(temp.path());
         let manager = manager(temp.path());
         manager
@@ -622,24 +659,14 @@ accept_dns = false
                 "Host".into(),
             )
             .unwrap();
-        for _ in 0..20 {
-            if manager.snapshot().state == "ready" {
-                break;
-            }
-            tokio::time::sleep(Duration::from_millis(500)).await;
-        }
+        wait_ready(&manager, 45).await;
         let snapshot = manager.snapshot();
         assert_eq!(snapshot.state, "ready", "{:?}", snapshot.error);
         let code = manager
             .invitation(snapshot.session_id.as_deref().unwrap())
             .unwrap();
         guest_manager.join(&code, "Guest".into()).unwrap();
-        for _ in 0..30 {
-            if guest_manager.snapshot().state == "ready" {
-                break;
-            }
-            tokio::time::sleep(Duration::from_millis(500)).await;
-        }
+        wait_ready(&guest_manager, 45).await;
         let snapshot = guest_manager.snapshot();
         assert_eq!(snapshot.state, "ready", "{:?}", snapshot.error);
         let lease = guest_manager
@@ -648,13 +675,16 @@ accept_dns = false
         lease.validate().await.unwrap();
         world.abort();
         let _ = world.await;
-        for _ in 0..30 {
-            if !guest_manager.snapshot().world_open {
-                break;
+        assert!(lease.validate().await.is_err());
+        // A closed world needs two missed polls. Each poll can spend time on
+        // the engine's two RPC calls and a bounded Minecraft status request.
+        tokio::time::timeout(Duration::from_secs(40), async {
+            while guest_manager.snapshot().world_open {
+                tokio::time::sleep(Duration::from_millis(500)).await;
             }
-            tokio::time::sleep(Duration::from_millis(500)).await;
-        }
-        assert!(!guest_manager.snapshot().world_open);
+        })
+        .await
+        .expect("guest continued to report a closed world as open");
         assert!(guest_manager
             .launch_target(snapshot.session_id.as_deref().unwrap())
             .is_err());

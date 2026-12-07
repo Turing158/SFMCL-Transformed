@@ -554,6 +554,7 @@ fn ended_failed_launch_does_not_block_installation_but_running_shared_game_does(
     let jobs = Jobs::default();
     let job = jobs.create(JobKind::Launch, "test".into(), &["launch"]);
     job.set_launch_context(crate::jobs::LaunchContext {
+        direct_root: false,
         version_id: "other".into(),
         game_version: "1.20.1".into(),
         directory: game.path().to_string_lossy().into_owned(),

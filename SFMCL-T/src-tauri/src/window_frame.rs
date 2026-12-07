@@ -35,7 +35,6 @@ fn preserve_viewport(window: &tauri::WebviewWindow, saved: Viewport) -> tauri::R
     ))
 }
 
-#[cfg(windows)]
 fn rendering(window: &tauri::WebviewWindow) -> tauri::Result<()> {
     use windows_sys::Win32::Graphics::Dwm::{
         DwmSetWindowAttribute, DWMNCRP_ENABLED, DWMWA_BORDER_COLOR, DWMWA_NCRENDERING_POLICY,
@@ -91,12 +90,6 @@ fn rendering(window: &tauri::WebviewWindow) -> tauri::Result<()> {
     Ok(())
 }
 
-#[cfg(not(windows))]
-fn rendering(_: &tauri::WebviewWindow) -> tauri::Result<()> {
-    Ok(())
-}
-
-#[cfg(windows)]
 mod atomic_frame {
     use super::Viewport;
     use windows_sys::Win32::{
@@ -227,19 +220,6 @@ mod atomic_frame {
     }
 }
 
-#[cfg(not(windows))]
-fn update_frame(
-    window: &tauri::WebviewWindow,
-    enabled: bool,
-    saved: Option<Viewport>,
-) -> tauri::Result<()> {
-    window.set_shadow(enabled)?;
-    if let Some(saved) = saved {
-        preserve_viewport(window, saved)?;
-    }
-    Ok(())
-}
-
 pub fn reset(app: &tauri::AppHandle) {
     *app.state::<WindowFrame>()
         .0
@@ -263,10 +243,7 @@ pub fn set_visible(window: &tauri::WebviewWindow, enabled: bool) -> tauri::Resul
         }
         if state.enabled == Some(enabled) {
             drop(state);
-            #[cfg(windows)]
             return atomic_frame::update(window, enabled, None);
-            #[cfg(not(windows))]
-            return rendering(window);
         }
         state.changing = true;
         if let Some(saved) = saved {
@@ -278,10 +255,7 @@ pub fn set_visible(window: &tauri::WebviewWindow, enabled: bool) -> tauri::Resul
             state.restore = state.viewport;
         }
     }
-    #[cfg(windows)]
     let result = atomic_frame::update(window, enabled, saved);
-    #[cfg(not(windows))]
-    let result = update_frame(window, enabled, saved);
     let mut state = state.0.lock().unwrap_or_else(|e| e.into_inner());
     state.changing = false;
     if result.is_ok() {
@@ -303,7 +277,6 @@ pub fn observe(window: &tauri::WebviewWindow) -> tauri::Result<()> {
         state.viewport = None;
         state.restore = None;
         drop(state);
-        #[cfg(windows)]
         crate::window_shadow::schedule(window, false)?;
         return Ok(());
     }
@@ -322,10 +295,7 @@ pub fn observe(window: &tauri::WebviewWindow) -> tauri::Result<()> {
     }
     let current = viewport(window)?;
     state.0.lock().unwrap_or_else(|e| e.into_inner()).viewport = Some(current);
-    #[cfg(windows)]
-    {
-        let enabled = state.0.lock().unwrap_or_else(|e| e.into_inner()).enabled == Some(true);
-        crate::window_shadow::schedule(window, enabled)?;
-    }
+    let enabled = state.0.lock().unwrap_or_else(|e| e.into_inner()).enabled == Some(true);
+    crate::window_shadow::schedule(window, enabled)?;
     Ok(())
 }

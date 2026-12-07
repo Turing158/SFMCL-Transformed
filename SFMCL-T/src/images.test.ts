@@ -102,6 +102,17 @@ it("maps only image-changing mutations to their affected resources", () => {
       data,
     ),
   ).toEqual(["D:\\Game\\.minecraft/versions/Game/icon.png"]);
+  const macRoot = "/Users/玩家/Library/Application Support/minecraft";
+  expect(
+    mutationImagePaths("versions.icon", { id: "Game" }, true, {
+      ...data,
+      settings: {
+        ...data.settings,
+        activeDir: macRoot,
+        gameDirs: [{ path: macRoot, name: "游戏", directRoot: true }],
+      },
+    }),
+  ).toEqual([macRoot + "/versions/Game/icon.png"]);
   for (const operation of [
     "players.select",
     "settings.save",

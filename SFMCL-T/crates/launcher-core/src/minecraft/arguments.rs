@@ -1,4 +1,4 @@
-use super::versions::{self, rules_allow};
+use super::versions::{self, GameLibraries, GamePlatform};
 use crate::{config::Settings, paths::safe_join};
 use anyhow::{bail, Context, Result};
 use serde_json::Value;
@@ -41,12 +41,16 @@ pub fn split_args(text: &str) -> Result<Vec<String>> {
     }
     Ok(result)
 }
-fn collect(values: &Value, features: &HashMap<String, bool>) -> Vec<String> {
+fn collect(
+    values: &Value,
+    features: &HashMap<String, bool>,
+    platform: &GamePlatform,
+) -> Vec<String> {
     let mut result = vec![];
     for arg in values.as_array().into_iter().flatten() {
         if let Some(s) = arg.as_str() {
             result.push(s.to_owned());
-        } else if rules_allow(&arg["rules"], features) {
+        } else if platform.rules_allow(&arg["rules"], features) {
             if let Some(s) = arg["value"].as_str() {
                 result.push(s.to_owned());
             } else {
@@ -71,9 +75,22 @@ pub fn build(
     player: &Identity<'_>,
     memory_mb: u64,
 ) -> Result<Vec<String>> {
-    let libs = versions::libraries(version)?;
+    let libs = GamePlatform::host().libraries(version)?;
+    build_for(root, id, version, settings, player, memory_mb, &libs)
+}
+
+pub(crate) fn build_for(
+    root: &Path,
+    id: &str,
+    version: &Value,
+    settings: &Settings,
+    player: &Identity<'_>,
+    memory_mb: u64,
+    libs: &GameLibraries,
+) -> Result<Vec<String>> {
+    libs.check_compatible()?;
     let mut classpath = Vec::new();
-    for lib in libs.iter().filter(|l| !l.native) {
+    for lib in libs.files.iter().filter(|l| !l.native) {
         let path = safe_join(root, &lib.file.path)?;
         if !path.exists() {
             bail!("缺少依赖库：{}", lib.file.path);
@@ -93,7 +110,7 @@ pub fn build(
         .or(version["assets"].as_str())
         .unwrap_or("legacy");
     let assets = root.join("assets");
-    let natives = safe_join(root, format!("versions/{id}/natives"))?;
+    let natives = libs.target.native_directory(root, id)?;
     let mut substitutions = HashMap::from([
         ("auth_player_name", player.name.to_owned()),
         ("auth_uuid", player.uuid.to_owned()),
@@ -146,22 +163,12 @@ pub fn build(
         ),
         ("launcher_name", "SFMCL-T".into()),
         ("launcher_version", env!("CARGO_PKG_VERSION").into()),
-        (
-            "classpath_separator",
-            if cfg!(windows) {
-                ";".into()
-            } else {
-                ":".into()
-            },
-        ),
+        ("classpath_separator", libs.target.separator().into()),
         ("primary_jar_name", format!("{jar_id}.jar")),
         ("resolution_width", settings.width.to_string()),
         ("resolution_height", settings.height.to_string()),
     ]);
-    substitutions.insert(
-        "classpath",
-        classpath.join(if cfg!(windows) { ";" } else { ":" }),
-    );
+    substitutions.insert("classpath", classpath.join(libs.target.separator()));
     let features = HashMap::from([
         ("has_custom_resolution".into(), true),
         ("is_demo_user".into(), false),
@@ -171,7 +178,7 @@ pub fn build(
         ("is_quick_play_realms".into(), false),
     ]);
     let mut args = if version["arguments"]["jvm"].is_array() {
-        collect(&version["arguments"]["jvm"], &features)
+        collect(&version["arguments"]["jvm"], &features, &libs.target)
     } else {
         vec![
             "-Djava.library.path=${natives_directory}".into(),
@@ -199,6 +206,9 @@ pub fn build(
     if settings.jvm_args_enabled {
         args.extend(split_args(&settings.jvm_args)?);
     }
+    if libs.first_thread && !args.iter().any(|arg| arg == "-XstartOnFirstThread") {
+        args.push("-XstartOnFirstThread".into());
+    }
     args.push(
         version["mainClass"]
             .as_str()
@@ -208,7 +218,7 @@ pub fn build(
     let game = if let Some(legacy) = version["minecraftArguments"].as_str() {
         split_args(legacy)?
     } else {
-        collect(&version["arguments"]["game"], &features)
+        collect(&version["arguments"]["game"], &features, &libs.target)
     };
     args.extend(game);
     if !args.iter().any(|a| a == "--width") {

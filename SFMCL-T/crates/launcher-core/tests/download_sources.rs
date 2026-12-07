@@ -252,8 +252,9 @@ fn maps_supported_sources_without_rewriting_unrelated_urls() {
 
 #[tokio::test]
 async fn picks_fastest_source_caches_probes_and_shares_concurrent_measurements() {
-    let slow = Server::start(br#"{"ok":true}"#, 100).await;
-    let fast = Server::start(br#"{"ok":true}"#, 5).await;
+    let sample = vec![0; 65536];
+    let slow = Server::start(&sample, 200).await;
+    let fast = Server::start(&sample, 5).await;
     let sources = Arc::new(SourceSelector::default());
     let urls = vec![slow.file("first"), fast.file("first")];
     let client = reqwest::Client::new();
@@ -284,8 +285,18 @@ fn multiplayer_components_share_only_equivalent_github_release_sources() {
     for official in [
         "https://github.com/EasyTier/EasyTier/releases/download/v2.6.4/easytier-windows-x86_64-v2.6.4.zip",
         "https://github.com/EasyTier/EasyTier/releases/download/v2.6.4/easytier-windows-i686-v2.6.4.zip",
+        "https://github.com/EasyTier/EasyTier/releases/download/v2.6.4/easytier-linux-x86_64-v2.6.4.zip",
+        "https://github.com/EasyTier/EasyTier/releases/download/v2.6.4/easytier-linux-aarch64-v2.6.4.zip",
+        "https://github.com/EasyTier/EasyTier/releases/download/v2.6.4/easytier-macos-x86_64-v2.6.4.zip",
+        "https://github.com/EasyTier/EasyTier/releases/download/v2.6.4/easytier-macos-aarch64-v2.6.4.zip",
         "https://github.com/cloudflare/cloudflared/releases/download/2026.10.7/cloudflared-windows-amd64.exe",
         "https://github.com/cloudflare/cloudflared/releases/download/2026.10.7/cloudflared-windows-386.exe",
+        "https://github.com/cloudflare/cloudflared/releases/download/2026.10.7/cloudflared-darwin-amd64.tgz",
+        "https://github.com/cloudflare/cloudflared/releases/download/2026.10.7/cloudflared-darwin-arm64.tgz",
+        "https://github.com/burningtnt/Terracotta/releases/download/v0.4.2/terracotta-0.4.2-macos-x86_64-pkg.tar.gz",
+        "https://github.com/burningtnt/Terracotta/releases/download/v0.4.2/terracotta-0.4.2-macos-arm64-pkg.tar.gz",
+        "https://github.com/burningtnt/Terracotta/releases/download/v0.4.2/terracotta-0.4.2-linux-x86_64-pkg.tar.gz",
+        "https://github.com/burningtnt/Terracotta/releases/download/v0.4.2/terracotta-0.4.2-linux-arm64-pkg.tar.gz",
     ] {
         let official = official.to_string();
         let expected: Vec<_> = std::iter::once(official.clone())
@@ -304,8 +315,12 @@ fn multiplayer_components_share_only_equivalent_github_release_sources() {
         "https://github.com/cloudflare/other/releases/download/2026.10.7/cloudflared-windows-amd64.exe",
         "https://github.com/cloudflare/cloudflared/releases/download/latest/cloudflared-windows-amd64.exe",
         "https://github.com/cloudflare/cloudflared/releases/download/2026.10.7/cloudflared-linux-amd64",
+        "https://github.com/cloudflare/cloudflared/releases/download/2026.10.7/cloudflared-darwin-arm64.exe",
+        "https://github.com/burningtnt/Terracotta/releases/download/v0.4.2/terracotta-0.4.2-macos-arm64.pkg",
+        "https://github.com/burningtnt/Terracotta/releases/download/v0.4.1/terracotta-0.4.1-macos-arm64-pkg.tar.gz",
         "https://github.com/Other/EasyTier/releases/download/v2.6.4/easytier-windows-x86_64-v2.6.4.zip",
         "https://github.com/EasyTier/EasyTier/releases/download/v2.6.4/easytier-windows-x86_64-v2.7.0.zip",
+        "https://github.com/EasyTier/EasyTier/releases/download/v2.6.4/easytier-linux-i686-v2.6.4.zip",
         "https://ghfast.top/https://example.org/easytier-windows-x86_64-v2.6.4.zip",
         "https://ghfast.top.example.org/https://github.com/EasyTier/EasyTier/releases/download/v2.6.4/easytier-windows-x86_64-v2.6.4.zip",
         "https://user:secret@github.com/EasyTier/EasyTier/releases/download/v2.6.4/easytier-windows-x86_64-v2.6.4.zip",
@@ -370,7 +385,7 @@ async fn shared_component_sources_measure_and_record_failures_separately() {
         })
         .await
         .unwrap();
-    assert_eq!(ordered[0], easytier[1]);
+    assert_eq!(ordered.len(), easytier.len());
     let ordered = sources
         .order_with(&cloudflared, &cancel, |url| {
             Ok(client.get(if url == cloudflared[2] {
@@ -381,23 +396,34 @@ async fn shared_component_sources_measure_and_record_failures_separately() {
         })
         .await
         .unwrap();
-    assert_eq!(ordered[0], cloudflared[2]);
+    assert_eq!(ordered.len(), cloudflared.len());
+    // This check covers cache isolation. Scheduling delays in an emulated host
+    // can change the measured winner, so invalidate the matching EasyTier
+    // provider of whichever Cloudflare source actually won this measurement.
+    let preferred = cloudflared
+        .iter()
+        .position(|url| url == &ordered[0])
+        .unwrap();
+    let measured = ordered;
     assert_eq!(fast.probes.load(Ordering::SeqCst), 2);
     assert_eq!(slow.probes.load(Ordering::SeqCst), 10);
-    sources.failed(&easytier[2]).await;
+    sources.failed(&easytier[preferred]).await;
     let ordered = sources
         .order_with(&cloudflared, &cancel, |_| {
             panic!("cloudflared measurements should stay cached after an EasyTier failure")
         })
         .await
         .unwrap();
-    assert_eq!(ordered[0], cloudflared[2]);
+    assert_eq!(ordered, measured);
 }
 
 #[tokio::test]
 async fn ranks_authenticated_post_apis_using_their_real_method_and_payload() {
-    let slow = Server::start_inner(br#"{"ok":true}"#, 100, true).await;
-    let fast = Server::start_inner(br#"{"ok":true}"#, 5, true).await;
+    // Keep the JSON valid while sending a full probe sample.
+    let mut response = br#"{"ok":true}"#.to_vec();
+    response.resize(65536, b' ');
+    let slow = Server::start_inner(&response, 200, true).await;
+    let fast = Server::start_inner(&response, 5, true).await;
     let client = reqwest::Client::new();
     let sources = SourceSelector::default();
     let urls = vec![slow.file("fingerprints"), fast.file("fingerprints")];

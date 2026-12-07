@@ -13,8 +13,8 @@ import { Checkbox, Input, Select } from "../controls";
 import {
   gameDirectoryName,
   gameDirectoryPath,
-  registerGameDirectory,
 } from "../gameDirectories";
+import { selectGameDirectory } from "../selectGameDirectory";
 import {
   modpackName,
   modpackNameError,
@@ -127,12 +127,9 @@ export function ModpackInstallDialog({
         !existing &&
         (!!resource?.file || !!inspection));
   async function addInstallDirectory() {
-    const selected = await pick(true, undefined, { title: "添加安装目录" });
-    if (!selected) return;
-    const { gameDirs, path } = registerGameDirectory(
-      settings.gameDirs,
-      selected,
-    );
+    const selection = await selectGameDirectory(settings.gameDirs, "添加安装目录");
+    if (!selection) return;
+    const { gameDirs, path } = selection;
     if (gameDirs !== settings.gameDirs || !settings.activeDir) {
       await app.autoSaveSettings(settings, {
         ...settings,
@@ -347,7 +344,7 @@ export function ModpackInstallDialog({
                       {settings.gameDirs.map((entry) => (
                         <option key={entry.path} value={entry.path}>
                           {gameDirectoryName(entry)} ·{" "}
-                          {gameDirectoryPath(entry.path)}
+                          {gameDirectoryPath(entry.path, settings.gameDirs)}
                         </option>
                       ))}
                     </Select>

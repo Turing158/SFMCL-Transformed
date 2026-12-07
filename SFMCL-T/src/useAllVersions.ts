@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { api } from "./api";
-import { gameDirectoryName } from "./gameDirectories";
+import { filePathKey, gameDirectoryName } from "./gameDirectories";
 import { invalidateImages } from "./images";
 import type { Settings, Version } from "./types";
 
@@ -41,11 +41,7 @@ export function useAllVersions(
         }
         for (const version of response.value) {
           // Parent-folder and legacy .minecraft entries may point to the same version.
-          const path = version.path.replace(/\\/g, "/");
-          const key =
-            /^[a-z]:\//i.test(path) || path.startsWith("//")
-              ? path.toLowerCase()
-              : path;
+          const key = filePathKey(version.path);
           if (!versions.has(key))
             versions.set(key, { ...version, directory: directory.path });
         }

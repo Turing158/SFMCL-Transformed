@@ -174,4 +174,33 @@ describe("automatic settings persistence", () => {
     expect(queue.saved?.title).toBe("Keep me");
     expect(queue.pending).toBe(false);
   });
+
+  it("stops an unchanged write cycle and preserves the editable draft", async () => {
+    const initial = { title: "Saved" };
+    const persist = vi.fn(
+      async (_previous: typeof initial, next: typeof initial) => next,
+    );
+    persist.mockResolvedValueOnce(initial);
+    const failed = vi.fn();
+    const queue = new AutoSave(
+      initial,
+      persist,
+      (draft) => ({ title: draft.title.trim() }),
+      vi.fn(),
+      failed,
+    );
+    queue.update(() => ({ title: " Draft " }));
+    await queue.flush();
+    expect(persist).toHaveBeenCalledTimes(1);
+    expect(queue.value).toEqual({ title: " Draft " });
+    expect(queue.saved).toEqual(initial);
+    expect(queue.pending).toBe(true);
+    expect(failed).toHaveBeenCalledOnce();
+
+    queue.update(() => ({ title: "New draft" }));
+    await queue.flush();
+    expect(persist).toHaveBeenCalledTimes(2);
+    expect(queue.saved).toEqual({ title: "New draft" });
+    expect(queue.pending).toBe(false);
+  });
 });

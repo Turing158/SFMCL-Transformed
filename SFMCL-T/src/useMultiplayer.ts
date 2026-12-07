@@ -17,8 +17,10 @@ export type MultiplayerSnapshot = {
   sessionId: string | null;
   componentReady: boolean;
   componentVersion: string;
+  componentUnavailable?: string | null;
   tunnelReady: boolean;
   tunnelVersion: string;
+  tunnelUnavailable?: string | null;
   terracottaReady: boolean;
   terracottaVersion: string;
   terracottaUnavailable?: string | null;

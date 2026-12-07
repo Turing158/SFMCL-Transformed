@@ -24,18 +24,18 @@ function aborted(signal: AbortSignal) {
   signal.throwIfAborted();
 }
 
-function withAbort<T>(promise: Promise<T>, signal: AbortSignal) {
+export function withAbort<T>(promise: Promise<T>, signal: AbortSignal) {
   return new Promise<T>((resolve, reject) => {
-    aborted(signal);
     const onAbort = () => reject(signal.reason);
-    signal.addEventListener("abort", onAbort, { once: true });
-    promise
+    if (signal.aborted) onAbort();
+    else signal.addEventListener("abort", onAbort, { once: true });
+    void promise
       .then(resolve, reject)
       .finally(() => signal.removeEventListener("abort", onAbort));
   });
 }
 
-function frame(signal: AbortSignal) {
+export function frame(signal: AbortSignal) {
   return new Promise<void>((resolve, reject) => {
     aborted(signal);
     const hidden = document.hidden;

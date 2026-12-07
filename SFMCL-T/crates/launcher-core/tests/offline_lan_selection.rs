@@ -31,6 +31,7 @@ fn fixture() -> (tempfile::TempDir, ConfigStore) {
         .update(|settings| {
             settings.active_dir = directory.path().to_string_lossy().into_owned();
             settings.game_dirs = vec![GameDirectory {
+                direct_root: false,
                 name: "Test".into(),
                 path: settings.active_dir.clone(),
             }];
@@ -159,6 +160,7 @@ fn loader_changes_are_detected_across_directories_with_the_same_version_id() {
     store
         .update(|settings| {
             settings.game_dirs.push(GameDirectory {
+                direct_root: false,
                 name: "Other".into(),
                 path: other.to_string_lossy().into_owned(),
             })

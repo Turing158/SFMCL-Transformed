@@ -1,4 +1,5 @@
 use super::*;
+use std::path::Path;
 use terracotta::component;
 
 impl Multiplayer {
@@ -11,10 +12,34 @@ impl Multiplayer {
         host: bool,
         player: Option<String>,
         version: String,
+        _launcher_data: &Path,
     ) -> Result<Snapshot> {
-        self.begin_terracotta(Some(request.room(host, player)?), version, None)
+        #[cfg(any(target_os = "linux", target_os = "macos"))]
+        let launch_id = request.launch_id.clone();
+        let room = request.room(host, player)?;
+        #[cfg(any(target_os = "linux", target_os = "macos"))]
+        let room = {
+            let mut room = room;
+            if host {
+                let jobs = self.jobs.clone();
+                let data = _launcher_data.to_owned();
+                let mut running = jobs.running_launches();
+                let launch_id =
+                    launch_id.or_else(|| (running.len() == 1).then(|| running.remove(0).id));
+                if let Some(id) = launch_id {
+                    room.lan_port = Some(Box::new(move || {
+                        let (jobs, data, id) = (jobs.clone(), data.clone(), id.clone());
+                        Box::pin(async move {
+                            super::super::lan::owned_launch_port(&jobs, &data, &id).await
+                        })
+                    }));
+                }
+            }
+            room
+        };
+        self.begin_terracotta(Some(room), version, None)
     }
-    fn begin_terracotta(
+    pub(in crate::multiplayer) fn begin_terracotta(
         self: &Arc<Self>,
         room: Option<terracotta::Room>,
         version: String,

@@ -17,6 +17,7 @@ enum Loader {
     Forge,
     NeoForge,
     LegacyToml,
+    ForgeLibrary,
     LiteLoader,
 }
 
@@ -28,6 +29,7 @@ impl Loader {
             Self::Forge => "Forge",
             Self::NeoForge => "NeoForge",
             Self::LegacyToml => "Forge / 旧版 NeoForge",
+            Self::ForgeLibrary => "Forge / NeoForge",
             Self::LiteLoader => "LiteLoader",
         }
     }
@@ -187,7 +189,38 @@ fn read_metadata(zip: &mut ZipArchive<impl Read + Seek>) -> Vec<Metadata> {
         }
     }
     layouts.retain(|data| !data.ids.is_empty());
+    if let Some(library) = read_forge_library(zip) {
+        layouts.push(library);
+    }
     layouts
+}
+
+fn jarjar_entries(zip: &mut ZipArchive<impl Read + Seek>) -> Vec<String> {
+    json_entry(zip, "META-INF/jarjar/metadata.json").map_or_else(Vec::new, |metadata| {
+        json_items(&metadata["jars"])
+            .filter_map(|item| item["path"].as_str().map(str::to_owned))
+            .collect()
+    })
+}
+
+fn read_forge_library(zip: &mut ZipArchive<impl Read + Seek>) -> Option<Metadata> {
+    // Forge libraries such as Kotlin for Forge can declare their mod IDs only
+    // in the embedded JARs listed in Jar-in-Jar metadata.
+    let manifest = read_entry(zip, "META-INF/MANIFEST.MF").ok()?;
+    let library = std::str::from_utf8(&manifest)
+        .ok()?
+        .lines()
+        .take_while(|line| !line.is_empty())
+        .any(|line| {
+            line.eq_ignore_ascii_case("FMLModType: LIBRARY")
+                || line.eq_ignore_ascii_case("FMLModType: GAMELIBRARY")
+        });
+    if !library {
+        return None;
+    }
+    let mut data = Metadata::new(Loader::ForgeLibrary);
+    data.nested = jarjar_entries(zip);
+    (!data.nested.is_empty()).then_some(data)
 }
 
 fn read_toml(
@@ -228,11 +261,7 @@ fn read_toml(
             }
         }
     }
-    if let Some(jarjar) = json_entry(zip, "META-INF/jarjar/metadata.json") {
-        data.nested.extend(
-            json_items(&jarjar["jars"]).filter_map(|item| item["path"].as_str().map(str::to_owned)),
-        );
-    }
+    data.nested = jarjar_entries(zip);
     Some(data)
 }
 
@@ -244,10 +273,17 @@ struct Environment {
 impl Environment {
     fn from_profile(profile: &Value) -> Self {
         let label = versions::loader(profile);
+        let minecraft = profile["clientVersion"]
+            .as_str()
+            .or_else(|| profile["inheritsFrom"].as_str());
         let mut loaders = match label {
             "Fabric" => vec![Loader::Fabric],
             "Quilt" => vec![Loader::Quilt, Loader::Fabric],
             "Forge" => vec![Loader::Forge, Loader::LegacyToml],
+            // The 1.20.1 FancyModLoader profile can omit net.neoforged:forge.
+            "NeoForge" if minecraft == Some("1.20.1") => {
+                vec![Loader::NeoForge, Loader::Forge, Loader::LegacyToml]
+            }
             "NeoForge" => vec![Loader::NeoForge],
             "LiteLoader" => vec![Loader::LiteLoader],
             _ => vec![],
@@ -260,6 +296,9 @@ impl Environment {
             } else if library.starts_with("com.mumfrey:liteloader:") {
                 loaders.push(Loader::LiteLoader);
             }
+        }
+        if matches!(label, "Forge" | "NeoForge") {
+            loaders.push(Loader::ForgeLibrary);
         }
         Self { label, loaders }
     }
@@ -280,7 +319,7 @@ impl Environment {
                     Loader::Forge => Some("forge"),
                     Loader::NeoForge => Some("neoforge"),
                     Loader::LiteLoader => Some("liteloader"),
-                    Loader::LegacyToml => None,
+                    Loader::LegacyToml | Loader::ForgeLibrary => None,
                 }
                 .map(str::to_owned),
             );
@@ -411,7 +450,7 @@ fn check_directory(game: &Path, profile: &Value, isolated: bool) -> Result<()> {
         let Some(data) = environment.metadata(layouts).map(|index| &layouts[index]) else {
             let declared = layouts
                 .iter()
-                .filter(|data| !data.server_only)
+                .filter(|data| !data.server_only && !data.ids.is_empty())
                 .map(|data| data.loader.label())
                 .collect::<BTreeSet<_>>();
             if !declared.is_empty() {

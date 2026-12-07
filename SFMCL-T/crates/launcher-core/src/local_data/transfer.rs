@@ -39,7 +39,7 @@ pub fn migrate(
             bail!("迁移文件校验失败");
         }
     }
-    archive::remap_paths(stage.path(), &source, &destination)?;
+    archive::remap_paths(stage.path(), &source, &destination, false)?;
     archive::validate_profile(stage.path())?;
     validate_destination(&source, &destination, OperationKind::Migrate)?;
     let existed = destination.exists();
@@ -72,6 +72,24 @@ struct RestoreJournal {
 }
 
 pub fn restore(source: &Path, backup: &Path, control: &Path) -> Result<PathBuf> {
+    restore_profile(source, backup, control, None)
+}
+
+pub fn restore_from_preview(
+    source: &Path,
+    backup: &Path,
+    control: &Path,
+    preview: &archive::BackupInfo,
+) -> Result<PathBuf> {
+    restore_profile(source, backup, control, Some(preview))
+}
+
+fn restore_profile(
+    source: &Path,
+    backup: &Path,
+    control: &Path,
+    preview: Option<&archive::BackupInfo>,
+) -> Result<PathBuf> {
     reject_links(control)?;
     let source = absolute_path(source)?;
     let backup = validate_destination(&source, backup, OperationKind::Restore)?;
@@ -79,8 +97,15 @@ pub fn restore(source: &Path, backup: &Path, control: &Path) -> Result<PathBuf> 
     let stage = tempfile::Builder::new()
         .prefix(".sfmcl-t-restore-")
         .tempdir_in(parent)?;
-    let info = archive::extract(&backup, stage.path())?;
-    archive::remap_paths(stage.path(), &info.source_dir, &source)?;
+    let info = archive::extract(
+        &backup,
+        stage.path(),
+        preview.is_some_and(|p| p.requires_login),
+    )?;
+    if preview.is_some_and(|p| p.manifest_digest != info.manifest_digest) {
+        bail!("备份自预览后已改变，请重新选择备份并确认还原");
+    }
+    archive::remap_paths(stage.path(), &info.source_dir, &source, info.foreign_paths)?;
     archive::validate_profile(stage.path())?;
     let previous = parent.join(format!("SFMCL-T-before-restore-{}", uuid::Uuid::new_v4()));
     let journal = RestoreJournal {
@@ -97,7 +122,7 @@ pub fn restore(source: &Path, backup: &Path, control: &Path) -> Result<PathBuf> 
     // Retain staging output after journaling, even if the process is interrupted.
     let stage = stage.keep();
     reject_links(&source)?;
-    if let Err(error) = fs::rename(&source, &previous) {
+    if let Err(error) = rename_closed_profile(&source, &previous) {
         let _ = fs::remove_file(&journal_path);
         fs::remove_dir_all(stage)?;
         return Err(error).context("本地数据文件仍被占用，未还原任何数据");
@@ -110,6 +135,53 @@ pub fn restore(source: &Path, backup: &Path, control: &Path) -> Result<PathBuf> 
     }
     fs::remove_file(&journal_path)?;
     Ok(previous)
+}
+
+// WebView2 child processes can briefly retain handles after the shell releases
+// its profile lock. Retry only Windows access/sharing/lock violations.
+fn rename_closed_profile(source: &Path, previous: &Path) -> std::io::Result<()> {
+    #[cfg(windows)]
+    {
+        use std::time::{Duration, Instant};
+        let start = Instant::now();
+        loop {
+            match fs::rename(source, previous) {
+                Err(e)
+                    if matches!(e.raw_os_error(), Some(5 | 32 | 33))
+                        && start.elapsed() < Duration::from_secs(8) =>
+                {
+                    std::thread::sleep(Duration::from_millis(150));
+                }
+                result => return result,
+            }
+        }
+    }
+    #[cfg(not(windows))]
+    fs::rename(source, previous)
+}
+
+#[cfg(all(test, windows))]
+#[test]
+fn restore_waits_for_a_closing_profile_handle() {
+    use std::os::windows::fs::OpenOptionsExt;
+    let temp = tempfile::tempdir().unwrap();
+    let source = temp.path().join("current");
+    let previous = temp.path().join("previous");
+    fs::create_dir(&source).unwrap();
+    let handle = fs::OpenOptions::new()
+        .read(true)
+        .share_mode(1 | 2)
+        .custom_flags(0x02000000) // FILE_FLAG_BACKUP_SEMANTICS permits opening a directory.
+        .open(&source)
+        .unwrap();
+    assert!(fs::rename(&source, &previous).is_err());
+    let close = std::thread::spawn(move || {
+        std::thread::sleep(std::time::Duration::from_millis(300));
+        drop(handle);
+    });
+    rename_closed_profile(&source, &previous).unwrap();
+    close.join().unwrap();
+    assert!(previous.is_dir());
 }
 
 pub fn recover_restore(control: &Path) -> Result<()> {

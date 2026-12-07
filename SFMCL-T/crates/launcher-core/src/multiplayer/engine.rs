@@ -15,6 +15,22 @@ pub fn free_port() -> Result<u16> {
         .port())
 }
 
+pub(super) fn process_args(rpc_address: &str) -> [&str; 11] {
+    [
+        "-c",
+        "-",
+        "--disable-env-parsing",
+        "-r",
+        rpc_address,
+        "--rpc-portal-whitelist",
+        "127.0.0.1/32",
+        "--console-log-level",
+        "off",
+        "--file-log-level",
+        "off",
+    ]
+}
+
 pub fn config(invite: &Invitation, host: bool, name: &str, forward: u16) -> Result<String> {
     let ip = if host {
         invite.host_ip()
@@ -83,7 +99,7 @@ pub struct Member {
 }
 
 pub struct Engine {
-    #[cfg(windows)]
+    #[cfg(any(windows, target_os = "linux", target_os = "macos"))]
     process: super::owned_process::OwnedProcess,
     files: Binaries,
     rpc: u16,
@@ -95,9 +111,9 @@ impl Drop for Engine {
 }
 impl Engine {
     pub fn start(files: Binaries, config: &str) -> Result<Self> {
-        let rpc = free_port()?;
-        #[cfg(windows)]
+        #[cfg(any(windows, target_os = "linux", target_os = "macos"))]
         {
+            let rpc = free_port()?;
             let process = super::owned_process::OwnedProcess::spawn(&files.core, rpc, config)?;
             Ok(Self {
                 process,
@@ -105,28 +121,28 @@ impl Engine {
                 rpc,
             })
         }
-        #[cfg(not(windows))]
+        #[cfg(not(any(windows, target_os = "linux", target_os = "macos")))]
         {
-            let _ = (files, config, rpc);
-            anyhow::bail!("联机组件目前支持 Windows")
+            let _ = (files, config);
+            anyhow::bail!("当前平台的 EasyTier 会话管理尚不可用")
         }
     }
     pub fn running(&self) -> bool {
-        #[cfg(windows)]
+        #[cfg(any(windows, target_os = "linux", target_os = "macos"))]
         {
             self.process.running()
         }
-        #[cfg(not(windows))]
+        #[cfg(not(any(windows, target_os = "linux", target_os = "macos")))]
         {
             false
         }
     }
     pub fn stop(&self) -> Result<()> {
-        #[cfg(windows)]
+        #[cfg(any(windows, target_os = "linux", target_os = "macos"))]
         {
             self.process.stop()
         }
-        #[cfg(not(windows))]
+        #[cfg(not(any(windows, target_os = "linux", target_os = "macos")))]
         {
             Ok(())
         }

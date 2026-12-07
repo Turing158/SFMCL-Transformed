@@ -77,7 +77,10 @@ impl Installer {
         let installer = self.clone();
         tokio::spawn(async move {
             let _lock = lock;
-            let result = installer.install_in_job(&request, job.clone(), 0).await;
+            let platform = versions::GamePlatform::for_install(&installer.settings.get()).await;
+            let result = installer
+                .install_in_job(&request, job.clone(), 0, &platform)
+                .await;
             job.finish(&result);
         });
         Ok(id)
@@ -135,10 +138,11 @@ impl Installer {
         request: &InstallRequest,
         job: Arc<Job>,
         offset: usize,
+        platform: &versions::GamePlatform,
     ) -> Result<()> {
         let work = work::InstallWork::create(&request.root, &job.snapshot().id)?;
         let result = self
-            .install_with_work(request, job.clone(), offset, work.path())
+            .install_with_work(request, job.clone(), offset, work.path(), platform)
             .await;
         // Clear download records and drain their workers before removing the
         // installer JARs/processor scratch files, on every completion path.
@@ -167,6 +171,7 @@ impl Installer {
         job: Arc<Job>,
         offset: usize,
         work: &Path,
+        platform: &versions::GamePlatform,
     ) -> Result<()> {
         job.step(offset, "获取 Minecraft 官方版本信息");
         let mut base = self.base_version(&request.minecraft, &job).await?;
@@ -178,7 +183,10 @@ impl Installer {
             &serde_json::to_vec_pretty(request)?,
         )?;
         job.step(offset + 1, "读取资源索引、平台依赖和客户端清单");
-        let files = self.resolve_files(&request.root, &base, &job).await?;
+        let base_libs = platform.libraries(&base)?;
+        let files = self
+            .files_with_libraries(&request.root, &base, &base_libs, &job)
+            .await?;
         job.step(offset + 2, format!("下载并校验 {} 个文件", files.len()));
         jobs::download(
             &self.downloads,
@@ -191,7 +199,9 @@ impl Installer {
         job.step(offset + 3, "准备加载器");
         let mut profile = base.clone();
         if let Some(choice) = &request.loader {
-            profile = loaders::install(self, request, &base, choice, work, job.clone()).await?;
+            profile =
+                loaders::install_for(self, request, &base, choice, work, job.clone(), platform)
+                    .await?;
         }
         if let Some(optifine) = &request.optifine {
             if request.loader.as_ref().is_none_or(|l| l.kind != "Forge") {
@@ -230,13 +240,13 @@ impl Installer {
             .await?;
         }
         job.step(offset + 4, "检查依赖库、native 与版本配置");
-        let libs = versions::libraries(&profile)?;
-        for lib in &libs {
+        let libs = platform.libraries(&profile)?;
+        for lib in &libs.files {
             if !safe_join(&request.root, &lib.file.path)?.exists() {
                 bail!("加载器安装后仍缺少依赖：{}", lib.file.path);
             }
         }
-        versions::extract_natives(&request.root, &request.name, &libs)?;
+        libs.extract(&request.root, &request.name)?;
         self.materialize_assets(&request.root, &profile, &self.settings.get())?;
         if job.cancel.is_cancelled() {
             bail!(job.cancellation_message());
@@ -263,14 +273,26 @@ impl Installer {
         version: &Value,
         job: &Job,
     ) -> Result<Vec<DownloadSpec>> {
+        let platform = versions::GamePlatform::for_install(&self.settings.get()).await;
+        self.files_with_libraries(root, version, &platform.libraries(version)?, job)
+            .await
+    }
+    pub(crate) async fn files_with_libraries(
+        &self,
+        root: &Path,
+        version: &Value,
+        libs: &versions::GameLibraries,
+        job: &Job,
+    ) -> Result<Vec<DownloadSpec>> {
         let source = self.settings.get().minecraft_download_source;
         let sources = self.sources();
         sources.register_minecraft(version);
-        let mut files: Vec<_> = versions::libraries(version)?
-            .into_iter()
+        let mut files: Vec<_> = libs
+            .files
+            .iter()
             .filter(|l| !l.file.url.is_empty())
             .map(|l| {
-                let mut file = l.file;
+                let mut file = l.file.clone();
                 file.url = source.url(&file.url);
                 file
             })
@@ -376,7 +398,13 @@ impl Installer {
             }
         }
         let mut seen = HashSet::new();
-        files.retain(|f| seen.insert(f.path.to_lowercase()));
+        files.retain(|f| {
+            seen.insert(if cfg!(windows) {
+                f.path.to_lowercase()
+            } else {
+                f.path.clone()
+            })
+        });
         files.retain(|f| {
             !(f.sha1.is_none()
                 && f.sha512.is_none()
@@ -387,8 +415,20 @@ impl Installer {
     pub async fn repair(&self, root: &Path, id: &str, job: Arc<Job>) -> Result<()> {
         job.step(0, "解析本地版本");
         let version = versions::resolve(root, id)?;
+        let settings = super::version_settings::resolve(root, id, &self.settings.get())?;
+        let platform = super::java::select(
+            &settings.java_path,
+            &settings.java_paths,
+            versions::required_java(&version),
+        )
+        .await
+        .map(|java| versions::GamePlatform::for_jvm(&java.architecture))
+        .unwrap_or_else(|_| versions::GamePlatform::host());
+        let libs = platform.libraries(&version)?;
         job.step(1, "获取资源索引");
-        let files = self.resolve_files(root, &version, &job).await?;
+        let files = self
+            .files_with_libraries(root, &version, &libs, &job)
+            .await?;
         job.step(2, "补全并校验文件");
         jobs::download(
             &self.downloads,
@@ -399,8 +439,7 @@ impl Installer {
         )
         .await?;
         job.step(3, "提取 native");
-        versions::extract_natives(root, id, &versions::libraries(&version)?)?;
-        let settings = super::version_settings::resolve(root, id, &self.settings.get())?;
+        libs.extract(root, id)?;
         self.materialize_assets(root, &version, &settings)?;
         Ok(())
     }

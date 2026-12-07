@@ -228,7 +228,7 @@ fn launch_uses_game(snapshot: &crate::jobs::JobSnapshot, game: &Path) -> bool {
         || (snapshot.status == Status::Failed
             && snapshot.error.is_none()
             && snapshot.download_id.is_some());
-    let root = crate::paths::minecraft_root(Path::new(&launch.directory));
+    let root = launch.minecraft_root();
     active && (game == root || game == root.join("versions").join(&launch.version_id))
 }
 

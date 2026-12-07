@@ -2,9 +2,24 @@ mod commands;
 mod curseforge_download;
 #[cfg(windows)]
 mod drag_drop;
+#[cfg(target_os = "linux")]
+mod drag_drop_linux;
+mod file_dialog;
 mod launch_window;
 mod local_data;
+#[cfg(windows)]
 mod window_frame;
+#[cfg(not(windows))]
+mod window_frame {
+    pub fn set_visible(_window: &tauri::WebviewWindow, _enabled: bool) -> tauri::Result<()> {
+        // GTK compositors own the frame. AppKit can toggle a shadow without moving the window.
+        #[cfg(target_os = "macos")]
+        if let Err(error) = _window.set_shadow(_enabled) {
+            eprintln!("Cannot update window shadow: {error}");
+        }
+        Ok(())
+    }
+}
 mod window_motion;
 mod window_session;
 #[cfg(windows)]
@@ -37,7 +52,7 @@ async fn startup_window(window: tauri::WebviewWindow, phase: StartupPhase) -> Re
                 // Keep the real viewport while the invisible React tree lays out.
                 if !window_session::restoring(window.app_handle()) {
                     window.set_size(tauri::LogicalSize::new(864.0, 591.0))?;
-                    window.center()?;
+                    let _ = window.center();
                 }
                 // The small startup document is ready, including on tray restore.
                 // Show its animation before React, IPC and first-screen assets load.
@@ -49,10 +64,8 @@ async fn startup_window(window: tauri::WebviewWindow, phase: StartupPhase) -> Re
                 window.set_resizable(false)?;
                 window.set_min_size(None::<tauri::LogicalSize<f64>>)?;
                 window.set_size(tauri::LogicalSize::new(400.0, 332.0))?;
-                window.center()?;
-                if window_session::restoring(window.app_handle()) {
-                    window.show()?;
-                }
+                let _ = window.center();
+                window.show()?;
             }
             StartupPhase::Ready => {
                 window_frame::set_visible(&window, false)?;
@@ -61,7 +74,7 @@ async fn startup_window(window: tauri::WebviewWindow, phase: StartupPhase) -> Re
                 // intended viewport before the frontend's final layout check.
                 window.set_min_size(Some(tauri::LogicalSize::new(850.0, 591.0)))?;
                 if window_session::restoring(window.app_handle()) {
-                    window_session::restore_geometry(&window)?;
+                    window_session::restore_geometry(&window);
                 } else {
                     window.set_size(tauri::LogicalSize::new(864.0, 591.0))?;
                 }
@@ -90,14 +103,14 @@ pub(crate) fn create_main_window(
 ) -> tauri::Result<()> {
     let runtime = app.state::<Arc<commands::Runtime>>();
     let settings = runtime.settings.get();
-    let hardware = settings.hardware_acceleration;
     let appearance = serde_json::json!({ "theme": settings.theme, "accent": settings.accent });
     let session = saved
         .map(|saved| saved.ui.clone())
         .unwrap_or(serde_json::Value::Null);
     let webview_directory = runtime.directory.join("webview");
+    #[cfg(windows)]
     window_frame::reset(app);
-    let mut window =
+    let window =
         tauri::WebviewWindowBuilder::new(app, "main", tauri::WebviewUrl::App("index.html".into()))
             .title(format!(
                 "{} · {}",
@@ -105,8 +118,6 @@ pub(crate) fn create_main_window(
                 sfmcl_t_core::brand::PRODUCT_FULL_NAME
             ))
             .decorations(false)
-            .transparent(true)
-            .background_color(tauri::window::Color(0, 0, 0, 0))
             .shadow(false)
             .resizable(false)
             // Show the webview only after its small startup document is ready.
@@ -118,21 +129,34 @@ pub(crate) fn create_main_window(
             .data_directory(webview_directory)
             .inner_size(864.0, 591.0)
             .center();
-    if !hardware {
-        window = window.additional_browser_args("--disable-gpu");
-    }
+    // WKWebView transparency requires private macOS APIs. Use its native background.
+    #[cfg(not(target_os = "macos"))]
+    let window = window
+        .transparent(true)
+        .background_color(tauri::window::Color(0, 0, 0, 0));
     // Wry's Windows file drop target swallows browser text/card drags.
     // Our OLE target supports both and retains Tauri's file event format.
     #[cfg(windows)]
-    {
-        window = window.disable_drag_drop_handler();
-    }
+    let window = {
+        let window = window.disable_drag_drop_handler();
+        if settings.hardware_acceleration {
+            window
+        } else {
+            window.additional_browser_args("--disable-gpu")
+        }
+    };
+    #[cfg(target_os = "linux")]
+    let window = window
+        .disable_drag_drop_handler()
+        .initialization_script("window.__SFMCL_T_LINUX_FILE_DIALOG__ = true;");
     let main_window = window.build()?;
     if saved.is_some() {
-        window_session::restore_geometry(&main_window)?;
+        window_session::restore_geometry(&main_window);
     }
     #[cfg(windows)]
     drag_drop::install(&main_window)?;
+    #[cfg(target_os = "linux")]
+    drag_drop_linux::install(&main_window)?;
     window_frame::set_visible(&main_window, false)?;
     Ok(())
 }
@@ -175,7 +199,15 @@ fn with_bundled_webview2(mut context: tauri::Context<tauri::Wry>) -> tauri::Cont
 }
 
 pub fn run() {
-    #[cfg(windows)]
+    #[cfg(target_os = "macos")]
+    if sfmcl_t_core::multiplayer::run_multiplayer_supervisor() {
+        return;
+    }
+    #[cfg(target_os = "linux")]
+    if sfmcl_t_core::multiplayer::run_terracotta_supervisor() {
+        return;
+    }
+    #[cfg(any(windows, target_os = "linux", target_os = "macos"))]
     if sfmcl_t_core::minecraft::detached::run_helper() {
         return;
     }
@@ -201,6 +233,7 @@ pub fn run() {
             let runtime = commands::Runtime::new(directory)?;
             app.manage(Arc::new(runtime));
             app.manage(window_motion::WindowMotion::default());
+            #[cfg(windows)]
             app.manage(window_frame::WindowFrame::default());
             app.manage(window_session::WindowSession::default());
             create_main_window(app.handle(), None)?;
@@ -209,6 +242,7 @@ pub fn run() {
         })
         .invoke_handler(tauri::generate_handler![
             commands::request,
+            file_dialog::linux_file_dialog,
             startup_window,
             window_session::suspend_launcher_window,
             launch_window::resolve_launcher_quit,
@@ -228,6 +262,7 @@ pub fn run() {
                 }
                 window_session::destroyed(window.app_handle());
             }
+            #[cfg(windows)]
             if matches!(
                 event,
                 tauri::WindowEvent::Resized(_)
@@ -249,6 +284,19 @@ pub fn run() {
         .build(context)
         .expect("无法启动 SFMCL-T")
         .run(|app, event| {
+            #[cfg(target_os = "macos")]
+            if matches!(
+                event,
+                tauri::RunEvent::Reopen {
+                    has_visible_windows: false,
+                    ..
+                }
+            ) && app.try_state::<launch_window::LaunchWindows>().is_some()
+            {
+                if let Err(error) = launch_window::show(app) {
+                    eprintln!("Cannot reopen launcher from Dock: {error}");
+                }
+            }
             if let tauri::RunEvent::ExitRequested {
                 api, code: None, ..
             } = event

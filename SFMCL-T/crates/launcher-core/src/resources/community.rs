@@ -183,10 +183,7 @@ impl Community {
         .timeout(std::time::Duration::from_secs(12));
         // Never disclose an official API credential to MCIM or a redirect.
         if official_curseforge_api(url) {
-            let key = self
-                .vault
-                .curseforge_key()
-                .map_err(|_| anyhow::anyhow!("CurseForge 暂时不可用，请稍后重试"))?;
+            let key = self.vault.curseforge_key()?;
             request = request.header("x-api-key", curseforge_header(&key)?);
         }
         Ok(request)

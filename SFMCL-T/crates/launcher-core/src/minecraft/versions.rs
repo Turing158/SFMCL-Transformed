@@ -6,6 +6,8 @@ use crate::{
 use anyhow::{bail, Context, Result};
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
+mod natives;
+pub use natives::{GameLibraries, GamePlatform};
 use std::{
     collections::{HashMap, HashSet},
     io::Read,
@@ -30,15 +32,15 @@ pub struct VersionInfo {
 pub(crate) fn neoforge_profile_version(profile: &Value) -> Option<&str> {
     // The FancyModLoader library has its own version. Use the NeoForge launch
     // argument or component version when the NeoForge library is absent.
-    profile["arguments"]["game"]
-        .as_array()
-        .and_then(|arguments| {
-            let pair = arguments
-                .windows(2)
-                .rev()
-                .find(|pair| pair[0].as_str() == Some("--fml.neoForgeVersion"))?;
-            pair[1].as_str().filter(|value| !value.starts_with("--"))
-        })
+    let argument = |flag: &str| {
+        let pair = profile["arguments"]["game"]
+            .as_array()?
+            .windows(2)
+            .rev()
+            .find(|pair| pair[0].as_str() == Some(flag))?;
+        pair[1].as_str().filter(|value| !value.starts_with("--"))
+    };
+    argument("--fml.neoForgeVersion")
         .or_else(|| {
             profile["patches"]
                 .as_array()?
@@ -47,6 +49,15 @@ pub(crate) fn neoforge_profile_version(profile: &Value) -> Option<&str> {
                 .find(|patch| matches!(patch["id"].as_str(), Some("neoforge" | "net.neoforged")))?
                 ["version"]
                 .as_str()
+        })
+        .or_else(|| {
+            // NeoForge 1.20.1 retained Forge's flag but shipped its own FML.
+            profile["libraries"].as_array()?.iter().find(|library| {
+                library["name"]
+                    .as_str()
+                    .is_some_and(|name| name.starts_with("net.neoforged.fancymodloader:loader:"))
+            })?;
+            argument("--fml.forgeVersion")
         })
 }
 
@@ -242,43 +253,50 @@ pub fn os_name() -> &'static str {
     }
 }
 pub fn rules_allow(rules: &Value, features: &HashMap<String, bool>) -> bool {
-    let Some(rules) = rules.as_array() else {
-        return true;
-    };
-    let mut allowed = false;
-    for rule in rules {
-        let os = &rule["os"];
-        if os["name"].as_str().is_some_and(|name| name != os_name()) {
-            continue;
-        }
-        if let Some(arch) = os["arch"].as_str() {
-            let actual = std::env::consts::ARCH;
-            let matches = match arch {
-                "x86" => actual == "x86",
-                "x86_64" | "amd64" | "x64" => actual == "x86_64",
-                "aarch64" | "arm64" => actual == "aarch64",
-                _ => false,
-            };
-            if !matches {
-                continue;
-            }
-        }
-        if let Some(version) = os["version"].as_str() {
-            let host = sysinfo::System::os_version().unwrap_or_default();
-            if !regex::Regex::new(version).is_ok_and(|re| re.is_match(&host)) {
-                continue;
-            }
-        }
-        if let Some(required) = rule["features"].as_object() {
-            if !required.iter().all(|(name, expected)| {
-                features.get(name).copied().unwrap_or(false) == expected.as_bool().unwrap_or(false)
-            }) {
-                continue;
-            }
-        }
-        allowed = rule["action"].as_str() == Some("allow");
+    GamePlatform::host().rules_allow(rules, features)
+}
+
+impl GamePlatform {
+    pub fn rules_allow(&self, rules: &Value, features: &HashMap<String, bool>) -> bool {
+        !rules.is_array()
+            || self
+                .matching_rule(rules, features)
+                .is_some_and(|r| r["action"] == "allow")
     }
-    allowed
+
+    fn matching_rule<'a>(
+        &self,
+        rules: &'a Value,
+        features: &HashMap<String, bool>,
+    ) -> Option<&'a Value> {
+        for rule in rules.as_array()?.iter().rev() {
+            let os = &rule["os"];
+            if os["name"].as_str().is_some_and(|name| name != self.os) {
+                continue;
+            }
+            if let Some(arch) = os["arch"].as_str() {
+                if super::java::architecture(arch) != self.arch {
+                    continue;
+                }
+            }
+            if let Some(version) = os["version"].as_str() {
+                let host = sysinfo::System::os_version().unwrap_or_default();
+                if !regex::Regex::new(version).is_ok_and(|re| re.is_match(&host)) {
+                    continue;
+                }
+            }
+            if let Some(required) = rule["features"].as_object() {
+                if !required.iter().all(|(name, expected)| {
+                    features.get(name).copied().unwrap_or(false)
+                        == expected.as_bool().unwrap_or(false)
+                }) {
+                    continue;
+                }
+            }
+            return Some(rule);
+        }
+        None
+    }
 }
 
 pub fn maven_path(coordinate: &str) -> Result<String> {
@@ -309,92 +327,198 @@ pub struct Library {
     pub excludes: Vec<String>,
 }
 pub fn libraries(version: &Value) -> Result<Vec<Library>> {
-    let mut by_key = HashMap::new();
-    let mut ordered = Vec::new();
-    for library in version["libraries"].as_array().into_iter().flatten() {
-        if !rules_allow(&library["rules"], &HashMap::new()) {
-            continue;
-        }
-        let name = library["name"].as_str().context("库缺少 Maven 坐标")?;
-        let parts: Vec<_> = name.split(':').collect();
-        let key = format!(
-            "{}:{}:{}",
-            parts.first().unwrap_or(&""),
-            parts.get(1).unwrap_or(&""),
-            parts.get(3).unwrap_or(&"")
-        );
-        if !by_key.contains_key(&key) {
-            ordered.push(key.clone());
-        }
-        by_key.insert(key, library);
-    }
-    let mut result = Vec::new();
-    let mut paths = HashSet::new();
-    for key in ordered {
-        let lib = by_key[&key];
-        let name = lib["name"].as_str().unwrap();
-        let artifact = &lib["downloads"]["artifact"];
-        if !artifact.is_null() || lib["downloads"].is_null() {
-            let path = artifact["path"]
-                .as_str()
-                .map(str::to_owned)
-                .unwrap_or(maven_path(name)?);
-            let url = artifact["url"]
-                .as_str()
-                .map(str::to_owned)
-                .unwrap_or_else(|| {
-                    format!(
-                        "{}{path}",
-                        lib["url"]
-                            .as_str()
-                            .unwrap_or("https://libraries.minecraft.net/")
-                            .trim_end_matches('/')
-                            .to_owned()
-                            + "/"
-                    )
-                });
-            if paths.insert(path.clone()) {
-                result.push(Library {
-                    file: spec(
-                        if artifact.is_null() { lib } else { artifact },
-                        format!("libraries/{path}"),
-                        url,
-                    ),
-                    native: false,
-                    excludes: vec![],
-                });
+    Ok(GamePlatform::host().libraries(version)?.files)
+}
+
+impl GamePlatform {
+    pub fn libraries(&self, version: &Value) -> Result<GameLibraries> {
+        let mut by_key: HashMap<String, &Value> = HashMap::new();
+        // The same coordinate can declare its Java artifact and legacy native archive in separate entries.
+        let mut artifacts = HashMap::new();
+        let mut native_entries = HashMap::new();
+        let mut ordered = Vec::new();
+        let mut required = std::collections::BTreeSet::new();
+        let features = HashMap::new();
+        let mut linux_natives = HashMap::new();
+        let mut declared_arm64 = HashSet::new();
+        for library in version["libraries"].as_array().into_iter().flatten() {
+            let name = library["name"].as_str().unwrap_or_default();
+            let classifier = natives::classifier(name);
+            let rule = self.matching_rule(&library["rules"], &features);
+            let allowed =
+                !library["rules"].is_array() || rule.is_some_and(|r| r["action"] == "allow");
+            if classifier.is_some_and(|(os, _)| os != self.os) {
+                continue;
             }
-        }
-        if let Some(native) = lib["natives"][os_name()].as_str() {
-            let classifier = native.replace(
-                "${arch}",
-                if cfg!(target_pointer_width = "64") {
-                    "64"
-                } else {
-                    "32"
-                },
+            if self.os == "linux" && self.arch == "arm64" && natives::is_lwjgl(name) {
+                let module = natives::module(name);
+                match classifier {
+                    Some(("linux", Some(arch))) if super::java::architecture(arch) == "arm64" => {
+                        declared_arm64.insert(module);
+                    }
+                    Some(("linux", None)) if allowed => {
+                        linux_natives.insert(module, library);
+                    }
+                    _ => {}
+                }
+            }
+            let has_native = classifier.is_some() || library["natives"][self.os].is_string();
+            if has_native
+                && natives::is_lwjgl(name)
+                && (allowed
+                    || ["x64", "arm64", "x86"].iter().any(|arch| {
+                        self.with_arch(arch)
+                            .rules_allow(&library["rules"], &features)
+                    }))
+            {
+                required.insert(natives::module(name).to_owned());
+            }
+            if let Some((_, arch)) = classifier {
+                let rule_arch = rule.is_some_and(|r| r["os"]["arch"].is_string());
+                if !self.accepts_classifier(name, arch, rule_arch) {
+                    continue;
+                }
+            }
+            if !allowed {
+                continue;
+            }
+            let name = library["name"].as_str().context("库缺少 Maven 坐标")?;
+            let parts: Vec<_> = name.split(':').collect();
+            let variant = classifier.map(|(os, _)| format!("natives-{os}"));
+            let key = format!(
+                "{}:{}:{}",
+                parts.first().unwrap_or(&""),
+                parts.get(1).unwrap_or(&""),
+                variant
+                    .as_deref()
+                    .or_else(|| parts.get(3).copied())
+                    .unwrap_or("")
             );
-            let artifact = &lib["downloads"]["classifiers"][&classifier];
-            if artifact.is_null() {
-                bail!("库 {name} 缺少 {classifier} native");
+            if matches!(classifier, Some((_, None))) {
+                if let Some(previous) = by_key.get(&key).and_then(|lib| lib["name"].as_str()) {
+                    if previous.split(':').nth(2) == parts.get(2).copied()
+                        && natives::classifier(previous).is_some_and(|(_, arch)| arch.is_some())
+                    {
+                        continue;
+                    }
+                }
             }
-            let path = artifact["path"].as_str().context("native 缺少路径")?;
-            let url = artifact["url"].as_str().context("native 缺少 URL")?;
-            let excludes = lib["extract"]["exclude"]
-                .as_array()
-                .into_iter()
-                .flatten()
-                .filter_map(Value::as_str)
-                .map(str::to_owned)
-                .collect();
-            result.push(Library {
-                file: spec(artifact, format!("libraries/{path}"), url.into()),
-                native: true,
-                excludes,
-            });
+            if !by_key.contains_key(&key) {
+                ordered.push(key.clone());
+            }
+            if !library["downloads"]["artifact"].is_null() || library["downloads"].is_null() {
+                artifacts.insert(name, library);
+            }
+            if library["natives"][self.os].is_string() {
+                native_entries.insert(name, library);
+            }
+            by_key.insert(key, library);
         }
+        let mut first_thread = false;
+        let mut lwjgl_archives = HashSet::new();
+        let mut result = Vec::new();
+        let mut paths = HashSet::new();
+        for key in ordered {
+            let lib = by_key[&key];
+            let name = lib["name"].as_str().unwrap();
+            if let Some(lib) = artifacts.get(name) {
+                let artifact = &lib["downloads"]["artifact"];
+                first_thread |= self.os == "osx"
+                    && name.starts_with("org.lwjgl:lwjgl-glfw:")
+                    && natives::classifier(name).is_none();
+                let path = artifact["path"]
+                    .as_str()
+                    .map(str::to_owned)
+                    .unwrap_or(maven_path(name)?);
+                let url = artifact["url"]
+                    .as_str()
+                    .map(str::to_owned)
+                    .unwrap_or_else(|| {
+                        format!(
+                            "{}{path}",
+                            lib["url"]
+                                .as_str()
+                                .unwrap_or("https://libraries.minecraft.net/")
+                                .trim_end_matches('/')
+                                .to_owned()
+                                + "/"
+                        )
+                    });
+                if natives::classifier(name).is_some() {
+                    required.remove(natives::module(name));
+                }
+                if paths.insert(path.clone()) {
+                    result.push(Library {
+                        file: spec(
+                            if artifact.is_null() { lib } else { artifact },
+                            format!("libraries/{path}"),
+                            url,
+                        ),
+                        native: false,
+                        excludes: vec![],
+                    });
+                }
+            }
+            if let Some(lib) = native_entries.get(name) {
+                let native = lib["natives"][self.os].as_str().unwrap();
+                let classifier =
+                    self.legacy_classifier(native, &lib["downloads"]["classifiers"])?;
+                if let Some((os, Some(arch))) = natives::split_classifier(&classifier) {
+                    if os != self.os || super::java::architecture(arch) != self.arch {
+                        continue;
+                    }
+                }
+                let artifact = &lib["downloads"]["classifiers"][&classifier];
+                if artifact.is_null() {
+                    bail!("库 {name} 缺少 {classifier} native");
+                }
+                let path = artifact["path"].as_str().context("native 缺少路径")?;
+                let url = artifact["url"].as_str().context("native 缺少 URL")?;
+                let excludes = lib["extract"]["exclude"]
+                    .as_array()
+                    .into_iter()
+                    .flatten()
+                    .filter_map(Value::as_str)
+                    .map(str::to_owned)
+                    .collect();
+                required.remove(natives::module(name));
+                let path = format!("libraries/{path}");
+                if natives::is_lwjgl(name) {
+                    lwjgl_archives.insert(path.clone());
+                }
+                result.push(Library {
+                    file: spec(artifact, path, url.into()),
+                    native: true,
+                    excludes,
+                });
+            }
+        }
+        // Resolve missing ARM64 natives against the Java bindings selected above.
+        required.retain(|module| {
+            if declared_arm64.contains(module.as_str()) {
+                return true;
+            }
+            let Some(fallback) = linux_natives
+                .get(module.as_str())
+                .zip(by_key.get(&format!("{module}:")))
+                .and_then(|(native, binding)| natives::linux_arm64_library(native, binding))
+            else {
+                return true;
+            };
+            if !paths.insert(fallback.file.path.clone()) {
+                return true;
+            }
+            result.push(fallback);
+            false
+        });
+        Ok(GameLibraries {
+            target: self.clone(),
+            files: result,
+            first_thread,
+            missing: required,
+            lwjgl_archives,
+        })
     }
-    Ok(result)
 }
 pub fn spec(value: &Value, path: String, url: String) -> DownloadSpec {
     DownloadSpec {
@@ -486,11 +610,23 @@ pub fn game_directory(root: &Path, id: &str, isolation: bool) -> Result<PathBuf>
 }
 
 pub fn extract_natives(root: &Path, id: &str, libraries: &[Library]) -> Result<PathBuf> {
-    let natives = safe_join(root, format!("versions/{id}/natives"))?;
+    extract_for(root, id, libraries, &GamePlatform::host(), None)
+}
+fn extract_for(
+    root: &Path,
+    id: &str,
+    libraries: &[Library],
+    target: &GamePlatform,
+    required_lwjgl: Option<&HashSet<String>>,
+) -> Result<PathBuf> {
+    let natives = target.native_directory(root, id)?;
     std::fs::create_dir_all(&natives)?;
     for lib in libraries.iter().filter(|l| l.native) {
         let path = safe_join(root, &lib.file.path)?;
         let mut zip = zip::ZipArchive::new(std::fs::File::open(path)?)?;
+        let check_archive = required_lwjgl.is_some_and(|paths| paths.contains(&lib.file.path));
+        let mut core_compatible = None;
+        let mut archive_compatible = None;
         for i in 0..zip.len() {
             let mut entry = zip.by_index(i)?;
             if entry.is_dir()
@@ -508,11 +644,31 @@ pub fn extract_natives(root: &Path, id: &str, libraries: &[Library]) -> Result<P
             let destination = safe_join(&natives, entry.name())?;
             let mut bytes = Vec::new();
             entry.read_to_end(&mut bytes)?;
+            if let Some(matches) = target.binary_matches(entry.name(), &bytes) {
+                if check_archive {
+                    *archive_compatible.get_or_insert(false) |= matches;
+                }
+                if entry
+                    .name()
+                    .rsplit('/')
+                    .next()
+                    .is_some_and(|n| n.starts_with("liblwjgl"))
+                {
+                    *core_compatible.get_or_insert(false) |= matches;
+                }
+                if !matches {
+                    continue;
+                }
+            }
             // A running game may have this DLL loaded on Windows. Reuse
             // verified contents instead of replacing an identical native.
             if std::fs::read(&destination).ok().as_deref() != Some(bytes.as_slice()) {
                 atomic_write(&destination, &bytes)?;
             }
+        }
+        // In a mixed LWJGL 2 archive, a matching OpenAL binary cannot stand in for the core JNI library.
+        if required_lwjgl.is_some() && core_compatible.or(archive_compatible) == Some(false) {
+            return Err(target.incompatible(&lib.file.path));
         }
     }
     Ok(natives)

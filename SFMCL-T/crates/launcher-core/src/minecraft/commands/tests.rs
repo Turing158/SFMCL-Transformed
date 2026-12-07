@@ -28,6 +28,7 @@ impl Fixture {
             &["游戏运行", "退出后命令"],
         );
         job.set_launch_context(LaunchContext {
+            direct_root: false,
             version_id: "test-version".into(),
             game_version: "1.21.4".into(),
             directory: temp.path().to_string_lossy().into(),

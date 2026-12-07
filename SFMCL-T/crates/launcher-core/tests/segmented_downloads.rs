@@ -233,9 +233,19 @@ impl Server {
         }
     }
 }
+async fn wait_for_downloaded_prefix(manager: &DownloadManager, id: &str) {
+    tokio::time::timeout(Duration::from_secs(60), async {
+        while manager.snapshot(id).await.unwrap().downloaded() < 131072 {
+            tokio::time::sleep(Duration::from_millis(3)).await;
+        }
+    })
+    .await
+    .expect("download did not produce a partial segment");
+}
+
 async fn finish(manager: &DownloadManager, id: &str) {
     let result = tokio::time::timeout(
-        Duration::from_secs(60),
+        Duration::from_secs(180),
         manager.wait(id, &CancellationToken::new()),
     )
     .await
@@ -419,16 +429,7 @@ async fn pause_restart_resume_preserves_ranges_and_durable_offsets() {
         .enqueue("pause".into(), temp.path().join("game"), vec![spec.clone()])
         .await
         .unwrap();
-    tokio::time::timeout(Duration::from_secs(5), async {
-        loop {
-            if manager.snapshot(&id).await.unwrap().downloaded() >= 131072 {
-                break;
-            }
-            tokio::time::sleep(Duration::from_millis(3)).await;
-        }
-    })
-    .await
-    .unwrap();
+    wait_for_downloaded_prefix(&manager, &id).await;
     manager.pause(&id).await.unwrap();
     let paused = manager.snapshot(&id).await.unwrap();
     assert_eq!(paused.status, Status::Paused);
@@ -477,7 +478,7 @@ async fn corrupt_metadata_cancel_cleanup_and_target_protection() {
         )
         .await
         .unwrap();
-    tokio::time::sleep(Duration::from_millis(35)).await;
+    wait_for_downloaded_prefix(&manager, &id).await;
     manager.pause(&id).await.unwrap();
     let path = part(&manager.snapshot(&id).await.unwrap(), "file.bin");
     std::fs::write(path.with_extension("part.segments.json"), b"corrupt record").unwrap();
@@ -612,7 +613,7 @@ async fn changed_source_discards_old_prefixes_and_merge() {
         )
         .await
         .unwrap();
-    tokio::time::sleep(Duration::from_millis(50)).await;
+    wait_for_downloaded_prefix(&manager, &id).await;
     manager.pause(&id).await.unwrap();
     let mut snapshot = manager.snapshot(&id).await.unwrap();
     let part = part(&snapshot, "file.bin");

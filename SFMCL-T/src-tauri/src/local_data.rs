@@ -116,7 +116,7 @@ pub async fn prepare(
     let operation = tauri::async_runtime::spawn_blocking(move || -> Result<Prepared> {
         let path = data::validate_destination(&source, &path, kind)?;
         let backup = if kind == OperationKind::Restore {
-            Some(data::inspect_backup(&path)?)
+            Some(data::inspect_for_restore(&path)?)
         } else {
             None
         };
@@ -140,6 +140,7 @@ pub async fn execute(
     app: tauri::AppHandle,
     runtime: Arc<Runtime>,
     id: &str,
+    skip_credentials: bool,
 ) -> Result<serde_json::Value> {
     let manager = app.state::<DataManager>();
     let operation = manager
@@ -150,6 +151,9 @@ pub async fn execute(
         .filter(|operation| operation.id == id)
         .cloned()
         .context("操作信息已过期，请重新选择目标路径")?;
+    if skip_credentials != operation.backup.as_ref().is_some_and(|b| b.requires_login) {
+        bail!("请重新预览备份并确认是否跳过账号凭据");
+    }
     if manager
         .executing
         .compare_exchange(false, true, Ordering::AcqRel, Ordering::Acquire)
@@ -262,12 +266,18 @@ fn perform(transfer: &Transfer) -> Result<OperationResult> {
             // Windows cannot rename a directory containing our open lock file.
             // The control lock still excludes launches and other transfers.
             drop(profile_lock);
-            recovery_path = Some(data::restore(
+            let preview = operation.backup.as_ref().context("本次还原缺少备份预览")?;
+            recovery_path = Some(data::restore_from_preview(
                 &transfer.source,
                 &operation.path,
                 &transfer.control,
+                preview,
             )?);
-            "本地数据已还原，原数据副本已保留".to_owned()
+            if preview.requires_login {
+                "本地数据已还原，原数据副本已保留。请重新登录在线角色。".to_owned()
+            } else {
+                "本地数据已还原，原数据副本已保留".to_owned()
+            }
         }
     };
     Ok(OperationResult {

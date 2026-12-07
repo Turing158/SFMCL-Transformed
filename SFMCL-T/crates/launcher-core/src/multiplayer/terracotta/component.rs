@@ -1,4 +1,4 @@
-use super::super::components::{check_cancel, digest, download_component};
+use super::super::components::{check_cancel, digest, download_component, executable};
 use crate::{
     downloads::{DownloadManager, DownloadSpec},
     jobs::Job,
@@ -14,28 +14,64 @@ use tokio_util::sync::CancellationToken;
 
 pub const VERSION: &str = "0.4.2";
 pub struct Release {
-    pub arch: &'static str,
+    pub os: &'static str,
+    arch: &'static str,
     pub meta_arch: &'static str,
     size: u64,
     archive: &'static str,
     sha512: &'static str,
     exe: &'static str,
-    dll: &'static str,
+    dll: Option<&'static str>,
 }
+#[cfg(windows)]
 const X64: Release = Release {
-    arch: "x86_64", meta_arch: "x86_64", size: 8135914,
+    os: "windows", arch: "x86_64", meta_arch: "x86_64", size: 8135914,
     sha512: "6a98f524d4f00373696517306af8aa50d01d55ce4eadb27e9e4bc2f882707a0b5f20d5d4c33371d1459dcf5bf144ffed9beb414202d9ccf32b11dbbfcf19d650",
     archive: "07ebe139e3ca5f74576e58b1a96efe59abdfbe148d3f1a49bfdca8b6f70745f0",
     exe: "74c10568a7fea9c1d38cf8d2d4ca90baf1517f8e5a26c63d3349db70bc449796",
-    dll: "475ab98b7722e965bd38c8fa6ed23502309582ccf294ff1061cb290c7988f0d1",
+    dll: Some("475ab98b7722e965bd38c8fa6ed23502309582ccf294ff1061cb290c7988f0d1"),
 };
+#[cfg(windows)]
 const ARM64: Release = Release {
-    arch: "arm64", meta_arch: "aarch64", size: 7211225,
+    os: "windows", arch: "arm64", meta_arch: "aarch64", size: 7211225,
     sha512: "fc1077247014ac0c712469498bde2ef7f6d881d5fcb7bdd5e11ebe20218fed365be19afdb8d453a79d77b729f866058522b910741767f4df947faa891434b463",
     archive: "acfab0a87a02dedc6dab7c05303186c8907f56f815548b693fb3324358da7d14",
     exe: "782c2fa911488d487447694acca6b17fa68304c87023fb6814b83a167fc2845f",
-    dll: "606ce12f558832ebfd9389dc48c57964ac90eafab72721a083e062afd3688626",
+    dll: Some("606ce12f558832ebfd9389dc48c57964ac90eafab72721a083e062afd3688626"),
 };
+#[cfg(target_os = "linux")]
+const X64: Release = Release {
+    os: "linux", arch: "x86_64", meta_arch: "x86_64", size: 10165199,
+    sha512: "d326ad95815d04568d485b5038e40ffc47ca54292fa0925eee6f5cea014024f901d661708aac2a743037b990882ad82b4d0b7bb03dc3b2fe720dbf0f3efe1c98",
+    archive: "675c4fd6c74d49ed8165151ba2be5b6582e0af20fb6d912074543c2484b1e10a",
+    exe: "dc8eed0338a1888743ab38468d88b9dd8a60d60c29df072adba7c8d2edaf7937",
+    dll: None,
+};
+#[cfg(target_os = "linux")]
+const ARM64: Release = Release {
+    os: "linux", arch: "arm64", meta_arch: "aarch64", size: 8834068,
+    sha512: "57c08f48d9535e93ad547d2dfc852d267992cc164a7208b42a2da0a6cbc2f21862f610e02a746b4b67150f4dec26b86a4f96eb9bd2f58d124d5b40ba50c6d55e",
+    archive: "845285ff264ac5fbc16db1a1605ad190e7fa64196516068cc309de5a1d2bf66d",
+    exe: "1cc03ed2ccaab8a7b64e8eb375ccfb8c1d4cd28f4c1a242fe3b492522f9f4aad",
+    dll: None,
+};
+#[cfg(any(target_os = "macos", test))]
+const MAC_X64: Release = Release {
+    os: "macos", arch: "x86_64", meta_arch: "x86_64", size: 14738467,
+    sha512: "a762e4b2d6f84e899292b9e3856d009411a516d3c47f54575f843ce082f63dff2baa68ba0faa844b8b64fb12e91017386f15f5e7f975f8ee605bf8d4217cb091",
+    archive: "16306157d89423ce79fa901cdb75a6386ec1a9b1bd43a5d47c2c47cf01a16b86",
+    exe: "07899429515f7646fd6c271acb39a2d3a34d330547b1d2682c2e3311db07aa0a",
+    dll: None,
+};
+#[cfg(any(target_os = "macos", test))]
+const MAC_ARM64: Release = Release {
+    os: "macos", arch: "arm64", meta_arch: "aarch64", size: 12320189,
+    sha512: "09e444fea2d9fd19f3e5cb62e29055228345be163924cbd408d947646fafed1012cf48508ee6a155ede3d571e2ffaa72d09ceeb1493c8a60feb05e0699f19ba3",
+    archive: "13de7f9ce8733971b23493fabbe7e16d480f1e0d16a6265b4861f5a01bbecb60",
+    exe: "14a6cfa98e841c33b552f2291b0637461f37813c0bb3d29c6b56a59cb5e6714a",
+    dll: None,
+};
+
 pub fn release() -> Result<&'static Release> {
     #[cfg(windows)]
     {
@@ -85,8 +121,20 @@ pub fn release() -> Result<&'static Release> {
             }
         }
     }
-    #[cfg(not(windows))]
-    anyhow::bail!("陶瓦组件目前支持 Windows x64 和 ARM64")
+    #[cfg(target_os = "linux")]
+    match std::env::consts::ARCH {
+        "x86_64" => Ok(&X64),
+        "aarch64" => Ok(&ARM64),
+        _ => anyhow::bail!("陶瓦未提供此 Linux 架构的组件"),
+    }
+    #[cfg(target_os = "macos")]
+    match std::env::consts::ARCH {
+        "x86_64" => Ok(&MAC_X64),
+        "aarch64" => Ok(&MAC_ARM64),
+        _ => anyhow::bail!("陶瓦未提供此 macOS 架构的组件"),
+    }
+    #[cfg(not(any(windows, target_os = "linux", target_os = "macos")))]
+    anyhow::bail!("陶瓦未提供当前系统和处理器架构的组件")
 }
 
 const LICENSE: &[u8] = include_bytes!("../../../../../licenses/terracotta/LICENSE");
@@ -94,21 +142,35 @@ const NOTICE: &[u8] = include_bytes!("../../../../../licenses/terracotta/NOTICE.
 
 impl Release {
     fn base(&self) -> String {
-        format!("terracotta-{VERSION}-windows-{}", self.arch)
+        format!("terracotta-{VERSION}-{}-{}", self.os, self.arch)
+    }
+    fn executable_name(&self) -> String {
+        let base = self.base();
+        if self.os == "windows" {
+            format!("{base}.exe")
+        } else {
+            base
+        }
     }
     fn executable(&self, root: &Path) -> PathBuf {
-        root.join(self.base()).join(format!("{}.exe", self.base()))
+        root.join(self.base()).join(self.executable_name())
     }
     pub fn installed(&self, root: &Path) -> bool {
         self.verified_executable(root).is_some()
     }
     pub fn verified_executable(&self, root: &Path) -> Option<PathBuf> {
         let exe = self.executable(root);
-        (digest(&exe).is_ok_and(|hash| hash == self.exe)
-            && digest(&exe.with_file_name("VCRUNTIME140.DLL")).is_ok_and(|hash| hash == self.dll)
+        (self.verified_files(&exe)
             && fs::read(exe.with_file_name("LICENSE")).is_ok_and(|v| v == LICENSE)
             && fs::read(exe.with_file_name("NOTICE.txt")).is_ok_and(|v| v == NOTICE))
         .then_some(exe)
+    }
+    fn verified_files(&self, exe: &Path) -> bool {
+        let runnable = match self.dll {
+            Some(hash) => digest(&exe.with_file_name("VCRUNTIME140.DLL")).is_ok_and(|v| v == hash),
+            None => cfg!(not(unix)) || executable(exe),
+        };
+        runnable && digest(exe).is_ok_and(|hash| hash == self.exe)
     }
     fn install(
         &self,
@@ -138,28 +200,38 @@ impl Release {
             .tempdir_in(root)?;
         let files = stage.path().join("new");
         fs::create_dir(&files)?;
-        let exe = format!("{}.exe", self.base());
+        let exe = self.executable_name();
+        let installer = format!("{exe}.pkg");
         for entry in tar::Archive::new(GzDecoder::new(file)).entries()? {
             let mut entry = entry?;
             let path = entry.path()?;
-            let name = if path == Path::new(&exe) {
-                &exe
-            } else if path == Path::new("VCRUNTIME140.DLL") {
-                "VCRUNTIME140.DLL"
-            } else {
-                anyhow::bail!("陶瓦包包含未知文件");
-            };
             ensure!(
                 entry.header().entry_type().is_file() && entry.size() < 100_000_000,
                 "陶瓦组件文件无效"
             );
+            if self.os == "macos" && path == Path::new(&installer) {
+                // The official tarball also ships a system LaunchAgent installer.
+                // The portable session only needs the daemon executable.
+                continue;
+            }
+            let name = if path == Path::new(&exe) {
+                &exe
+            } else if self.dll.is_some() && path == Path::new("VCRUNTIME140.DLL") {
+                "VCRUNTIME140.DLL"
+            } else {
+                anyhow::bail!("陶瓦包包含未知文件");
+            };
             let dest = files.join(name);
             let mut out = File::create_new(&dest)?;
             std::io::copy(&mut entry, &mut out)?;
         }
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            fs::set_permissions(files.join(&exe), fs::Permissions::from_mode(0o700))?;
+        }
         ensure!(
-            digest(&files.join(&exe))? == self.exe
-                && digest(&files.join("VCRUNTIME140.DLL"))? == self.dll,
+            self.verified_files(&files.join(&exe)),
             "陶瓦组件文件校验失败"
         );
         fs::write(files.join("LICENSE"), LICENSE)?;
@@ -237,10 +309,10 @@ mod tests {
     use crate::jobs::{JobKind, Jobs};
 
     #[test]
+    #[cfg(any(windows, target_os = "linux"))]
     #[ignore = "requires the official x64 and ARM64 v0.4.2 packages"]
     fn real_packages_check_architecture_cancel_and_repair() {
-        let job = Jobs::default().create(JobKind::Other, "校验陶瓦".into(), &["校验"]);
-        let archives = [
+        check_packages([
             (
                 &X64,
                 PathBuf::from(std::env::var_os("SFMCL_T_TERRACOTTA_PACKAGE").unwrap()),
@@ -249,9 +321,25 @@ mod tests {
                 &ARM64,
                 PathBuf::from(std::env::var_os("SFMCL_T_TERRACOTTA_ARM64").unwrap()),
             ),
-        ];
+        ]);
+    }
+
+    #[test]
+    #[ignore = "requires both official macOS v0.4.2 packages"]
+    fn official_macos_packages_install_only_the_daemon() {
+        let assets = PathBuf::from(std::env::var_os("SFMCL_MAC_TERRACOTTA_ASSETS").unwrap());
+        check_packages([&MAC_X64, &MAC_ARM64].map(|release| {
+            (
+                release,
+                assets.join(format!("{}-pkg.tar.gz", release.base())),
+            )
+        }));
+    }
+
+    fn check_packages(archives: [(&Release, PathBuf); 2]) {
+        let job = Jobs::default().create(JobKind::Other, "校验陶瓦".into(), &["校验"]);
         for (i, (release, archive)) in archives.iter().enumerate() {
-            let root = tempfile::tempdir_in(archive.parent().unwrap()).unwrap();
+            let root = tempfile::tempdir().unwrap();
             let cancel = CancellationToken::new();
             let exe = release
                 .install(root.path(), archive, &job, &cancel)
@@ -260,8 +348,27 @@ mod tests {
                 .install(root.path(), &archives[1 - i].1, &job, &cancel)
                 .is_err());
             assert!(release.installed(root.path()));
-            let dll = exe.with_file_name("VCRUNTIME140.DLL");
-            fs::write(&dll, b"corrupt").unwrap();
+            if release.os == "macos" {
+                let mut names: Vec<_> = fs::read_dir(exe.parent().unwrap())
+                    .unwrap()
+                    .map(|entry| entry.unwrap().file_name().into_string().unwrap())
+                    .collect();
+                names.sort();
+                assert_eq!(
+                    names,
+                    [
+                        "LICENSE".into(),
+                        "NOTICE.txt".into(),
+                        release.executable_name()
+                    ]
+                );
+            }
+            let corrupt = if release.dll.is_some() {
+                exe.with_file_name("VCRUNTIME140.DLL")
+            } else {
+                exe.clone()
+            };
+            fs::write(&corrupt, b"corrupt").unwrap();
             assert!(!release.installed(root.path()));
             release
                 .install(root.path(), archive, &job, &cancel)

@@ -28,8 +28,10 @@ pub struct Snapshot {
     pub session_id: Option<String>,
     pub component_ready: bool,
     pub component_version: &'static str,
+    pub component_unavailable: Option<String>,
     pub tunnel_ready: bool,
     pub tunnel_version: String,
+    pub tunnel_unavailable: Option<String>,
     pub terracotta_version: &'static str,
     pub terracotta_ready: bool,
     pub terracotta_unavailable: Option<String>,
@@ -49,8 +51,10 @@ impl Snapshot {
     fn cleared(&self) -> Self {
         Self {
             component_ready: self.component_ready,
+            component_unavailable: self.component_unavailable.clone(),
             tunnel_ready: self.tunnel_ready,
             tunnel_version: self.tunnel_version.clone(),
+            tunnel_unavailable: self.tunnel_unavailable.clone(),
             terracotta_ready: self.terracotta_ready,
             terracotta_unavailable: self.terracotta_unavailable.clone(),
             ..Default::default()
@@ -68,8 +72,10 @@ impl Default for Snapshot {
             session_id: None,
             component_ready: false,
             component_version: components::VERSION,
+            component_unavailable: None,
             tunnel_ready: false,
             tunnel_version: tunnel::VERSION.into(),
+            tunnel_unavailable: None,
             terracotta_version: terracotta::component::VERSION,
             terracotta_ready: false,
             terracotta_unavailable: None,
@@ -158,7 +164,9 @@ impl Multiplayer {
         // This check neither downloads components nor creates a preparation job.
         let snapshot = Snapshot {
             component_ready: components::installed(&directory),
+            component_unavailable: components::release().err().map(|error| error.to_string()),
             tunnel_ready: tunnel::installed(&directory),
+            tunnel_unavailable: tunnel::validate_host().err().map(|error| error.to_string()),
             terracotta_unavailable: terracotta::component::release()
                 .err()
                 .map(|e| e.to_string()),
@@ -371,6 +379,10 @@ impl Multiplayer {
     }
 
     pub fn prepare(self: &Arc<Self>, archive: Option<PathBuf>, tunnel: bool) -> Result<Snapshot> {
+        components::release()?;
+        if tunnel {
+            tunnel::validate_host()?;
+        }
         self.begin(None, false, String::new(), archive, None, tunnel)
     }
     pub fn create(
@@ -379,8 +391,10 @@ impl Multiplayer {
         game_version: String,
         player: String,
     ) -> Result<Snapshot> {
+        components::release()?;
         ensure!(invitation::text_field(&player, 48), "请先选择角色");
         let invite = if request.server.trim().is_empty() {
+            tunnel::validate_host()?;
             Invitation::for_tunnel(request.name, request.port, game_version)?
         } else {
             Invitation::new(request.name, request.port, request.server, game_version)?
@@ -388,6 +402,7 @@ impl Multiplayer {
         self.begin(Some(invite), true, player, None, None, false)
     }
     pub fn join(self: &Arc<Self>, value: &str, player: String) -> Result<Snapshot> {
+        components::release()?;
         ensure!(invitation::text_field(&player, 48), "请先选择角色");
         self.begin(
             Some(Invitation::decode(value)?),
@@ -399,6 +414,7 @@ impl Multiplayer {
         )
     }
     pub async fn official_preview(value: &str) -> Result<invitation::InvitationPreview> {
+        components::release()?;
         official::RoomApi::new()?.preview(value).await
     }
     pub async fn create_official(
@@ -407,6 +423,7 @@ impl Multiplayer {
         game_version: String,
         player: String,
     ) -> Result<Snapshot> {
+        components::release()?;
         ensure!(invitation::text_field(&player, 48), "请先选择角色");
         {
             let state = self.lock();
@@ -424,6 +441,7 @@ impl Multiplayer {
         self.begin(Some(invite), true, player, None, Some(owner), false)
     }
     pub async fn join_official(self: &Arc<Self>, value: &str, player: String) -> Result<Snapshot> {
+        components::release()?;
         ensure!(invitation::text_field(&player, 48), "请先选择角色");
         self.begin(
             Some(official::RoomApi::new()?.join(value).await?),

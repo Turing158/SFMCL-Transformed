@@ -258,6 +258,27 @@ impl ProcessTree {
     }
 }
 
+fn powershell_executable() -> Option<std::path::PathBuf> {
+    #[cfg(not(unix))]
+    {
+        Some("powershell.exe".into())
+    }
+    #[cfg(unix)]
+    {
+        use std::{ffi::CString, os::unix::ffi::OsStrExt};
+        std::env::split_paths(&std::env::var_os("PATH")?).find_map(|dir| {
+            let path = std::path::absolute(dir.join("pwsh")).ok()?;
+            let name = CString::new(path.as_os_str().as_bytes()).ok()?;
+            (path.is_file() && unsafe { libc::access(name.as_ptr(), libc::X_OK) } == 0)
+                .then_some(path)
+        })
+    }
+}
+
+pub fn powershell_available() -> bool {
+    powershell_executable().is_some()
+}
+
 pub async fn execute(
     config: &CommandSettings,
     phase: CommandPhase,
@@ -304,7 +325,7 @@ pub async fn execute(
                 }
             }
             CommandShell::Powershell => {
-                let mut command = tokio::process::Command::new(if cfg!(windows) { "powershell.exe" } else { "pwsh" });
+                let mut command = tokio::process::Command::new(powershell_executable().context("未找到可执行的 PowerShell（pwsh），请安装 pwsh 或改用 sh")?);
                 command.args(["-NoLogo", "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-File"]);
                 command
             }

@@ -1,4 +1,5 @@
-import { chromium, expect } from "@playwright/test";
+import { expect } from "@playwright/test";
+import { launchUiBrowser } from "./lib/ui-browser.mjs";
 import { mkdir, writeFile } from "node:fs/promises";
 import { pixelAppFixture } from "./fixtures/pixel-app.mjs";
 import { answerConfirmation } from "./lib/confirmation.mjs";
@@ -45,7 +46,13 @@ function localDataFixture() {
           id: "prepared-test-operation",
           ...args.payload,
           ...(args.payload.kind === "restore" && {
-            backup: { createdAt: 1700000000, fileCount: 42, totalBytes: 2048 },
+            backup: {
+              createdAt: 1700000000,
+              fileCount: 42,
+              totalBytes: 2048,
+              requiresLogin: scenario === "foreign",
+              foreignPaths: scenario === "foreign",
+            },
           }),
         };
       return { restarting: true };
@@ -54,9 +61,10 @@ function localDataFixture() {
   };
 }
 
-const evidence = runtimePath("evidence/local-data");
+const evidence =
+  process.env.SFMCL_T_TEST_ARTIFACT_DIR || runtimePath("evidence/local-data");
 await mkdir(evidence, { recursive: true });
-const browser = await chromium.launch({ channel: "msedge", headless: true });
+const browser = await launchUiBrowser();
 const page = await browser.newPage({ viewport: { width: 1120, height: 820 } });
 page.setDefaultTimeout(10000);
 const errors = [],
@@ -177,6 +185,35 @@ try {
   expect(await count("local-data.execute")).toBe(1);
   checks.push(
     "Restore shows verified backup details and explains the retained original-data copy",
+  );
+
+  const executePayload = () =>
+    page.evaluate(
+      () =>
+        window.__pixelTest.requests.find(
+          (r) => r.operation === "local-data.execute",
+        )?.payload,
+    );
+  expect(await executePayload()).toEqual({ id: "prepared-test-operation" });
+  await ready("foreign");
+  const chooseForeign = async () => {
+    await choose("D:/Backups/foreign.zip");
+    await card.getByRole("button", { name: "还原数据", exact: true }).click();
+    const dialog = page.getByRole("dialog", { name: "确认操作", exact: true });
+    await expect(dialog).toContainText("在线角色需要重新登录");
+    await expect(dialog).toContainText("外部游戏目录");
+  };
+  await chooseForeign();
+  await answerConfirmation(page, false);
+  expect(await count("local-data.execute")).toBe(0);
+  await chooseForeign();
+  await answerConfirmation(page, true);
+  expect(await executePayload()).toEqual({
+    id: "prepared-test-operation",
+    skipCredentials: true,
+  });
+  checks.push(
+    "Unreadable credentials and external paths are previewed; only an explicitly confirmed partial restore skips credentials",
   );
 
   await ready("result");

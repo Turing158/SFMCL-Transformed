@@ -66,6 +66,7 @@ export class AutoSave<T extends object> {
   private timer?: ReturnType<typeof setTimeout>;
   private running?: Promise<void>;
   private retries = 0;
+  private editRevision = 0;
 
   constructor(
     initial: T | null,
@@ -108,6 +109,7 @@ export class AutoSave<T extends object> {
   update(update: (value: T) => T) {
     if (!this.value) return;
     this.value = update(this.value);
+    this.editRevision++;
     this.retries = 0;
     this.changed();
     clearTimeout(this.timer);
@@ -126,10 +128,24 @@ export class AutoSave<T extends object> {
   }
 
   private async write() {
+    const attempted = new Set<string>();
+    let revision = this.editRevision;
     while (this.value && this.saved) {
       const previous = this.saved;
       const next = this.prepare(this.value, previous);
-      if (!Object.keys(changedValues(previous, next)).length) break;
+      const changes = changedValues(previous, next);
+      if (!Object.keys(changes).length) break;
+      if (revision !== this.editRevision) {
+        revision = this.editRevision;
+        attempted.clear();
+      }
+      const update = JSON.stringify(changes);
+      // A normalized response can leave the same draft pending after a successful write.
+      if (attempted.has(update)) {
+        this.failed(new Error("设置保存未确认，已保留未保存修改。"));
+        break;
+      }
+      attempted.add(update);
       this.saving = true;
       this.changed();
       try {

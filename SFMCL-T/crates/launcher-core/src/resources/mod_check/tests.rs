@@ -136,6 +136,66 @@ side = 'CLIENT'
 }
 
 #[test]
+fn recognizes_mod_ids_bundled_in_forge_libraries() {
+    const NESTED: &str = "META-INF/jarjar/kffmod.jar";
+    let scratch = tempfile::tempdir().unwrap();
+    let game = scratch.path();
+    let nested = jar_bytes(&[(
+        "META-INF/mods.toml",
+        b"[[mods]]\nmodId = 'kotlinforforge'\n",
+    )]);
+    let jarjar = json!({"jars": [{"path": NESTED}]}).to_string();
+    let library = "mods/kotlinforforge.jar";
+    let entries = [
+        ("META-INF/jarjar/metadata.json", jarjar.as_bytes()),
+        (NESTED, nested.as_slice()),
+    ];
+    write_jar(game, library, &entries);
+    write_jar(
+        game,
+        "mods/dependent.jar",
+        &[(
+            "META-INF/mods.toml",
+            b"[[mods]]
+modId = 'dependent'
+[[dependencies.dependent]]
+modId = 'forge'
+mandatory = true
+[[dependencies.dependent]]
+modId = 'kotlinforforge'
+mandatory = true
+",
+        )],
+    );
+    let forge = profile("net.minecraftforge:forge:1.20.1-47.4.0");
+    let error = check_directory(game, &forge, true).unwrap_err().to_string();
+    assert!(
+        error.contains("dependent.jar 需要 kotlinforforge"),
+        "{error}"
+    );
+
+    write_jar(
+        game,
+        library,
+        &[
+            (
+                "META-INF/MANIFEST.MF",
+                b"Manifest-Version: 1.0\r\nFMLModType: LIBRARY\r\n\r\n",
+            ),
+            entries[0],
+            entries[1],
+        ],
+    );
+    check_directory(game, &forge, true).unwrap();
+    check_directory(game, &profile("net.neoforged:forge:1.20.1-47.1.106"), true).unwrap();
+    let fancy_mod_loader = json!({
+        "clientVersion": "1.20.1",
+        "libraries": [{"name": "net.neoforged.fancymodloader:loader:47.2.2"}],
+    });
+    check_directory(game, &fancy_mod_loader, true).unwrap();
+}
+
+#[test]
 fn supports_quilt_alternatives_and_bundled_fabric_providers() {
     let scratch = tempfile::tempdir().unwrap();
     let game = scratch.path();

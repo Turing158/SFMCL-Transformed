@@ -528,6 +528,12 @@ describe("per-card game settings", () => {
 });
 
 describe("saved Java lists", () => {
+  it("keeps distinct Unix paths and only clears an exact selection", () => {
+    const paths = ["/opt/JDK/bin/java", "/opt/jdk/bin/java", "/opt/JDK\\bin/java"];
+    expect(mergeJavaPaths(paths, paths)).toEqual(paths);
+    expect(withJavaPaths({ ...global, javaPath: paths[0] }, [paths[0]], paths[1]).javaPath).toBe(paths[0]);
+  });
+
   it("merges scans without duplicates and preserves manual entries", () => {
     expect(
       mergeJavaPaths(

@@ -149,6 +149,7 @@ impl Drop for Harness {
 }
 
 #[tokio::test]
+#[cfg_attr(not(windows), ignore = "requires a disposable system keyring")]
 async fn discovery_selection_refresh_and_launch_preserve_real_uuid_and_encrypted_tokens() {
     let h = Harness::new().await;
     let login = h.login().await;
@@ -196,6 +197,7 @@ async fn discovery_selection_refresh_and_launch_preserve_real_uuid_and_encrypted
 }
 
 #[tokio::test]
+#[cfg_attr(not(windows), ignore = "requires a disposable system keyring")]
 async fn single_profile_does_not_rebind_and_servers_do_not_overwrite_each_other() {
     let h = Harness::new().await;
     h.state.lock().unwrap().single = true;

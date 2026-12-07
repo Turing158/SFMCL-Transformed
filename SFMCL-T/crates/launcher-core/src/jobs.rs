@@ -19,6 +19,8 @@ pub enum JobKind {
 #[derive(Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct LaunchContext {
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub direct_root: bool,
     pub version_id: String,
     pub game_version: String,
     pub directory: String,
@@ -26,6 +28,15 @@ pub struct LaunchContext {
     #[serde(default)]
     pub offline_lan: bool,
     pub running: bool,
+}
+
+impl LaunchContext {
+    pub fn minecraft_root(&self) -> std::path::PathBuf {
+        crate::paths::resolve_game_directory(
+            std::path::Path::new(&self.directory),
+            self.direct_root,
+        )
+    }
 }
 
 #[derive(Clone, Serialize, Deserialize)]

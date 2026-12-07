@@ -15,6 +15,7 @@ import type {
 import { invoke, isTauri } from "@tauri-apps/api/core";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { flushAutoSaves } from "./autoSave";
+import { frame, withAbort } from "./startupReadiness";
 
 type ScrollPosition = { selector: string; top: number; left: number };
 export interface InterfaceSnapshot {
@@ -25,7 +26,11 @@ export interface InterfaceSnapshot {
 declare global {
   interface Window {
     __SFMCL_T_SESSION__?: InterfaceSnapshot | null;
-    __SFMCL_T_SUSPEND__?: (id: number, launchId: string) => Promise<void>;
+    __SFMCL_T_SUSPEND__?: (
+      id: number,
+      launchId: string,
+      progressTimeoutMs?: number,
+    ) => Promise<void>;
   }
 }
 
@@ -249,22 +254,21 @@ export function initializeWindowSession() {
   };
   document.addEventListener("scroll", onScroll, true);
   window.addEventListener("sfmcl-t-window-restoring", cancelSuspension);
-  window.__SFMCL_T_SUSPEND__ = async (id, launchId) => {
+  window.__SFMCL_T_SUSPEND__ = async (id, launchId, progressTimeoutMs = 12_000) => {
     cancelSuspension();
     const controller = new AbortController();
+    const signal = AbortSignal.any([
+      controller.signal,
+      AbortSignal.timeout(progressTimeoutMs),
+    ]);
     suspension = controller;
     try {
-      await waitForLaunchProgress(
-        launchId,
-        AbortSignal.any([controller.signal, AbortSignal.timeout(12_000)]),
-      );
-      if (!(await flushAutoSaves()))
+      await waitForLaunchProgress(launchId, signal);
+      if (!(await withAbort(flushAutoSaves(), signal)))
         throw new Error("设置尚未保存，已保留窗口。");
       // Let completed saves commit their final React state before taking a snapshot.
-      await new Promise<void>((resolve) =>
-        requestAnimationFrame(() => resolve()),
-      );
-      controller.signal.throwIfAborted();
+      await frame(signal);
+      signal.throwIfAborted();
       await invoke("suspend_launcher_window", {
         id,
         snapshot: captureInterface(),

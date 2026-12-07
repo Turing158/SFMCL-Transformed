@@ -46,13 +46,13 @@ impl Accounts {
         self.online_player(id)?;
         let mut tokens = self
             .vault
-            .get(id)
+            .try_get(id)?
             .context("缺少账号凭据，请重新登录微软账号")?;
         if tokens.access.is_empty() || tokens.expires_at <= now() + 120 {
             self.refresh_locked(id).await?;
             tokens = self
                 .vault
-                .get(id)
+                .try_get(id)?
                 .context("刷新未返回账号凭据，请重新登录")?;
         }
         let mut response = build(&tokens.access)
@@ -63,7 +63,7 @@ impl Accounts {
             self.refresh_locked(id).await?;
             tokens = self
                 .vault
-                .get(id)
+                .try_get(id)?
                 .context("刷新未返回账号凭据，请重新登录")?;
             response = build(&tokens.access)
                 .timeout(Duration::from_secs(30))

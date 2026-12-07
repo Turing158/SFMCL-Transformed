@@ -9,9 +9,20 @@ import { projectPath, runtimePath } from "./lib/paths.mjs";
 if (process.platform !== "win32")
   throw new Error("The desktop profile-transfer check requires Windows");
 const run = promisify(execFile);
-const root = runtimePath(`local-data-desktop-${Date.now()}`);
-if (!path.resolve(root).startsWith(runtimePath() + path.sep))
-  throw new Error("Test output must stay inside .runtime");
+const root = path.resolve(
+  process.env.SFMCL_T_TEST_SCRATCH ||
+    runtimePath(`local-data-desktop-${Date.now()}`),
+);
+if (
+  ![runtimePath(), projectPath("target/tmp")].some((base) =>
+    root.startsWith(base + path.sep),
+  )
+)
+  throw new Error(
+    "Desktop test scratch must stay inside .runtime or target/tmp",
+  );
+const evidence = process.env.SFMCL_T_TEST_ARTIFACT_DIR || root;
+await mkdir(evidence, { recursive: true });
 const source = path.join(root, "original");
 const target = path.join(root, "migrated");
 const backup = path.join(root, "profile.zip");
@@ -86,10 +97,24 @@ const invoke = (operation, payload = {}) =>
       window.__TAURI_INTERNALS__.invoke("request", { operation, payload }),
     { operation, payload },
   );
-const transfer = async (kind, file) => {
+const transfer = async (kind, file, skipCredentials = false) => {
   const operation = await invoke("local-data.prepare", { kind, path: file });
+  if (skipCredentials) {
+    expect(operation.backup).toMatchObject({
+      requiresLogin: true,
+      foreignPaths: true,
+    });
+    await expect(
+      invoke("local-data.execute", { id: operation.id }),
+    ).rejects.toThrow("确认是否跳过");
+  }
   const closed = page.waitForEvent("close", { timeout: 15000 });
-  expect(await invoke("local-data.execute", { id: operation.id })).toEqual({
+  expect(
+    await invoke("local-data.execute", {
+      id: operation.id,
+      ...(skipCredentials && { skipCredentials }),
+    }),
+  ).toEqual({
     restarting: true,
   });
   await closed;
@@ -183,9 +208,87 @@ try {
   checks.push(
     "A malformed backup is refused while the current launcher and profile remain available",
   );
-  await page.screenshot({ path: path.join(root, "desktop-result.png") });
+  const fixture = path.join(root, "foreign-source");
+  const foreignZip = path.join(root, "foreign.zip");
+  const contents = {
+    "settings.json": JSON.stringify({
+      theme: "dark",
+      activeDir: "/home/test/game",
+      gameDirs: [{ name: "External", path: "/home/test/game" }],
+    }),
+    "players.json": JSON.stringify([
+      {
+        name: "Foreign_Player",
+        uuid: "fixture",
+        online: true,
+        skin: "",
+        slim: false,
+      },
+    ]),
+    "credentials.dat": "synthetic-foreign-ciphertext",
+    "webview/fixture-session": "synthetic-browser-session",
+    "marker.bin": "foreign-profile",
+  };
+  const manifest = {
+    format: "SFMCL-T-local-data",
+    version: 1,
+    sourceDir: "/home/test/profile",
+    sourceOs: "linux",
+    createdAt: 1,
+    directories: [],
+    files: [],
+  };
+  for (const [name, value] of Object.entries(contents)) {
+    const output = path.join(fixture, "data", name);
+    await mkdir(path.dirname(output), { recursive: true });
+    await writeFile(output, value);
+    manifest.files.push({
+      path: name,
+      size: Buffer.byteLength(value),
+      sha256: createHash("sha256").update(value).digest("hex"),
+    });
+  }
   await writeFile(
-    path.join(root, "verification.json"),
+    path.join(fixture, "sfmcl-t-backup.json"),
+    JSON.stringify(manifest),
+  );
+  await run("tar.exe", [
+    "--format",
+    "zip",
+    "-cf",
+    foreignZip,
+    "-C",
+    fixture,
+    "sfmcl-t-backup.json",
+    ...Object.keys(contents).map((n) => "data/" + n),
+  ]);
+  const originalZip = await readFile(foreignZip);
+  const foreign = await transfer("restore", foreignZip, true);
+  expect(foreign.localDataResult.message).toContain("重新登录");
+  expect(
+    foreign.players.some((player) => player.name === "Foreign_Player"),
+  ).toBe(true);
+  expect(await readFile(path.join(target, "marker.bin"), "utf8")).toBe(
+    "foreign-profile",
+  );
+  expect(
+    await readFile(
+      path.join(foreign.localDataResult.recoveryPath, "marker.bin"),
+    ),
+  ).toEqual(Buffer.from([0, 1, 2, 255]));
+  await expect(
+    readFile(path.join(target, "credentials.dat")),
+  ).rejects.toThrow();
+  await expect(
+    readFile(path.join(target, "webview", "fixture-session")),
+  ).rejects.toThrow();
+  expect(await readFile(foreignZip)).toEqual(originalZip);
+  checks.push(
+    "Foreign ZIP restore requires explicit IPC consent, reopens with the online role and preserves both the original archive and previous profile",
+  );
+  await page.screenshot({ path: path.join(evidence, "desktop-result.png") });
+  await writeFile(
+    path.join(evidence, "verification.json"),
     JSON.stringify(
       { checks, root, restored: restored.localDataResult },
       null,

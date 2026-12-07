@@ -1,0 +1,343 @@
+name: Native desktop test packages
+
+on:
+  workflow_dispatch:
+    inputs:
+      scope:
+        description: Select a complete run or the native checks that need fresh evidence
+        type: choice
+        default: full
+        options:
+          - full
+          - linux-packages
+          - macos-packages
+          - macos-credentials
+          - macos-java-and-recovery
+          - macos-multiplayer
+      architecture:
+        description: Run both architectures or select one for a focused rerun
+        type: choice
+        default: both
+        options:
+          - both
+          - x64
+          - arm64
+      macos_public_tunnel:
+        description: Run the public Cloudflare Quick Tunnel session on macOS
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+jobs:
+  package:
+    name: ${{ matrix.os }} ${{ matrix.arch }}
+    runs-on: ${{ matrix.os == 'linux' && (matrix.arch == 'x64' && 'ubuntu-24.04' || 'ubuntu-24.04-arm') || (matrix.arch == 'x64' && 'macos-15-intel' || 'macos-15') }}
+    timeout-minutes: 150
+    strategy:
+      fail-fast: false
+      matrix:
+        os: ${{ fromJSON(inputs.scope == 'full' && '["linux","macos"]' || inputs.scope == 'linux-packages' && '["linux"]' || '["macos"]') }}
+        arch: ${{ fromJSON(inputs.architecture == 'x64' && '["x64"]' || inputs.architecture == 'arm64' && '["arm64"]' || '["x64","arm64"]') }}
+    env:
+      NATIVE_SCOPE: ${{ inputs.scope }}
+      VERIFY_PACKAGES: ${{ inputs.scope == 'full' || endsWith(inputs.scope, '-packages') }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        if: env.VERIFY_PACKAGES == 'true'
+        with:
+          node-version: 22
+          architecture: ${{ matrix.arch }}
+      - name: Prepare Rust
+        run: rustup update stable && rustup default stable
+      - name: Install Ubuntu build tools
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y build-essential pkg-config libwebkit2gtk-4.1-dev \
+            libayatana-appindicator3-dev librsvg2-dev libssl-dev libdbus-1-dev libxdo-dev file dbus-x11 gnome-keyring libglib2.0-bin \
+            gstreamer1.0-tools gstreamer1.0-plugins-base gstreamer1.0-plugins-good
+      - name: Verify accounts and restores with a disposable system keyring
+        if: inputs.scope == 'full' || inputs.scope == 'macos-credentials'
+        id: credentials
+        timeout-minutes: 35
+        continue-on-error: true
+        working-directory: SFMCL-T
+        shell: bash
+        run: |
+          mkdir -p "$RUNNER_TEMP/desktop-smoke/credentials"
+          bash scripts/check-native-credentials.sh 2>&1 | tee "$RUNNER_TEMP/desktop-smoke/credentials/tests.log"
+      - name: Check host and run packaging regressions
+        if: inputs.scope == 'full'
+        run: |
+          node build.mjs --arch "${{ matrix.arch }}" --check
+          pwsh -NoProfile -File ./build.ps1 -Architecture "${{ matrix.arch }}" -Check
+          node --test SFMCL-T/scripts/native-packaging.test.mjs
+      - name: Build native packages
+        if: env.VERIFY_PACKAGES == 'true'
+        id: build_native
+        working-directory: SFMCL-T
+        run: npm run package -- --arch "${{ matrix.arch }}"
+      - name: Verify package layout and architecture
+        if: env.VERIFY_PACKAGES == 'true'
+        run: bash SFMCL-T/scripts/check-native-bundles.sh "${{ matrix.arch }}" "$RUNNER_TEMP/Applications"
+      - name: Archive verified packages and checksums
+        if: env.VERIFY_PACKAGES == 'true'
+        working-directory: release
+        run: |
+          version=$(node -p "require('../SFMCL-T/src-tauri/tauri.conf.json').version")
+          format=deb
+          if [[ '${{ matrix.os }}' == macos ]]; then format=dmg; fi
+          package="SFMCL-T_v${version}_${{ matrix.os }}_${{ matrix.arch }}.$format"
+          tar -cf "$RUNNER_TEMP/SFMCL-T-${{ matrix.os }}-${{ matrix.arch }}.tar" \
+            "$package" "$package.sha256"
+      - uses: actions/upload-artifact@v4
+        if: env.VERIFY_PACKAGES == 'true'
+        with:
+          name: SFMCL-T-${{ matrix.os }}-${{ matrix.arch }}
+          path: ${{ runner.temp }}/SFMCL-T-${{ matrix.os }}-${{ matrix.arch }}.tar
+          compression-level: 0
+          if-no-files-found: error
+      - name: Install Ubuntu desktop test tools
+        if: runner.os == 'Linux' && env.VERIFY_PACKAGES == 'true'
+        run: |
+          sudo apt-get install -y webkit2gtk-driver dbus-x11 xvfb xauth openbox xdotool scrot fonts-noto-cjk python3-gi
+      - uses: actions/setup-java@v4
+        if: env.VERIFY_PACKAGES == 'true' || inputs.scope == 'macos-java-and-recovery'
+        with:
+          distribution: temurin
+          java-version: '21'
+          architecture: ${{ matrix.arch == 'arm64' && 'aarch64' || 'x64' }}
+      - name: Verify native Java discovery, probe and selection
+        if: inputs.scope == 'full' || inputs.scope == 'macos-java-and-recovery'
+        id: java
+        continue-on-error: true
+        working-directory: SFMCL-T
+        shell: bash
+        env:
+          SFMCL_TEST_JAVA_MAJOR: '21'
+          SFMCL_TEST_JAVA_ARCH: ${{ matrix.arch }}
+        run: |
+          mkdir -p "$RUNNER_TEMP/desktop-smoke/java"
+          cargo test --locked -p sfmcl-t-core --lib minecraft::java:: -- --include-ignored --nocapture 2>&1 | tee "$RUNNER_TEMP/desktop-smoke/java/tests.log"
+          cargo test --locked -p sfmcl-t-core --lib minecraft::versions::natives::tests:: -- --include-ignored --nocapture 2>&1 | tee "$RUNNER_TEMP/desktop-smoke/java/lwjgl.log"
+      - name: Verify game recovery after launcher exit
+        if: inputs.scope == 'full' || inputs.scope == 'macos-java-and-recovery'
+        id: game_processes
+        continue-on-error: true
+        working-directory: SFMCL-T
+        shell: bash
+        run: |
+          mkdir -p "$RUNNER_TEMP/desktop-smoke/processes"
+          cargo test --locked -p sfmcl-t-core --lib minecraft::detached::tests:: -- --include-ignored --test-threads=1 --nocapture 2>&1 | tee "$RUNNER_TEMP/desktop-smoke/processes/tests.log"
+          cargo test --locked -p sfmcl-t-core --lib resources::datapacks::tests:: -- --include-ignored --nocapture 2>&1 | tee "$RUNNER_TEMP/desktop-smoke/processes/world-lock.log"
+      - name: Verify multiplayer components and sessions on macOS
+        if: runner.os == 'macOS' && (inputs.scope == 'full' || inputs.scope == 'macos-multiplayer')
+        id: mac_multiplayer
+        continue-on-error: true
+        timeout-minutes: 18
+        working-directory: SFMCL-T
+        shell: bash
+        env:
+          RUN_MACOS_PUBLIC_TUNNEL: ${{ inputs.macos_public_tunnel }}
+        run: |
+          set -euo pipefail
+          evidence="$RUNNER_TEMP/desktop-smoke/multiplayer"
+          mkdir -p "$evidence"
+          case "$(uname -m)" in
+            x86_64) arch=x86_64; tunnel_arch=amd64; terracotta_arch=x86_64 ;;
+            arm64) arch=aarch64; tunnel_arch=arm64; terracotta_arch=arm64 ;;
+            *) exit 2 ;;
+          esac
+          asset="easytier-macos-$arch-v2.6.4.zip"
+          scratch=$(mktemp -d "$RUNNER_TEMP/sfmcl-multiplayer.XXXXXX")
+          export SFMCL_EASYTIER_ZIP="$scratch/$asset"
+          tunnel_asset="cloudflared-darwin-$tunnel_arch.tgz"
+          export SFMCL_CLOUDFLARED_ASSET="$scratch/$tunnel_asset"
+          terracotta_asset="terracotta-0.4.2-macos-$terracotta_arch-pkg.tar.gz"
+          export SFMCL_T_TERRACOTTA_PACKAGE="$scratch/$terracotta_asset"
+          trap 'rm -f -- "$SFMCL_EASYTIER_ZIP" "$SFMCL_CLOUDFLARED_ASSET" "$SFMCL_T_TERRACOTTA_PACKAGE"; rmdir -- "$scratch"' EXIT
+          curl --fail --location --silent --show-error --retry 2 --max-time 180 \
+            "https://github.com/EasyTier/EasyTier/releases/download/v2.6.4/$asset" \
+            --output "$SFMCL_EASYTIER_ZIP"
+          curl --fail --location --silent --show-error --retry 2 --max-time 180 \
+            "https://github.com/cloudflare/cloudflared/releases/download/2026.10.7/$tunnel_asset" \
+            --output "$SFMCL_CLOUDFLARED_ASSET"
+          curl --fail --location --silent --show-error --retry 2 --max-time 180 \
+            "https://github.com/burningtnt/Terracotta/releases/download/v0.4.2/$terracotta_asset" \
+            --output "$SFMCL_T_TERRACOTTA_PACKAGE"
+          if [[ "$NATIVE_SCOPE" == full ]]; then
+            cargo test --locked -p sfmcl-t-core --lib multiplayer:: -- --test-threads=1 2>&1 | tee "$evidence/tests.log"
+          fi
+          cargo test --locked -p sfmcl-t-core --lib \
+            multiplayer::integration_tests::real_engine_relay_acl_and_lifecycle \
+            -- --ignored --exact --nocapture 2>&1 | tee "$evidence/easytier.log"
+          cargo test --locked -p sfmcl-t-core --lib \
+            multiplayer::tunnel::tests::installed_macos_cloudflared_reports_its_version \
+            -- --ignored --exact --nocapture 2>&1 | tee "$evidence/cloudflared.log"
+          cargo test --locked -p sfmcl-t-core --lib \
+            multiplayer::integration_tests::terracotta_native::real_terracotta_ \
+            -- --ignored --test-threads=1 --nocapture 2>&1 | tee "$evidence/terracotta.log"
+          if [[ "$RUN_MACOS_PUBLIC_TUNNEL" == true ]]; then
+            cargo test --locked -p sfmcl-t-core --lib \
+              multiplayer::integration_tests::real_cloudflare_invitation_and_lifecycle \
+              -- --ignored --exact --nocapture 2>&1 | tee "$evidence/public-tunnel.log"
+          fi
+      - name: Launch installed Debian package in X11
+        if: runner.os == 'Linux' && env.VERIFY_PACKAGES == 'true'
+        env:
+          SFMCL_TEST_JAVA_MAJOR: '21'
+          SFMCL_TEST_JAVA_ARCH: ${{ matrix.arch }}
+        timeout-minutes: 12
+        run: |
+          version=$(node -p "require('./SFMCL-T/src-tauri/tauri.conf.json').version")
+          package="$PWD/release/SFMCL-T_v${version}_linux_${{ matrix.arch }}.deb"
+          evidence="$RUNNER_TEMP/desktop-smoke/deb"
+          mkdir -p "$evidence"
+          sudo apt-get install -y "$package" 2>&1 | tee "$evidence/install.log"
+          test "$(command -v sfmcl-t)" = /usr/bin/sfmcl-t
+          timeout 5m dbus-run-session -- xvfb-run -a -s '-screen 0 1280x900x24' bash -ec '
+            openbox &
+            export GDK_BACKEND=x11 SFMCL_TEST_NO_TRAY=1
+            node "$1" "$2" "$3"
+          ' bash "$PWD/SFMCL-T/scripts/check-native-desktop.mjs" /usr/bin/sfmcl-t "$evidence" 2>&1 | tee "$evidence/session.log"
+        shell: bash
+      - name: Verify native WebKit video and audio decoding
+        if: runner.os == 'Linux' && env.VERIFY_PACKAGES == 'true'
+        id: linux_media
+        continue-on-error: true
+        timeout-minutes: 15
+        shell: bash
+        env:
+          LIBGL_ALWAYS_SOFTWARE: '1'
+          WEBKIT_DISABLE_DMABUF_RENDERER: '1'
+          WEBKIT_DISABLE_COMPOSITING_MODE: '1'
+        run: |
+          evidence="$RUNNER_TEMP/desktop-smoke/media/deb"
+          mkdir -p "$evidence"
+          timeout 6m dbus-run-session -- xvfb-run -a -s '-screen 0 1280x900x24' bash -ec '
+            openbox &
+            wm=$!
+            trap '\''kill "$wm" 2>/dev/null || true; wait "$wm" || true'\'' EXIT
+            export GDK_BACKEND=x11
+            node "$1" "$2" "$3"
+          ' bash "$PWD/SFMCL-T/scripts/check-native-media.mjs" /usr/bin/sfmcl-t "$evidence" 2>&1 | tee "$evidence/session.log"
+      - name: Verify WebKitGTK skin rendering and native URI and file drops
+        if: runner.os == 'Linux' && env.VERIFY_PACKAGES == 'true'
+        id: linux_webkit
+        continue-on-error: true
+        timeout-minutes: 15
+        shell: bash
+        env:
+          LIBGL_ALWAYS_SOFTWARE: '1'
+          WEBKIT_DISABLE_DMABUF_RENDERER: '1'
+          LP_NUM_THREADS: '2'
+        run: |
+          evidence="$RUNNER_TEMP/desktop-smoke/webkit/deb"
+          mkdir -p "$evidence"
+          timeout 6m dbus-run-session -- xvfb-run -a -s '-screen 0 1400x900x24' bash -ec '
+            openbox &
+            wm=$!
+            trap '\''kill "$wm" 2>/dev/null || true; wait "$wm" || true'\'' EXIT
+            export GDK_BACKEND=x11
+            node "$1" "$2" "$3"
+          ' bash "$PWD/SFMCL-T/scripts/check-native-webkit.mjs" /usr/bin/sfmcl-t "$evidence" 2>&1 | tee "$evidence/session.log"
+      - name: Verify Linux desktop, mixed scaling, skin rendering and native drops in Wayland
+        if: matrix.os == 'linux' && env.VERIFY_PACKAGES == 'true'
+        id: wayland
+        continue-on-error: true
+        timeout-minutes: 40
+        shell: bash
+        env:
+          LP_NUM_THREADS: '2'
+        run: |
+          sudo apt-get install -y --no-install-recommends sway grim libwayland-dev libwayland-bin libxkbcommon-dev python3-pyatspi at-spi2-core
+          status=0
+          for check in desktop webkit monitors; do
+            evidence="$RUNNER_TEMP/desktop-smoke/wayland/deb/$check"
+            mkdir -p "$evidence"
+            args=()
+            if [[ $check != desktop ]]; then args+=("$check"); fi
+            timeout 6m dbus-run-session -- bash SFMCL-T/scripts/check-native-wayland.sh /usr/bin/sfmcl-t "$evidence" "${args[@]}" \
+              2>&1 | tee "$evidence/session.log" || status=1
+          done
+          exit "$status"
+      - name: Launch the installed application after detaching the DMG
+        if: runner.os == 'macOS' && env.VERIFY_PACKAGES == 'true'
+        timeout-minutes: 6
+        run: |
+          cd "$RUNNER_TEMP"
+          mkdir -p desktop-smoke/dmg
+          xcrun swift "$GITHUB_WORKSPACE/SFMCL-T/scripts/check-macos-desktop.swift" \
+            "$RUNNER_TEMP/Applications/SFMCL-T.app" "$RUNNER_TEMP/desktop-smoke/dmg" --require-accessibility 2>&1 | tee desktop-smoke/dmg/session.log
+        shell: bash
+      - uses: actions/setup-java@v4
+        if: matrix.os == 'linux' && inputs.scope == 'full'
+        with:
+          distribution: temurin
+          java-version: '17'
+          architecture: ${{ matrix.arch == 'arm64' && 'aarch64' || 'x64' }}
+      - name: Install vanilla, Fabric and Quilt, enter a world and recover each game from a second launcher
+        if: matrix.os == 'linux' && inputs.scope == 'full'
+        timeout-minutes: 75
+        shell: bash
+        env:
+          LIBGL_ALWAYS_SOFTWARE: '1'
+          WEBKIT_DISABLE_COMPOSITING_MODE: '1'
+        run: |
+          sudo apt-get install -y libgl1-mesa-dri
+          status=0
+          for edition in vanilla fabric quilt; do
+            evidence="$RUNNER_TEMP/desktop-smoke/world/$edition"
+            mkdir -p "$evidence"
+            dbus-run-session -- xvfb-run -a -s '-screen 0 1280x900x24' bash -ec '
+              openbox &
+              export GDK_BACKEND=x11
+              node SFMCL-T/scripts/check-game-world.mjs /usr/bin/sfmcl-t "$1" "$2"
+            ' bash "$evidence" "$edition" 2>&1 | tee "$evidence/session.log" || status=1
+          done
+          exit "$status"
+      - uses: actions/setup-java@v4
+        if: matrix.os == 'linux' && inputs.scope == 'full'
+        with:
+          distribution: temurin
+          java-version: '21'
+          architecture: ${{ matrix.arch == 'arm64' && 'aarch64' || 'x64' }}
+      - name: Install Minecraft 1.21.1 with Java 21 and recover the running world
+        if: matrix.os == 'linux' && inputs.scope == 'full'
+        timeout-minutes: 35
+        shell: bash
+        env:
+          SFMCL_TEST_REQUIRE_DEFAULT_JVM: '1'
+          LIBGL_ALWAYS_SOFTWARE: '1'
+          WEBKIT_DISABLE_COMPOSITING_MODE: '1'
+        run: |
+          evidence="$RUNNER_TEMP/desktop-smoke/world/java21"
+          mkdir -p "$evidence"
+          dbus-run-session -- xvfb-run -a -s '-screen 0 1280x900x24' bash -ec '
+            openbox &
+            wm=$!
+            trap '\''kill "$wm" 2>/dev/null || true; wait "$wm" || true'\'' EXIT
+            export GDK_BACKEND=x11
+            node SFMCL-T/scripts/check-game-world.mjs /usr/bin/sfmcl-t "$1" java21
+          ' bash "$evidence" 2>&1 | tee "$evidence/session.log"
+      - name: Archive desktop acceptance evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: desktop-smoke-${{ matrix.os }}-${{ matrix.arch }}
+          path: ${{ runner.temp }}/desktop-smoke/
+          if-no-files-found: warn
+      - name: Check native game directory and offline credential behavior
+        if: ${{ !cancelled() && inputs.scope == 'full' && steps.build_native.outcome == 'success' }}
+        working-directory: SFMCL-T
+        run: |
+          cargo test --locked -p sfmcl-t-core --lib game_directories::tests
+          cargo test --locked -p sfmcl-t-core --lib config::tests::fresh_settings_use_the_package_default_game_directory
+          cargo test --locked -p sfmcl-t-core --lib vault::removing_an_offline_account_without_tokens
+          cargo test --locked -p sfmcl-t-core --test game_directories
+      - name: Report native acceptance failures
+        if: ${{ !cancelled() && (steps.credentials.outcome == 'failure' || steps.java.outcome == 'failure' || steps.game_processes.outcome == 'failure' || steps.linux_media.outcome == 'failure' || steps.linux_webkit.outcome == 'failure' || steps.wayland.outcome == 'failure' || steps.mac_multiplayer.outcome == 'failure') }}
+        run: exit 1

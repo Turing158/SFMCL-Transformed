@@ -369,17 +369,21 @@ async fn library_downloads(
     root: &Path,
     profile: &Value,
     job: &Job,
+    platform: &versions::GamePlatform,
 ) -> Result<()> {
-    download_libraries(installer, root, versions::libraries(profile)?, job).await
+    download_libraries(installer, root, platform.libraries(profile)?.files, job).await
 }
 
 // Processor classpaths refer to exact coordinates. Unlike the game classpath,
 // different versions of one artifact must all be available on disk.
-fn processor_libraries(profile: &Value) -> Result<Vec<versions::Library>> {
+fn processor_libraries(
+    profile: &Value,
+    platform: &versions::GamePlatform,
+) -> Result<Vec<versions::Library>> {
     let mut result = Vec::new();
     let mut seen = HashSet::new();
     for library in profile["libraries"].as_array().into_iter().flatten() {
-        for lib in versions::libraries(&json!({"libraries": [library]}))? {
+        for lib in platform.libraries(&json!({"libraries": [library]}))?.files {
             if seen.insert(lib.file.path.clone()) {
                 result.push(lib);
             }
@@ -425,6 +429,19 @@ pub async fn install(
     work: &Path,
     job: Arc<Job>,
 ) -> Result<Value> {
+    let platform = versions::GamePlatform::for_install(&installer.settings.get()).await;
+    install_for(installer, request, base, choice, work, job, &platform).await
+}
+
+pub(crate) async fn install_for(
+    installer: &Installer,
+    request: &InstallRequest,
+    base: &Value,
+    choice: &LoaderChoice,
+    work: &Path,
+    job: Arc<Job>,
+    platform: &versions::GamePlatform,
+) -> Result<Value> {
     valid_name(&choice.version)?;
     match choice.kind.as_str() {
         "Fabric" | "Quilt" => {
@@ -450,13 +467,13 @@ pub async fn install(
                 })
                 .await?;
             let profile = versions::merge(base, &patch);
-            library_downloads(installer, &request.root, &profile, &job).await?;
+            library_downloads(installer, &request.root, &profile, &job, platform).await?;
             Ok(profile)
         }
         "LiteLoader" => {
             let patch = liteloader_profile(base, choice)?;
             let profile = versions::merge(base, &patch);
-            library_downloads(installer, &request.root, &profile, &job).await?;
+            library_downloads(installer, &request.root, &profile, &job, platform).await?;
             if let Some(expected) = choice.metadata["hash"]
                 .as_str()
                 .or(choice.metadata["build"]["md5"].as_str())
@@ -489,10 +506,18 @@ pub async fn install(
             })?;
             let profile = versions::merge(base, &patch);
             if install["processors"].is_array() {
+                let settings = installer.settings.get();
+                let java = java::select(
+                    &settings.java_path,
+                    &settings.java_paths,
+                    versions::required_java(base),
+                )
+                .await?;
+                let processor_platform = versions::GamePlatform::for_jvm(&java.architecture);
                 download_libraries(
                     installer,
                     &request.root,
-                    processor_libraries(&install)?,
+                    processor_libraries(&install, &processor_platform)?,
                     &job,
                 )
                 .await?;
@@ -515,20 +540,11 @@ pub async fn install(
                     )
                     .await?;
                 }
-                run_processors(
-                    installer,
-                    request,
-                    &install,
-                    &archive,
-                    work,
-                    versions::required_java(base),
-                    job.clone(),
-                )
-                .await?;
+                run_processors(request, &install, &archive, work, &java, job.clone()).await?;
             } else {
                 unpack_legacy(&archive, &install, &request.root)?;
             }
-            library_downloads(installer, &request.root, &profile, &job).await?;
+            library_downloads(installer, &request.root, &profile, &job, platform).await?;
             Ok(profile)
         }
         "OptiFine" => {
@@ -574,7 +590,7 @@ pub async fn install(
             }
             let profile = versions::merge(base, &patch);
             drop(zip);
-            library_downloads(installer, &request.root, &profile, &job).await?;
+            library_downloads(installer, &request.root, &profile, &job, platform).await?;
             Ok(profile)
         }
         _ => bail!("未知加载器类型"),
@@ -749,16 +765,13 @@ fn expand(value: &str, data: &HashMap<String, String>, root: &Path, work: &Path)
     Ok(expanded)
 }
 async fn run_processors(
-    installer: &Installer,
     request: &InstallRequest,
     profile: &Value,
     archive: &Path,
     work: &Path,
-    required_java: u32,
+    java: &java::Java,
     job: Arc<Job>,
 ) -> Result<()> {
-    let settings = installer.settings.get();
-    let java = java::select(&settings.java_path, &settings.java_paths, required_java).await?;
     let mut data = HashMap::from([
         ("SIDE".into(), "client".into()),
         ("ROOT".into(), request.root.to_string_lossy().into_owned()),
@@ -1169,7 +1182,7 @@ mod tests {
             {"name": "net.minecraftforge:srgutils:0.5.6"},
             {"name": "net.minecraftforge:srgutils:0.4.3"}
         ]});
-        let files = processor_libraries(&profile).unwrap();
+        let files = processor_libraries(&profile, &versions::GamePlatform::host()).unwrap();
         assert_eq!(files.len(), 3);
         for version in ["0.4.3", "0.4.9", "0.5.6"] {
             assert!(files

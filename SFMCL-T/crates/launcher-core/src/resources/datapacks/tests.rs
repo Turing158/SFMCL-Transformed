@@ -30,6 +30,7 @@ impl Fixture {
             .update(|settings| {
                 settings.active_dir = directory.to_string_lossy().into_owned();
                 settings.game_dirs = vec![GameDirectory {
+                    direct_root: false,
                     name: "test".into(),
                     path: settings.active_dir.clone(),
                 }];
@@ -104,6 +105,92 @@ fn make_zip(entry: &str, description: &str) -> Vec<u8> {
     )
     .unwrap();
     writer.finish().unwrap().into_inner()
+}
+
+#[test]
+#[ignore = "requires a JDK 11+ with Java source-file launch support"]
+fn java_world_lock_protects_datapack_edits_in_both_directions() {
+    use std::{
+        io::{BufRead, BufReader},
+        process::{Command, Stdio},
+    };
+
+    let fixture = Fixture::new();
+    let world = fixture.add_world(Some("one"), "世界 A");
+    let target = fixture.target("one", "世界 A").unwrap();
+    let source = fixture.directory.join("test.zip");
+    fs::write(&source, make_zip("pack.mcmeta", "lock test")).unwrap();
+    let original = fs::read(world.join("level.dat")).unwrap();
+
+    let program =
+        Path::new(env!("CARGO_MANIFEST_DIR")).join("../../tests/fixtures/datapacks/WorldLock.java");
+    let mut java = Command::new("java")
+        .arg(program)
+        .arg(world.join("session.lock"))
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .spawn()
+        .unwrap();
+    let mut input = java.stdin.take().unwrap();
+    let mut output = BufReader::new(java.stdout.take().unwrap());
+    let mut expect = |command: &str, expected: &str| {
+        writeln!(input, "{command}").unwrap();
+        input.flush().unwrap();
+        let mut reply = String::new();
+        output.read_line(&mut reply).unwrap();
+        assert_eq!(reply.trim(), expected, "Java world lock: {command}");
+    };
+
+    expect("try", "acquired");
+    assert!(fixture
+        .import(&target, &source)
+        .unwrap_err()
+        .to_string()
+        .contains("正在使用"));
+    assert!(!world.join("datapacks").exists());
+    expect("release", "released");
+    assert!(fixture.import(&target, &source).unwrap());
+
+    expect("try", "acquired");
+    let edit_pack = |operation| {
+        edit(
+            &target,
+            &fixture.state.get(),
+            &fixture.jobs,
+            "test.zip",
+            operation,
+        )
+    };
+    for operation in [Edit::Enable, Edit::Disable, Edit::Delete] {
+        assert!(edit_pack(operation)
+            .unwrap_err()
+            .to_string()
+            .contains("正在使用"));
+    }
+    assert_eq!(fs::read(world.join("level.dat")).unwrap(), original);
+    assert_eq!(
+        fs::read(world.join("datapacks/test.zip")).unwrap(),
+        fs::read(&source).unwrap()
+    );
+    expect("release", "released");
+
+    let held = lock_world(&world).unwrap();
+    expect("try", "busy");
+    assert!(lock_world(&world).is_err());
+    // Closing the contending handle must leave the original edit protected.
+    expect("try", "busy");
+    drop(held);
+    expect("try", "acquired");
+    expect("release", "released");
+    drop(input);
+    assert!(java.wait().unwrap().success());
+
+    edit_pack(Edit::Enable).unwrap();
+    assert!(list(&target).unwrap().packs[0].state == PackState::Enabled);
+    edit_pack(Edit::Disable).unwrap();
+    assert!(list(&target).unwrap().packs[0].state == PackState::Disabled);
+    edit_pack(Edit::Delete).unwrap();
+    assert!(list(&target).unwrap().packs.is_empty());
 }
 
 #[test]

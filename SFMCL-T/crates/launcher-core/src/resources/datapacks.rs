@@ -101,18 +101,27 @@ fn lock_world(world: &Path) -> Result<File> {
         .truncate(false)
         .open(safe_join(world, "session.lock")?)
         .context("无法打开存档锁，请检查文件权限")?;
+    #[cfg(not(any(target_os = "linux", target_os = "macos")))]
     file.try_lock()
         .context("存档正在使用，请退出该世界后再操作")?;
     #[cfg(unix)]
     {
-        // Java NIO uses POSIX record locks. Rust's Unix File lock also keeps
-        // concurrent launcher edits apart when they share a process.
         use std::os::fd::AsRawFd;
+        // Conflicts with Java NIO's record lock and survives another handle
+        // to session.lock being closed in this process.
+        #[cfg(any(target_os = "linux", target_os = "macos"))]
+        let command = libc::F_OFD_SETLK;
+        #[cfg(not(any(target_os = "linux", target_os = "macos")))]
+        let command = libc::F_SETLK;
         let mut lock: libc::flock = unsafe { std::mem::zeroed() };
         lock.l_type = libc::F_WRLCK as _;
         lock.l_whence = libc::SEEK_SET as _;
-        if unsafe { libc::fcntl(file.as_raw_fd(), libc::F_SETLK, &lock) } == -1 {
-            return Err(io::Error::last_os_error()).context("存档正在使用，请退出该世界后再操作");
+        if unsafe { libc::fcntl(file.as_raw_fd(), command, &lock) } == -1 {
+            let error = io::Error::last_os_error();
+            if matches!(error.raw_os_error(), Some(libc::EACCES | libc::EAGAIN)) {
+                return Err(error).context("存档正在使用，请退出该世界后再操作");
+            }
+            return Err(error).context("无法锁定存档，请检查文件系统是否支持文件锁");
         }
     }
     Ok(file)

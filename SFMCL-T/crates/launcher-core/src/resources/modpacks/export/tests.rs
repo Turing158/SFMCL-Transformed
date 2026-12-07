@@ -163,6 +163,7 @@ fn scans_fmlloader_only_forge_profile_and_writes_exact_manifests() {
             "id":"Create-New-Horizon",
             "clientVersion":"1.20.1",
             "mainClass":"cpw.mods.bootstraplauncher.BootstrapLauncher",
+            "arguments":{"game":["--fml.forgeVersion","47.3.10"]},
             "libraries":[
                 {"name":"cpw.mods:bootstraplauncher:1.1.2"},
                 {"name":"net.minecraftforge:fmlloader:1.20.1-47.3.10"}
@@ -204,14 +205,26 @@ fn scans_neoforge_from_profile_metadata_and_writes_exact_manifests() {
     let temp = scratch();
     let root = temp.path();
     let settings = crate::config::Settings::default();
-    for (mut profile, version) in [
+    for (mut profile, minecraft, version, curseforge_id) in [
+        (
+            json!({
+                "clientVersion": "1.20.1",
+                "arguments": {"game": ["--fml.forgeVersion", "47.1.84", "--fml.fmlVersion", "47.1.47"]},
+                "libraries": [{"name": "net.neoforged.fancymodloader:loader:47.1.47"}],
+            }),
+            "1.20.1",
+            "47.1.84",
+            "neoforge-1.20.1-47.1.84",
+        ),
         (
             json!({
                 "clientVersion": "1.21.1",
                 "arguments": {"game": ["--fml.neoForgeVersion", "21.1.230"]},
                 "libraries": [{"name": "net.neoforged.fancymodloader:loader:4.0.42"}],
             }),
+            "1.21.1",
             "21.1.230",
+            "neoforge-21.1.230",
         ),
         (
             json!({
@@ -221,7 +234,9 @@ fn scans_neoforge_from_profile_metadata_and_writes_exact_manifests() {
                 ],
                 "libraries": [{"name": "net.neoforged.fancymodloader:loader:4.0.42"}],
             }),
+            "1.21.1",
             "21.1.213",
+            "neoforge-21.1.213",
         ),
         (
             json!({
@@ -229,7 +244,9 @@ fn scans_neoforge_from_profile_metadata_and_writes_exact_manifests() {
                 "arguments": {"game": ["--fml.neoForgeVersion", "21.1.230"]},
                 "libraries": [{"name": "net.neoforged:neoforge:21.1.240"}],
             }),
+            "1.21.1",
             "21.1.240",
+            "neoforge-21.1.240",
         ),
     ] {
         profile["id"] = json!("Pack");
@@ -241,7 +258,7 @@ fn scans_neoforge_from_profile_metadata_and_writes_exact_manifests() {
         );
         let target = ExportTarget::resolve(root.into(), "Pack", &settings).unwrap();
         let inspection = ModpackExporter::default().inspect(target.clone()).unwrap();
-        assert_eq!(inspection.minecraft, "1.21.1");
+        assert_eq!(inspection.minecraft, minecraft);
         assert_eq!(
             inspection.loader.unwrap(),
             ExportLoader {
@@ -255,7 +272,7 @@ fn scans_neoforge_from_profile_metadata_and_writes_exact_manifests() {
         let curseforge = prepared(&target, ExportFormat::Curseforge, false).manifest;
         assert_eq!(
             curseforge["minecraft"]["modLoaders"],
-            json!([{"id": format!("neoforge-{version}"), "primary": true}])
+            json!([{"id": curseforge_id, "primary": true}])
         );
     }
 }
@@ -994,11 +1011,13 @@ async fn cancellation_during_compression_removes_temporary_archive_and_preserves
     let worker = tokio::task::spawn_blocking(move || {
         writer::write(&plan, &worker_output, &worker_job, true)
     });
-    tokio::time::timeout(Duration::from_secs(10), async {
+    // Rehashing the source precedes compression and can take longer on emulated hosts.
+    tokio::time::timeout(Duration::from_secs(120), async {
         loop {
             if export_job.snapshot().current_step >= 1 {
                 break;
             }
+            assert!(!worker.is_finished(), "export ended before compression");
             tokio::time::sleep(Duration::from_millis(1)).await;
         }
     })

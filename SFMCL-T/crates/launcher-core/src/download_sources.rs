@@ -59,25 +59,38 @@ fn multiplayer_component(url: &str) -> Option<Url> {
     {
         let (version, filename) = release.split_once('/')?;
         semver::Version::parse(version).ok()?;
-        ["x86_64", "i686"]
-            .iter()
-            .any(|arch| filename == format!("easytier-windows-{arch}-v{version}.zip"))
+        [
+            ("windows", "x86_64"),
+            ("windows", "i686"),
+            ("linux", "x86_64"),
+            ("linux", "aarch64"),
+            ("macos", "x86_64"),
+            ("macos", "aarch64"),
+        ]
+        .iter()
+        .any(|(platform, arch)| filename == format!("easytier-{platform}-{arch}-v{version}.zip"))
     } else if let Some(filename) = official
         .path()
         .strip_prefix("/burningtnt/Terracotta/releases/download/v0.4.2/")
     {
-        ["x86_64", "arm64"]
-            .iter()
-            .any(|arch| filename == format!("terracotta-0.4.2-windows-{arch}-pkg.tar.gz"))
+        ["windows", "linux", "macos"].iter().any(|platform| {
+            ["x86_64", "arm64"]
+                .iter()
+                .any(|arch| filename == format!("terracotta-0.4.2-{platform}-{arch}-pkg.tar.gz"))
+        })
     } else if let Some(release) = official
         .path()
         .strip_prefix("/cloudflare/cloudflared/releases/download/")
     {
         let (version, filename) = release.split_once('/')?;
         semver::Version::parse(version).ok()?;
-        ["amd64", "386"]
-            .iter()
-            .any(|arch| filename == format!("cloudflared-windows-{arch}.exe"))
+        matches!(
+            filename,
+            "cloudflared-windows-amd64.exe"
+                | "cloudflared-windows-386.exe"
+                | "cloudflared-darwin-amd64.tgz"
+                | "cloudflared-darwin-arm64.tgz"
+        )
     } else {
         false
     };

@@ -4,13 +4,19 @@ use std::path::{Component, Path, PathBuf};
 /// Settings store the selected outer directory; older records may already point
 /// at the Minecraft data folder.
 pub fn minecraft_root(directory: &Path) -> PathBuf {
-    if directory.file_name().is_some_and(|name| {
-        if cfg!(windows) {
-            name.to_string_lossy().eq_ignore_ascii_case(".minecraft")
-        } else {
-            name == ".minecraft"
-        }
-    }) {
+    resolve_game_directory(directory, false)
+}
+
+pub(crate) fn resolve_game_directory(directory: &Path, direct_root: bool) -> PathBuf {
+    if direct_root
+        || directory.file_name().is_some_and(|name| {
+            if cfg!(windows) {
+                name.to_string_lossy().eq_ignore_ascii_case(".minecraft")
+            } else {
+                name == ".minecraft"
+            }
+        })
+    {
         directory.to_path_buf()
     } else {
         directory.join(".minecraft")

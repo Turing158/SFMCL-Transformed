@@ -4,6 +4,11 @@ import { openUrl } from "@tauri-apps/plugin-opener";
 import { beginStartupWork } from "./startupReadiness";
 import { flushAutoSaves } from "./autoSave";
 export { confirmAction } from "./confirmation";
+declare global {
+  interface Window {
+    __SFMCL_T_LINUX_FILE_DIALOG__?: boolean;
+  }
+}
 export const desktop = isTauri();
 export async function api<T = unknown>(
   operation: string,
@@ -28,25 +33,34 @@ export async function pick(
   labels?: { title?: string; filterName?: string },
 ): Promise<string | null> {
   if (!desktop) throw new Error("文件选择器需要桌面环境");
-  const result = await open({
+  const options = {
     title: labels?.title,
     directory,
     multiple: false,
     filters: extensions
       ? [{ name: labels?.filterName || "文件", extensions }]
       : undefined,
-  });
+  };
+  const result = window.__SFMCL_T_LINUX_FILE_DIALOG__
+    ? await invoke<string | null>("linux_file_dialog", { options })
+    : await open(options);
   return typeof result === "string" ? result : null;
 }
-export async function pickJava(): Promise<string | null> {
-  const path = await pick(false, ["exe"], {
-    title: "选择 java.exe 或 javaw.exe",
-    filterName: "Java 运行环境（java.exe 或 javaw.exe）",
+export function javaExecutableNames(platform = "windows") {
+  return platform === "windows" ? "java.exe 或 javaw.exe" : "java";
+}
+export async function pickJava(platform = "windows"): Promise<string | null> {
+  const windows = platform === "windows";
+  const names = javaExecutableNames(platform);
+  const path = await pick(false, windows ? ["exe"] : undefined, {
+    title: `选择 ${names}`,
+    filterName: "Java 运行环境",
   });
-  if (path && !/(?:^|[\\/])javaw?\.exe$/i.test(path)) {
-    throw new Error(
-      "只能选择 java.exe 或 javaw.exe，请在 Java 安装目录的 bin 文件夹中选择。",
-    );
+  if (
+    path &&
+    !(windows ? /(?:^|[\\/])javaw?\.exe$/i : /(?:^|\/)java$/).test(path)
+  ) {
+    throw new Error(`请在 Java 安装目录的 bin 文件夹中选择 ${names}。`);
   }
   return path;
 }
@@ -57,11 +71,16 @@ export async function saveFile(options: {
   extensions: string[];
 }): Promise<string | null> {
   if (!desktop) throw new Error("文件选择器需要桌面环境");
-  return save({
+  const dialogOptions = {
     title: options.title,
     defaultPath: options.defaultPath,
     filters: [{ name: options.filterName, extensions: options.extensions }],
-  });
+  };
+  return window.__SFMCL_T_LINUX_FILE_DIALOG__
+    ? invoke<string | null>("linux_file_dialog", {
+        options: { ...dialogOptions, save: true },
+      })
+    : save(dialogOptions);
 }
 export async function external(url: string) {
   if (!/^https?:\/\//.test(url)) throw new Error("无效网页地址");

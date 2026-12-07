@@ -139,7 +139,7 @@ async fn http_timeout_reads_back_once_and_skips_stale_states() {
     let server = tokio::spawn(async move {
         axum::serve(listener, app).await.unwrap();
     });
-    let api = Control::new(port, || Ok(true)).unwrap();
+    let api = Control::new(port, || async { Ok(true) }).unwrap();
     let mut updates = vec![];
     let room = serde_json::from_value::<Request>(
         json!({"room":CODE,"publicNodes":["tcp://example.org:22","https://example.org/a?q=a&x=b"]}),
@@ -147,7 +147,10 @@ async fn http_timeout_reads_back_once_and_skips_stale_states() {
     .unwrap()
     .room(true, Some("小 明".into()))
     .unwrap();
-    let error = api.monitor(&room, |s| updates.push(s)).await.unwrap_err();
+    let error = api
+        .monitor(&room, |s| updates.push(s), || async {})
+        .await
+        .unwrap_err();
     assert!(error.to_string().contains("世界"));
     assert_eq!(
         updates.iter().map(|s| s.phase.as_str()).collect::<Vec<_>>(),
@@ -190,11 +193,11 @@ async fn control_refuses_unowned_listener_and_http_200_without_transition() {
         axum::serve(listener, app).await.unwrap();
     });
     let room = Request::default().room(true, None).unwrap();
-    let control = Control::new(port, || Ok(false)).unwrap();
+    let control = Control::new(port, || async { Ok(false) }).unwrap();
     assert!(control.get("/state/scanning", Some(&room)).await.is_err());
-    assert!(Control::new(port, || Ok(true))
+    assert!(Control::new(port, || async { Ok(true) })
         .unwrap()
-        .monitor(&room, |_| panic!("unexpected update"))
+        .monitor(&room, |_| panic!("unexpected update"), || async {})
         .await
         .unwrap_err()
         .to_string()

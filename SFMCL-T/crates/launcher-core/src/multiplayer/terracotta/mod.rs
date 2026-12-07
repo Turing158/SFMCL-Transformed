@@ -24,10 +24,16 @@ pub struct Request {
 
 pub(crate) struct Room {
     pub host: bool,
+    #[cfg(any(target_os = "linux", target_os = "macos"))]
+    pub(super) lan_port: Option<LanPortLookup>,
     room: Option<String>,
     player: Option<String>,
     nodes: Vec<String>,
 }
+
+#[cfg(any(target_os = "linux", target_os = "macos"))]
+type LanPortLookup =
+    Box<dyn Fn() -> futures_util::future::BoxFuture<'static, Option<u16>> + Send + Sync>;
 
 impl Request {
     pub(crate) fn room(self, host: bool, player: Option<String>) -> Result<Room> {
@@ -55,6 +61,8 @@ impl Request {
             .collect::<Result<_>>()?;
         Ok(Room {
             host,
+            #[cfg(any(target_os = "linux", target_os = "macos"))]
+            lan_port: None,
             room,
             player: player.filter(|v| super::invitation::text_field(v, 48)),
             nodes,
@@ -213,7 +221,11 @@ struct Control<F> {
     port: u16,
     owns: F,
 }
-impl<F: Fn() -> Result<bool>> Control<F> {
+impl<F, Fut> Control<F>
+where
+    F: Fn() -> Fut,
+    Fut: std::future::Future<Output = Result<bool>>,
+{
     fn new(port: u16, owns: F) -> Result<Self> {
         Ok(Self {
             client: Client::builder()
@@ -226,7 +238,7 @@ impl<F: Fn() -> Result<bool>> Control<F> {
         })
     }
     async fn get(&self, path: &str, room: Option<&Room>) -> Result<reqwest::Response> {
-        ensure!((self.owns)()?, "陶瓦控制端口不属于当前会话");
+        ensure!((self.owns)().await?, "陶瓦控制端口不属于当前会话");
         let mut url = Url::parse(&format!("http://127.0.0.1:{}{}", self.port, path))?;
         if let Some(r) = room {
             let mut pairs = url.query_pairs_mut();
@@ -261,7 +273,12 @@ impl<F: Fn() -> Result<bool>> Control<F> {
             .await
             .map_err(|_| anyhow::anyhow!("陶瓦状态数据无效"))
     }
-    async fn monitor(&self, room: &Room, mut publish: impl FnMut(Update)) -> Result<()> {
+    async fn monitor<ScanFuture: std::future::Future<Output = ()>>(
+        &self,
+        room: &Room,
+        mut publish: impl FnMut(Update),
+        mut while_scanning: impl FnMut() -> ScanFuture,
+    ) -> Result<()> {
         let initial = self.state().await?;
         ensure!(initial.state == "waiting", "陶瓦实例已有活动房间");
         let mut index = initial.index;
@@ -284,6 +301,9 @@ impl<F: Fn() -> Result<bool>> Control<F> {
             match self.state().await {
                 Ok(state) => {
                     failures = 0;
+                    if state.state == "host-scanning" {
+                        while_scanning().await;
+                    }
                     if !started && state.state == "waiting" {
                         if let Err(error) = &command {
                             anyhow::bail!("{error}");
@@ -321,7 +341,29 @@ impl<F: Fn() -> Result<bool>> Control<F> {
     }
 }
 
-#[cfg(windows)]
+#[cfg(any(windows, target_os = "linux", target_os = "macos"))]
+pub(super) async fn owns_control_listener(
+    process: &super::owned_process::OwnedProcess,
+    port: u16,
+) -> Result<bool> {
+    #[cfg(target_os = "macos")]
+    return Ok(process.owns_listener(port).await);
+    #[cfg(not(target_os = "macos"))]
+    process.owns_listener(port)
+}
+
+#[cfg(any(target_os = "linux", target_os = "macos"))]
+pub(super) async fn announce_world(
+    process: &super::owned_process::OwnedProcess,
+    port: u16,
+) -> Result<()> {
+    #[cfg(target_os = "macos")]
+    return process.announce_terracotta_world(port).await;
+    #[cfg(target_os = "linux")]
+    process.announce_terracotta_world(port)
+}
+
+#[cfg(any(windows, target_os = "linux", target_os = "macos"))]
 pub(super) async fn run(
     root: &Path,
     exe: &Path,
@@ -345,6 +387,8 @@ pub(super) async fn run(
         .prefix("terracotta-run-")
         .tempdir_in(root)?;
     let private = std::path::absolute(directory.path())?;
+    #[cfg(any(target_os = "linux", target_os = "macos"))]
+    let private = std::fs::canonicalize(private)?;
     let handshake = private.join("port.json");
     let process = OwnedProcess::spawn_terracotta(&std::path::absolute(exe)?, &private, &handshake)?;
     let port = tokio::select! {
@@ -366,7 +410,8 @@ pub(super) async fn run(
             }
         }) => result.context("等待陶瓦启动超时")??,
     };
-    let api = Control::new(port, || process.owns_listener(port))?;
+    let api = Control::new(port, || owns_control_listener(&process, port))?;
+    let release = component::release()?;
     let meta: Meta = api
         .get("/meta", None)
         .await?
@@ -375,14 +420,23 @@ pub(super) async fn run(
         .map_err(|_| anyhow::anyhow!("陶瓦版本数据无效"))?;
     ensure!(
         meta.version == component::VERSION
-            && meta.target_arch == component::release()?.meta_arch
-            && meta.target_os == "windows",
+            && meta.target_arch == release.meta_arch
+            && meta.target_os == release.os,
         "陶瓦组件版本或架构不匹配"
     );
     let result = tokio::select! {
         biased;
         _ = cancel.cancelled() => Ok(()),
-        result = api.monitor(&room, publish) => result,
+        result = api.monitor(&room, publish, || async {
+            #[cfg(any(target_os = "linux", target_os = "macos"))]
+            if let Some(lookup) = &room.lan_port {
+                if let Some(port) = lookup().await {
+                    // Terracotta binds to specific interfaces. Send the selected
+                    // game's announcement to those local scanner sockets.
+                    let _ = announce_world(&process, port).await;
+                }
+            }
+        }) => result,
     };
     invalidate();
     api.shutdown().await;
@@ -394,11 +448,15 @@ pub(super) async fn run(
     }
     process.stop()?;
     drop(process);
-    directory.close().context("清理陶瓦运行目录失败")?;
+    match directory.close() {
+        Ok(()) => (),
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => (),
+        Err(error) => return Err(error).context("清理陶瓦运行目录失败"),
+    }
     result
 }
 
-#[cfg(not(windows))]
+#[cfg(not(any(windows, target_os = "linux", target_os = "macos")))]
 pub(super) async fn run(
     _: &Path,
     _: &Path,
@@ -407,5 +465,5 @@ pub(super) async fn run(
     _: impl FnMut(Update),
     _: impl FnOnce(),
 ) -> Result<()> {
-    anyhow::bail!("陶瓦组件目前支持 Windows x64 和 ARM64")
+    component::release().map(|_| ())
 }

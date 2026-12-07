@@ -1,0 +1,119 @@
+name: macOS signed distribution
+
+on: workflow_dispatch
+
+permissions:
+  contents: read
+
+jobs:
+  sign:
+    name: Sign and notarize ${{ matrix.arch }}
+    environment: macos-distribution
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { arch: x64, cpu: x86_64, suffix: x64, runner: macos-15-intel }
+          - { arch: arm64, cpu: aarch64, suffix: aarch64, runner: macos-15 }
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 120
+    env:
+      ARCH: ${{ matrix.arch }}
+      TRIPLE: ${{ matrix.cpu }}-apple-darwin
+      CARGO_TARGET_DIR: ${{ github.workspace }}/SFMCL-T/target
+    defaults:
+      run:
+        shell: bash
+        working-directory: SFMCL-T
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          architecture: ${{ matrix.arch }}
+      - name: Build the native application
+        run: |
+          rustup update stable && rustup default stable
+          node ../build.mjs dmg --arch "$ARCH" --check
+          npm ci
+          npm run tauri -- build --ci --no-bundle --target "$TRIPLE" -- --locked
+      - name: Sign the app and disk image, notarize and staple both
+        env:
+          APPLE_CERTIFICATE: ${{ secrets.APPLE_CERTIFICATE }}
+          APPLE_CERTIFICATE_PASSWORD: ${{ secrets.APPLE_CERTIFICATE_PASSWORD }}
+          APPLE_SIGNING_IDENTITY: 'Developer ID Application:'
+          APPLE_API_KEY: ${{ secrets.APPLE_API_KEY }}
+          APPLE_API_ISSUER: ${{ secrets.APPLE_API_ISSUER }}
+          APPLE_API_KEY_P8: ${{ secrets.APPLE_API_KEY_P8 }}
+          DMG_SUFFIX: ${{ matrix.suffix }}
+        run: |
+          : "${APPLE_CERTIFICATE:?missing Developer ID certificate}" "${APPLE_API_KEY:?missing key ID}"
+          : "${APPLE_API_ISSUER:?missing issuer ID}" "${APPLE_API_KEY_P8:?missing App Store Connect key}"
+          key=$(mktemp "$RUNNER_TEMP/sfmcl-notary-key.XXXXXX")
+          trap 'rm -f -- "$key"' EXIT
+          printf '%s\n' "$APPLE_API_KEY_P8" > "$key"
+          unset APPLE_API_KEY_P8
+          export APPLE_API_KEY_PATH="$key"
+
+          # Tauri signs and staples the application before it builds and signs the DMG.
+          node node_modules/@tauri-apps/cli/tauri.js bundle --ci --target "$TRIPLE" --bundles dmg
+          product=$(node -p "require('./src-tauri/tauri.conf.json').productName")
+          version=$(node -p "require('./src-tauri/tauri.conf.json').version")
+          dmg="$CARGO_TARGET_DIR/$TRIPLE/release/bundle/dmg/${product}_${version}_${DMG_SUFFIX}.dmg"
+          result="$RUNNER_TEMP/notarization.json"
+          xcrun notarytool submit "$dmg" --key "$key" --key-id "$APPLE_API_KEY" \
+            --issuer "$APPLE_API_ISSUER" --wait --output-format json > "$result"
+          jq '{id, status, message}' "$result"
+          jq -e '.status == "Accepted"' "$result" > /dev/null
+          xcrun stapler staple "$dmg"
+          xcrun stapler validate "$dmg"
+
+          mkdir -p "$RUNNER_TEMP/candidate"
+          name="${product}_v${version}_macos_${ARCH}.dmg"
+          cp "$dmg" "$RUNNER_TEMP/candidate/$name"
+          (cd "$RUNNER_TEMP/candidate" && shasum -a 256 "$name" > "$name.sha256")
+      - uses: actions/upload-artifact@v4
+        with:
+          name: macos-candidate-${{ matrix.arch }}
+          path: ${{ runner.temp }}/candidate/
+          compression-level: 0
+          if-no-files-found: error
+          overwrite: true
+
+  verify:
+    name: Verify distribution on a fresh Mac (${{ matrix.arch }})
+    needs: sign
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { arch: x64, runner: macos-15-intel }
+          - { arch: arm64, runner: macos-15 }
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          name: macos-candidate-${{ matrix.arch }}
+          path: release
+      - name: Check the downloaded DMG, Developer ID, tickets and Gatekeeper
+        id: gatekeeper
+        shell: bash
+        env:
+          APPLE_TEAM_ID: ${{ vars.APPLE_TEAM_ID }}
+          ARCH: ${{ matrix.arch }}
+        run: bash SFMCL-T/scripts/check-native-bundles.sh "$ARCH" "" --distribution
+      - uses: actions/upload-artifact@v4
+        with:
+          name: SFMCL-T-macos-${{ matrix.arch }}-verified
+          path: |
+            ${{ steps.gatekeeper.outputs.dmg }}
+            ${{ steps.gatekeeper.outputs.dmg }}.sha256
+          compression-level: 0
+          if-no-files-found: error
+          overwrite: true

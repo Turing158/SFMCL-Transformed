@@ -89,19 +89,7 @@ impl OwnedProcess {
         let rpc = format!("127.0.0.1:{rpc}");
         Self::launch(
             executable,
-            &[
-                "-c",
-                "-",
-                "--disable-env-parsing",
-                "-r",
-                &rpc,
-                "--rpc-portal-whitelist",
-                "127.0.0.1/32",
-                "--console-log-level",
-                "off",
-                "--file-log-level",
-                "off",
-            ],
+            &super::engine::process_args(&rpc),
             executable.parent().context("组件目录无效")?,
             config.as_bytes(),
             false,

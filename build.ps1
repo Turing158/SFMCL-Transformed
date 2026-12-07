@@ -1,7 +1,7 @@
 #requires -Version 5.1
 <#
 .SYNOPSIS
-Build Windows x64/x86 installer, single, or both packages.
+Build Windows packages or dispatch to the native Linux/macOS packaging entry.
 .EXAMPLE
 .\build.ps1 installer
 .EXAMPLE
@@ -12,15 +12,27 @@ Build Windows x64/x86 installer, single, or both packages.
 [CmdletBinding()]
 param(
     [Parameter(Position = 0)]
-    [ValidateSet('installer', 'single', 'all')]
+    [ValidateSet('installer', 'single', 'all', 'deb', 'dmg')]
     [string]$Mode = 'all',
-    [ValidateSet('x64', 'x86', 'all')]
+    [ValidateSet('x64', 'x86', 'all', 'arm64')]
     [string]$Architecture = 'all',
     [switch]$NoExeCompression,
     [switch]$InstallDependencies,
     [switch]$Check
 )
 $ErrorActionPreference = 'Stop'
+if ([Environment]::OSVersion.Platform -ne [PlatformID]::Win32NT) {
+    if ($NoExeCompression) { throw '-NoExeCompression applies only to Windows single-file builds.' }
+    $nativeArguments = @()
+    if ($Mode -ne 'all') { $nativeArguments += $Mode.ToLowerInvariant() }
+    if ($Architecture -ne 'all') { $nativeArguments += @('--arch', $Architecture.ToLowerInvariant()) }
+    if ($Check) { $nativeArguments += '--check' }
+    & node (Join-Path $PSScriptRoot 'build.mjs') @nativeArguments
+    exit $LASTEXITCODE
+}
+if ($Mode -notin @('all', 'installer', 'single') -or $Architecture -eq 'arm64') {
+    throw 'Windows supports installer, single or all for x64 and x86.'
+}
 $projectRoot = Join-Path $PSScriptRoot 'SFMCL-T'
 . (Join-Path $projectRoot 'scripts\windows-common.ps1')
 . (Join-Path $projectRoot 'scripts\compression.ps1')

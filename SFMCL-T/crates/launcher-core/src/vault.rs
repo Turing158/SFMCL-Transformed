@@ -1,4 +1,10 @@
 use anyhow::{Context, Result};
+#[cfg(any(not(windows), test))]
+mod native;
+#[cfg(not(windows))]
+use native::AccountFile;
+mod channels;
+pub use channels::import_channel;
 use serde::{Deserialize, Serialize};
 use std::{
     collections::HashMap,
@@ -23,7 +29,7 @@ pub struct LittleSkinTokens {
     pub refresh: String,
     pub expires_at: u64,
 }
-#[derive(Default, Serialize, Deserialize)]
+#[derive(Clone, Default, Serialize, Deserialize)]
 struct Secrets {
     tokens: HashMap<String, Tokens>,
     curseforge_key: String,
@@ -31,8 +37,42 @@ struct Secrets {
 pub struct Vault {
     path: PathBuf,
     service_directory: PathBuf,
-    secrets: Mutex<Secrets>,
+    accounts: Mutex<AccountFile>,
 }
+
+#[cfg(windows)]
+#[derive(Default)]
+struct AccountFile(Option<Secrets>);
+
+#[cfg(windows)]
+impl AccountFile {
+    fn load(&mut self, path: &Path) -> Result<&Secrets> {
+        if self.0.is_none() {
+            let secrets = match std::fs::read(path) {
+                Ok(bytes) => serde_json::from_slice(
+                    &unprotect(&bytes).context("当前 Windows 用户无法解密账号凭据")?,
+                )
+                .map_err(|_| anyhow::anyhow!("账号凭据内容无效"))?,
+                Err(e) if e.kind() == std::io::ErrorKind::NotFound => Secrets::default(),
+                Err(e) => return Err(e.into()),
+            };
+            self.0 = Some(secrets);
+        }
+        Ok(self.0.as_ref().expect("credentials loaded"))
+    }
+    fn read<T>(&mut self, path: &Path, query: impl FnOnce(&Secrets) -> T) -> Result<T> {
+        Ok(query(self.load(path)?))
+    }
+    fn update(&mut self, path: &Path, change: impl FnOnce(&mut Secrets) -> bool) -> Result<()> {
+        let mut next = self.load(path)?.clone();
+        if change(&mut next) {
+            crate::paths::atomic_write(path, &protect(&serde_json::to_vec(&next)?)?)?;
+            self.0 = Some(next);
+        }
+        Ok(())
+    }
+}
+
 impl Vault {
     pub fn open(dir: &Path) -> Result<Self> {
         let base = directories::BaseDirs::new().context("无法定位用户凭据目录")?;
@@ -46,63 +86,70 @@ impl Vault {
         service_directory: PathBuf,
     ) -> Result<Self> {
         let path = dir.join("credentials.dat");
-        let secrets = if path.exists() {
-            serde_json::from_slice(&unprotect(&std::fs::read(&path)?)?)
-                .context("无法读取当前系统用户的凭据")?
-        } else {
-            Secrets::default()
-        };
         Ok(Self {
             path,
             service_directory,
-            secrets: Mutex::new(secrets),
+            accounts: Mutex::default(),
         })
     }
+    /// Older callers only distinguish available and absent credentials.
     pub fn get(&self, id: &str) -> Option<Tokens> {
-        self.secrets
+        self.try_get(id).ok().flatten()
+    }
+    pub fn try_get(&self, id: &str) -> Result<Option<Tokens>> {
+        self.read(|secrets| secrets.tokens.get(id).cloned())
+    }
+    fn read<T>(&self, query: impl FnOnce(&Secrets) -> T) -> Result<T> {
+        self.accounts
             .lock()
             .unwrap_or_else(|e| e.into_inner())
-            .tokens
-            .get(id)
-            .cloned()
+            .read(&self.path, query)
+    }
+    pub(crate) fn verify(&self) -> Result<()> {
+        self.read(|_| ())
     }
     pub fn put(&self, id: &str, tokens: Tokens) -> Result<()> {
-        let mut s = self.secrets.lock().unwrap_or_else(|e| e.into_inner());
-        s.tokens.insert(id.into(), tokens);
-        self.save(&s)
+        self.update(|next| {
+            next.tokens.insert(id.into(), tokens);
+            true
+        })
     }
     pub fn remove(&self, id: &str) -> Result<()> {
-        let mut s = self.secrets.lock().unwrap_or_else(|e| e.into_inner());
-        s.tokens.remove(id);
-        self.save(&s)
+        self.update(|next| next.tokens.remove(id).is_some())
+    }
+    fn update(&self, change: impl FnOnce(&mut Secrets) -> bool) -> Result<()> {
+        self.accounts
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .update(&self.path, change)
     }
     pub(crate) fn curseforge_key(&self) -> Result<String> {
         let environment = crate::brand::environment("CURSEFORGE_API_KEY")
             .and_then(|value| value.into_string().ok());
-        let legacy = self
-            .secrets
-            .lock()
-            .unwrap_or_else(|e| e.into_inner())
-            .curseforge_key
-            .clone();
-        resolve_curseforge_key(environment.as_deref(), &legacy, || {
-            // Shared by this user's development and installed profiles, outside
-            // the repository, application bundle and webview asset scopes.
-            let base = directories::BaseDirs::new().context("无法定位用户凭据目录")?;
-            let key = read_service_key(
-                &base
-                    .data_local_dir()
-                    .join("SFMCL-T/service-credentials/curseforge.dat"),
-            )?;
-            if !key.is_empty() {
-                return Ok(key);
-            }
-            read_service_key(
-                &base
-                    .data_local_dir()
-                    .join("TMCL/service-credentials/curseforge.dat"),
-            )
-        })
+        resolve_curseforge_key(
+            environment.as_deref(),
+            || {
+                #[cfg(windows)]
+                return self.read(|s| s.curseforge_key.clone());
+                #[cfg(not(windows))]
+                Ok(String::new())
+            },
+            || {
+                // Shared by this user's development and installed profiles, outside
+                // the repository, application bundle and webview asset scopes.
+                let key = read_service_key(&self.service_directory.join("curseforge.dat"))?;
+                #[cfg(windows)]
+                if key.is_empty() {
+                    let base = directories::BaseDirs::new().context("无法定位用户凭据目录")?;
+                    return read_service_key(
+                        &base
+                            .data_local_dir()
+                            .join("TMCL/service-credentials/curseforge.dat"),
+                    );
+                }
+                Ok(key)
+            },
+        )
     }
     pub(crate) fn littleskin_client_id(&self) -> Result<String> {
         let client_id = read_service_key(&self.service_directory.join("littleskin.dat"))?;
@@ -111,25 +158,24 @@ impl Vault {
         }
         Ok(client_id)
     }
-    fn save(&self, secrets: &Secrets) -> Result<()> {
-        crate::paths::atomic_write(&self.path, &protect(&serde_json::to_vec(secrets)?)?)
-    }
 }
 
 fn resolve_curseforge_key(
     environment: Option<&str>,
-    legacy: &str,
+    legacy: impl FnOnce() -> Result<String>,
     service_key: impl FnOnce() -> Result<String>,
 ) -> Result<String> {
     if let Some(key) = environment.map(str::trim).filter(|key| !key.is_empty()) {
         return Ok(key.to_owned());
     }
+    let legacy = legacy()?;
     if !legacy.trim().is_empty() {
         return Ok(legacy.trim().to_owned());
     }
     service_key()
 }
 
+#[cfg(windows)]
 fn read_service_key(path: &Path) -> Result<String> {
     let encrypted = match std::fs::read(path) {
         Ok(bytes) => bytes,
@@ -140,6 +186,19 @@ fn read_service_key(path: &Path) -> Result<String> {
     let plaintext = unprotect(&encrypted)?;
     let key = std::str::from_utf8(&plaintext).map_err(|_| anyhow::anyhow!("无法读取渠道凭据"))?;
     Ok(key.trim().to_owned())
+}
+
+#[cfg(not(windows))]
+fn read_service_key(path: &Path) -> Result<String> {
+    let channel = path
+        .file_stem()
+        .and_then(|s| s.to_str())
+        .context("渠道名称无效")?;
+    match native::entry(native::CHANNEL_SERVICE, channel)?.get_password() {
+        Ok(value) => Ok(value.trim().to_owned()),
+        Err(keyring::Error::NoEntry) => Ok(String::new()),
+        Err(error) => Err(native::keyring_error(error)),
+    }
 }
 
 pub(crate) fn playtogether_api_url() -> Result<String> {
@@ -156,7 +215,7 @@ fn read_playtogether_api_url(path: &Path) -> Result<String> {
     struct Configuration {
         api_url: String,
     }
-    let plaintext = read_service_key(path).map_err(|_| anyhow::anyhow!("无法读取SFMCL联机配置"))?;
+    let plaintext = read_service_key(path).context("无法读取SFMCL联机配置")?;
     anyhow::ensure!(
         !plaintext.is_empty(),
         "此启动器尚未配置SFMCL联机，请联系维护者"
@@ -221,18 +280,57 @@ pub(crate) fn protect(bytes: &[u8]) -> Result<Vec<u8>> {
 fn unprotect(bytes: &[u8]) -> Result<Vec<u8>> {
     crypt(bytes, false)
 }
-#[cfg(not(windows))]
-fn protect(_: &[u8]) -> Result<Vec<u8>> {
-    anyhow::bail!("当前版本的凭据存储需要 Windows DPAPI")
-}
-#[cfg(not(windows))]
-fn unprotect(_: &[u8]) -> Result<Vec<u8>> {
-    anyhow::bail!("当前版本的凭据存储需要 Windows DPAPI")
+
+#[cfg(test)]
+#[test]
+fn removing_an_offline_account_without_tokens_does_not_create_a_vault() {
+    let dir = tempfile::tempdir().unwrap();
+    let vault = Vault::open(dir.path()).unwrap();
+    vault.remove("offline").unwrap();
+    assert!(!vault.path.exists());
 }
 
 #[cfg(all(test, windows))]
 mod tests {
     use super::*;
+
+    #[test]
+    fn failed_token_rotation_and_removal_keep_the_last_persisted_token() {
+        let dir = tempfile::tempdir().unwrap();
+        let vault = Vault::open(dir.path()).unwrap();
+        let sample = |token: &str| Tokens {
+            access: token.into(),
+            ..Default::default()
+        };
+        vault.put("account", sample("old")).unwrap();
+        let saved = dir.path().join("backup.dat");
+        std::fs::rename(&vault.path, &saved).unwrap();
+        std::fs::create_dir(&vault.path).unwrap();
+        assert!(vault.put("account", sample("new")).is_err());
+        assert!(vault.put("new account", sample("new")).is_err());
+        assert!(vault.remove("account").is_err());
+        assert_eq!(vault.get("account").unwrap().access, "old");
+        assert!(vault.get("new account").is_none());
+        std::fs::remove_dir(&vault.path).unwrap();
+        std::fs::rename(saved, &vault.path).unwrap();
+        assert_eq!(
+            Vault::open(dir.path())
+                .unwrap()
+                .get("account")
+                .unwrap()
+                .access,
+            "old"
+        );
+        vault.put("account", sample("new")).unwrap();
+        assert_eq!(
+            Vault::open(dir.path())
+                .unwrap()
+                .get("account")
+                .unwrap()
+                .access,
+            "new"
+        );
+    }
 
     #[test]
     fn official_multiplayer_configuration_is_encrypted_and_reloadable() {
@@ -293,15 +391,17 @@ mod tests {
     #[test]
     fn empty_environment_falls_back_without_overriding_legacy_credentials() {
         assert_eq!(
-            resolve_curseforge_key(Some("  "), "", || Ok("service".into())).unwrap(),
+            resolve_curseforge_key(Some("  "), || Ok(String::new()), || Ok("service".into()))
+                .unwrap(),
             "service"
         );
         assert_eq!(
-            resolve_curseforge_key(Some(" override "), "legacy", || panic!("unused")).unwrap(),
+            resolve_curseforge_key(Some(" override "), || panic!("unused"), || panic!("unused"))
+                .unwrap(),
             "override"
         );
         assert_eq!(
-            resolve_curseforge_key(None, " legacy ", || panic!("unused")).unwrap(),
+            resolve_curseforge_key(None, || Ok(" legacy ".into()), || panic!("unused")).unwrap(),
             "legacy"
         );
     }

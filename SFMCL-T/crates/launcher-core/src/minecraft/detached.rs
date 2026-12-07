@@ -6,7 +6,7 @@ use crate::{
     config::Settings,
     downloads::Status,
     jobs::{Job, JobSnapshot, Jobs},
-    paths::{atomic_write, minecraft_root, safe_join},
+    paths::{atomic_write, safe_join},
 };
 use anyhow::{bail, ensure, Context, Result};
 use serde::{Deserialize, Serialize};
@@ -20,6 +20,9 @@ use std::{
 };
 use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
 
+#[cfg(unix)]
+mod unix;
+
 const BOOTSTRAP: &str = "--sfmcl-game-bootstrap";
 const HOST: &str = "--sfmcl-game-host";
 const READY: &str = "SFMCL_GAME_READY ";
@@ -30,6 +33,9 @@ pub(crate) struct Identity {
     pub(crate) pid: u32,
     pub(crate) created: u64,
     executable: PathBuf,
+    #[cfg(target_os = "linux")]
+    #[serde(default)]
+    image: Option<unix::LinuxImage>,
 }
 
 #[derive(Serialize, Deserialize)]
@@ -45,6 +51,10 @@ struct Request {
 
 #[derive(Clone, Serialize, Deserialize)]
 struct State {
+    #[serde(default)]
+    directory: PathBuf,
+    #[serde(default)]
+    log_path: PathBuf,
     host: Identity,
     game: Option<Identity>,
     snapshot: JobSnapshot,
@@ -80,7 +90,6 @@ fn hello(value: Hello) -> Result<()> {
 }
 
 fn command(mode: &str, executable: &Path) -> std::process::Command {
-    use std::os::windows::process::CommandExt;
     let mut command = std::process::Command::new(executable);
     #[cfg(not(test))]
     command.arg(mode);
@@ -92,8 +101,16 @@ fn command(mode: &str, executable: &Path) -> std::process::Command {
             "--nocapture",
         ])
         .env("SFMCL_T_TEST_GAME_HELPER", mode);
+    #[cfg(windows)]
+    {
+        use std::os::windows::process::CommandExt;
+        command.creation_flags(0x08000000);
+    }
+    #[cfg(unix)]
+    if mode == HOST {
+        unix::detach_session(&mut command);
+    }
     command
-        .creation_flags(0x08000000)
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
         .stderr(Stdio::null());
@@ -103,6 +120,7 @@ fn command(mode: &str, executable: &Path) -> std::process::Command {
 // Give the background process a distinct executable name in Task Manager.
 // Hard links avoid duplicating the launcher; a copy supports game data on a
 // different volume. Versioned names let an existing game outlive an app update.
+#[cfg(windows)]
 fn host_executable(data: &Path) -> Result<PathBuf> {
     let executable = std::env::current_exe()?;
     let metadata = fs::metadata(&executable)?;
@@ -158,12 +176,17 @@ fn host_executable(data: &Path) -> Result<PathBuf> {
 }
 
 fn bootstrap(request: &Request) -> Result<()> {
+    #[cfg(windows)]
     let data = request
         .session
         .parent()
         .and_then(Path::parent)
         .context("游戏会话路径无效")?;
-    let mut host = command(HOST, &host_executable(data)?).spawn()?;
+    #[cfg(windows)]
+    let executable = host_executable(data)?;
+    #[cfg(unix)]
+    let executable = unix::host_executable()?;
+    let mut host = command(HOST, &executable).spawn()?;
     {
         let mut input = host.stdin.take().context("无法传递游戏参数")?;
         input.write_all(&serde_json::to_vec(request)?)?;
@@ -189,7 +212,10 @@ fn bootstrap(request: &Request) -> Result<()> {
 /// Must run before the desktop app creates any window or WebView.
 pub fn run_helper() -> bool {
     #[cfg(not(test))]
-    let mode = std::env::args().nth(1).unwrap_or_default();
+    let mode = std::env::args_os()
+        .nth(1)
+        .and_then(|arg| arg.into_string().ok())
+        .unwrap_or_default();
     #[cfg(test)]
     let mode = std::env::var("SFMCL_T_TEST_GAME_HELPER").unwrap_or_default();
     if mode != BOOTSTRAP && mode != HOST {
@@ -220,7 +246,7 @@ pub fn run_helper() -> bool {
             "游戏会话路径不匹配"
         );
         safe_join(
-            &minecraft_root(Path::new(&context.directory)),
+            &context.minecraft_root(),
             format!("versions/{}", context.version_id),
         )?;
         if mode == BOOTSTRAP {
@@ -247,7 +273,7 @@ async fn host(request: Request) -> Result<()> {
         .launch
         .as_ref()
         .context("缺少游戏运行信息")?;
-    let root = minecraft_root(Path::new(&context.directory));
+    let root = context.minecraft_root();
     let lock_path = safe_join(
         &root,
         format!(".tmcl/locks/launch-{}.lock", context.version_id),
@@ -265,6 +291,8 @@ async fn host(request: Request) -> Result<()> {
     let job = jobs.restore_launch(request.snapshot);
     let identity = Identity::read(std::process::id())?;
     let mut state = State {
+        directory: request.directory.clone(),
+        log_path: request.directory.join("logs/latest.log"),
         host: identity.clone(),
         game: None,
         snapshot: job.snapshot(),
@@ -316,6 +344,12 @@ async fn host(request: Request) -> Result<()> {
                     job.command_cancel.cancel();
                 }
                 state.snapshot = job.snapshot();
+                #[cfg(unix)]
+                if state.snapshot.launch.as_ref().is_some_and(|launch| launch.running) {
+                    if let Some(current) = state.game.as_ref().and_then(Identity::current_instance) {
+                        state.game = Some(current);
+                    }
+                }
                 publish(&request.session, &state, &mut previous)?;
             }
         }
@@ -375,7 +409,14 @@ pub async fn run_game(
     events: Option<LaunchEvents>,
 ) -> Result<i32> {
     let session = data.join("game-processes").join(&job.snapshot().id);
-    fs::create_dir_all(&session)?;
+    let mut directories = fs::DirBuilder::new();
+    directories.recursive(true);
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::DirBuilderExt;
+        directories.mode(0o700);
+    }
+    directories.create(&session)?;
     let mut pending = PendingLaunch {
         session: session.clone(),
         committed: false,
@@ -459,6 +500,8 @@ async fn monitor(
     let mut cancellation_sent = false;
     let mut command_cancellation_sent = false;
     loop {
+        let state = read_state(&session)?;
+        ensure!(state.host == identity, "游戏后台进程身份发生变化");
         if job.cancel.is_cancelled() && !cancellation_sent {
             atomic_write(&session.join("cancel"), b"")?;
             cancellation_sent = true;
@@ -467,8 +510,6 @@ async fn monitor(
             atomic_write(&session.join("stop-command"), b"")?;
             command_cancellation_sent = true;
         }
-        let state = read_state(&session)?;
-        ensure!(state.host == identity, "游戏后台进程身份发生变化");
         let status = state.snapshot.status;
         let error = state.snapshot.error.clone();
         job.sync_launch(state.snapshot);
@@ -531,9 +572,9 @@ pub fn recover(data: &Path, settings: &Settings, jobs: &Arc<Jobs>) -> Result<Vec
             || session
                 .file_name()
                 .is_none_or(|name| name != state.snapshot.id.as_str())
-            || settings
+            || !settings
                 .registered_game_root(Path::new(&context.directory))
-                .is_err()
+                .is_ok_and(|root| root == context.minecraft_root())
         {
             continue;
         }
@@ -559,6 +600,7 @@ pub fn recover(data: &Path, settings: &Settings, jobs: &Arc<Jobs>) -> Result<Vec
 }
 
 impl Identity {
+    #[cfg(windows)]
     fn read(pid: u32) -> Result<Self> {
         use std::os::windows::io::{AsRawHandle, FromRawHandle, OwnedHandle};
         use windows_sys::Win32::{Foundation::*, System::Threading::*};
@@ -601,10 +643,23 @@ impl Identity {
         }
     }
     pub(crate) fn alive(&self) -> bool {
-        Self::read(self.pid).is_ok_and(|identity| identity == *self)
+        Self::read(self.pid).is_ok_and(|current| {
+            // A package update can rename/unlink a running ELF. Its open inode and boot ID remain stable.
+            #[cfg(target_os = "linux")]
+            {
+                self.image.is_some()
+                    && self.image == current.image
+                    && self.created == current.created
+            }
+            #[cfg(not(target_os = "linux"))]
+            {
+                current == *self
+            }
+        })
     }
 }
 
+#[cfg(any(windows, target_os = "linux", target_os = "macos"))]
 pub(crate) fn live_game(data: &Path, id: &str) -> Option<Identity> {
     let state = read_state(&safe_join(data, format!("game-processes/{id}")).ok()?).ok()?;
     let game = state.game?;
@@ -618,9 +673,27 @@ pub(crate) fn live_game(data: &Path, id: &str) -> Option<Identity> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::paths::minecraft_root;
     use crate::{config::GameDirectory, jobs::LaunchContext};
 
     const TEST_LAUNCHER: &str = "test-launcher";
+
+    fn script<'a>(windows: &'a str, unix: &'a str) -> &'a str {
+        if cfg!(windows) {
+            windows
+        } else {
+            unix
+        }
+    }
+
+    fn cleanup_shell() -> super::super::commands::CommandShell {
+        use super::super::commands::CommandShell;
+        if cfg!(windows) {
+            CommandShell::Powershell
+        } else {
+            CommandShell::Sh
+        }
+    }
 
     struct Fixture {
         temp: tempfile::TempDir,
@@ -644,6 +717,7 @@ mod tests {
             let settings = Settings {
                 active_dir: directory.to_string_lossy().into(),
                 game_dirs: vec![GameDirectory {
+                    direct_root: false,
                     name: "test".into(),
                     path: directory.to_string_lossy().into(),
                 }],
@@ -658,6 +732,7 @@ mod tests {
                 &["游戏运行"],
             );
             job.set_launch_context(LaunchContext {
+                direct_root: false,
                 version_id: "test".into(),
                 game_version: "1.21.4".into(),
                 directory: self.settings.active_dir.clone(),
@@ -674,8 +749,17 @@ mod tests {
                     .path()
                     .join("game-processes")
                     .join(job.snapshot().id),
-                java: "powershell.exe".into(),
-                args: vec!["-NoProfile".into(), "-Command".into(), script.into()],
+                java: if cfg!(windows) {
+                    "powershell.exe"
+                } else {
+                    "/bin/sh"
+                }
+                .into(),
+                args: if cfg!(windows) {
+                    vec!["-NoProfile".into(), "-Command".into(), script.into()]
+                } else {
+                    vec!["-c".into(), script.into()]
+                },
                 directory: PathBuf::from(&self.settings.active_dir),
                 settings: self.settings.clone(),
                 snapshot: job.snapshot(),
@@ -805,6 +889,7 @@ mod tests {
         (task, job, receiver)
     }
 
+    #[cfg(windows)]
     #[tokio::test]
     async fn lan_port_follows_the_selected_live_game_or_latest_actual_start() {
         let fixture = Fixture::new("lan-port-");
@@ -889,7 +974,41 @@ mod tests {
     async fn game_survives_launcher_exit_and_reopened_launcher_can_manage_it() {
         let fixture = Fixture::new("survive-");
         let job = fixture.job(&Jobs::default());
-        let request = fixture.request(&job, "Write-Output 'before token-secret'; Start-Sleep -Milliseconds 1500; [Console]::Error.WriteLine('after token-secret'); Start-Sleep -Seconds 60");
+        let request = fixture.request(&job, script("Write-Output 'before token-secret'; Start-Sleep -Milliseconds 1500; [Console]::Error.WriteLine('after token-secret'); Start-Sleep -Seconds 60", "echo 'before token-secret'; while [ ! -f launcher-exited ]; do sleep 0.1; done; sleep 60 & echo $! > descendant.pid; echo 'after token-secret' >&2; wait"));
+        verify_recovery(&fixture, &job, request).await;
+    }
+
+    #[cfg(unix)]
+    #[tokio::test]
+    #[ignore = "requires JAVA_HOME with Java source-file support (11+)"]
+    async fn real_jvm_and_its_child_survive_launcher_exit_and_stop_together() {
+        let fixture = Fixture::new("jvm-survive-");
+        let job = fixture.job(&Jobs::default());
+        let mut request = fixture.request(&job, "");
+        let source = request.directory.join("RecoveryProbe.java");
+        fs::write(
+            &source,
+            r#"import java.nio.file.*;
+class RecoveryProbe {
+    public static void main(String[] args) throws Exception {
+        System.out.println("before token-secret");
+        while (!Files.exists(Path.of("launcher-exited"))) Thread.sleep(50);
+        Process child = new ProcessBuilder("sleep", "60").start();
+        Files.writeString(Path.of("descendant.pid"), Long.toString(child.pid()));
+        System.err.println("after token-secret");
+        child.waitFor();
+    }
+}"#,
+        )
+        .unwrap();
+        let java =
+            PathBuf::from(std::env::var_os("JAVA_HOME").expect("JAVA_HOME")).join("bin/java");
+        request.java = java.to_string_lossy().into_owned();
+        request.args = vec![source.to_string_lossy().into_owned()];
+        verify_recovery(&fixture, &job, request).await;
+    }
+
+    async fn verify_recovery(fixture: &Fixture, job: &Job, request: Request) {
         let session = request.session.clone();
         let mut launcher = tokio::process::Command::from(command(
             TEST_LAUNCHER,
@@ -921,6 +1040,7 @@ mod tests {
         .await
         .unwrap();
         assert!(Identity::read(launcher_pid).is_err());
+        fs::write(request.directory.join("launcher-exited"), b"").unwrap();
         let state = wait_state(&session, |state| {
             state
                 .snapshot
@@ -931,6 +1051,7 @@ mod tests {
         .await;
         assert!(state.host.alive());
         assert!(state.game.as_ref().unwrap().alive());
+        #[cfg(windows)]
         assert!(state
             .host
             .executable
@@ -943,7 +1064,28 @@ mod tests {
             .process(sysinfo::Pid::from_u32(state.host.pid))
             .unwrap();
         assert_ne!(host.parent().unwrap().as_u32(), launcher_pid);
+        #[cfg(windows)]
         assert!(system.process(host.parent().unwrap()).is_none());
+        #[cfg(unix)]
+        let descendant = {
+            assert_eq!(
+                unsafe { libc::getsid(state.host.pid as i32) },
+                state.host.pid as i32
+            );
+            let game = state.game.as_ref().unwrap();
+            assert_eq!(unsafe { libc::getpgid(game.pid as i32) }, game.pid as i32);
+            let pid = fs::read_to_string(state.directory.join("descendant.pid"))
+                .unwrap()
+                .trim()
+                .parse()
+                .unwrap();
+            assert_eq!(unsafe { libc::getpgid(pid as i32) }, game.pid as i32);
+            Identity::read(pid).unwrap()
+        };
+        assert_eq!(
+            state.log_path,
+            Path::new(&fixture.settings.active_dir).join("logs/latest.log")
+        );
         assert_eq!(
             system
                 .process(sysinfo::Pid::from_u32(state.game.as_ref().unwrap().pid))
@@ -976,17 +1118,23 @@ mod tests {
         assert!(reopened.running_launches().is_empty());
         assert_eq!(reopened.snapshots()[0].status, Status::Cancelled);
         assert!(!state.game.unwrap().alive());
+        #[cfg(unix)]
+        assert!(!descendant.alive());
     }
 
     #[tokio::test]
     async fn cleanup_outlives_launcher_and_completed_commands_are_not_replayed() {
         let fixture = Fixture::new("cleanup-survive-");
         let job = fixture.job(&Jobs::default());
-        let mut request = fixture.request(&job, "Start-Sleep -Milliseconds 800");
+        let mut request = fixture.request(&job, script("Start-Sleep -Milliseconds 800", "sleep 1"));
         request.settings.post_exit_command = super::super::commands::CommandSettings {
             enabled: true,
-            shell: super::super::commands::CommandShell::Powershell,
-            command: "Add-Content -LiteralPath 'cleanup.txt' -Value $env:SFMCL_SESSION_ID".into(),
+            shell: cleanup_shell(),
+            command: script(
+                "Add-Content -LiteralPath 'cleanup.txt' -Value $env:SFMCL_SESSION_ID",
+                "echo \"$SFMCL_SESSION_ID\" >> cleanup.txt",
+            )
+            .into(),
             ..Default::default()
         };
         let session = request.session.clone();
@@ -1057,11 +1205,11 @@ mod tests {
     async fn cancelled_game_runs_cleanup_under_version_lock_and_second_cancel_stops_command() {
         let fixture = Fixture::new("cleanup-stop-");
         let job = fixture.job(&Jobs::default());
-        let mut request = fixture.request(&job, "Start-Sleep -Seconds 30");
+        let mut request = fixture.request(&job, script("Start-Sleep -Seconds 30", "sleep 30; :"));
         request.settings.post_exit_command = super::super::commands::CommandSettings {
             enabled: true,
-            shell: super::super::commands::CommandShell::Powershell,
-            command: "Set-Content -LiteralPath 'cleanup-started.txt' -Value 'ready'; Start-Sleep -Seconds 30".into(),
+            shell: cleanup_shell(),
+            command: script("Set-Content -LiteralPath 'cleanup-started.txt' -Value 'ready'; Start-Sleep -Seconds 30", "echo ready > cleanup-started.txt; sleep 30").into(),
             ..Default::default()
         };
         let (task, job, mut events) = start(request).await;
@@ -1122,13 +1270,23 @@ mod tests {
         let mut fixture = Fixture::new("parallel-");
         fixture.settings.post_exit_command = super::super::commands::CommandSettings {
             enabled: true,
-            shell: super::super::commands::CommandShell::Powershell,
-            command: "Add-Content -LiteralPath 'sessions.txt' -Value $env:SFMCL_SESSION_ID".into(),
+            shell: cleanup_shell(),
+            command: script(
+                "Add-Content -LiteralPath 'sessions.txt' -Value $env:SFMCL_SESSION_ID",
+                "echo \"$SFMCL_SESSION_ID\" >> sessions.txt",
+            )
+            .into(),
             ..Default::default()
         };
         let jobs = Jobs::default();
-        let first = fixture.request(&fixture.job(&jobs), "Start-Sleep -Seconds 60");
-        let second = fixture.request(&fixture.job(&jobs), "Start-Sleep -Seconds 60");
+        let first = fixture.request(
+            &fixture.job(&jobs),
+            script("Start-Sleep -Seconds 60", "sleep 60; :"),
+        );
+        let second = fixture.request(
+            &fixture.job(&jobs),
+            script("Start-Sleep -Seconds 60", "sleep 60; :"),
+        );
         let second_session = second.session.clone();
         let (first_task, first_job, mut first_events) = start(first).await;
         let (second_task, second_job, mut second_events) = start(second).await;
@@ -1155,7 +1313,11 @@ mod tests {
             .unwrap()
             .unwrap()
             .is_err());
-        assert!(read_state(&second_session).unwrap().game.unwrap().alive());
+        wait_state(&second_session, |s| {
+            s.game.as_ref().is_some_and(Identity::alive)
+        })
+        .await;
+        assert!(!second_task.is_finished());
         assert!(lock.try_lock().is_err());
         second_job.cancel.cancel();
         assert!(tokio::time::timeout(Duration::from_secs(10), second_task)
@@ -1189,13 +1351,56 @@ mod tests {
         assert!(ids.contains(&second_job.snapshot().id.as_str()));
     }
 
+    #[cfg(unix)]
+    #[tokio::test]
+    async fn game_identity_follows_exec_in_the_same_process() {
+        let fixture = Fixture::new("exec-");
+        let directory = Path::new(&fixture.settings.active_dir);
+        fs::create_dir(directory.join("next")).unwrap();
+        fs::copy("/bin/sleep", directory.join("next/sleep")).unwrap();
+        let request = fixture.request(
+            &fixture.job(&Jobs::default()),
+            "echo ready; while [ ! -f replace ]; do sleep 0.1; done; exec ./next/sleep 60",
+        );
+        let session = request.session.clone();
+        let (task, job, _) = start(request).await;
+        let before = wait_state(&session, |s| {
+            s.snapshot.log.iter().any(|line| line == "ready")
+        })
+        .await
+        .game
+        .unwrap();
+        fs::write(directory.join("replace"), b"").unwrap();
+        let after = wait_state(&session, |s| {
+            s.game
+                .as_ref()
+                .is_some_and(|g| g.executable.ends_with("next/sleep"))
+        })
+        .await
+        .game
+        .unwrap();
+        assert_eq!((before.pid, before.created), (after.pid, after.created));
+        assert!(after.alive());
+        let mut stale = before;
+        stale.created += 1;
+        assert!(stale.current_instance().is_none());
+        job.cancel.cancel();
+        assert!(task.await.unwrap().is_err());
+        assert!(!after.alive());
+    }
+
     #[tokio::test]
     async fn short_lived_games_and_spawn_failure_report_correct_lifecycle() {
         let fixture = Fixture::new("exit-");
         for code in [0, 7] {
             let job = fixture.job(&Jobs::default());
-            let request =
-                fixture.request(&job, &format!("Write-Output 'quoted value'; exit {code}"));
+            let request = fixture.request(
+                &job,
+                &format!(
+                    "{}; exit {code}",
+                    script("Write-Output 'quoted value'", "echo 'quoted value'")
+                ),
+            );
             let (task, job, mut events) = start(request).await;
             let result = tokio::time::timeout(Duration::from_secs(15), task)
                 .await
@@ -1238,7 +1443,7 @@ mod tests {
     async fn cancellation_before_handover_does_not_leave_a_running_game() {
         let fixture = Fixture::new("cancel-start-");
         let job = fixture.job(&Jobs::default());
-        let request = fixture.request(&job, "Start-Sleep -Seconds 60");
+        let request = fixture.request(&job, script("Start-Sleep -Seconds 60", "sleep 60; :"));
         let session = request.session.clone();
         job.cancel.cancel();
         let (events, mut receiver) = tokio::sync::mpsc::unbounded_channel();
@@ -1269,6 +1474,8 @@ mod tests {
             .join("game-processes")
             .join(job.snapshot().id);
         let mut state = State {
+            directory: PathBuf::from(&fixture.settings.active_dir),
+            log_path: Path::new(&fixture.settings.active_dir).join("logs/latest.log"),
             host: Identity::read(std::process::id()).unwrap(),
             game: None,
             snapshot: job.snapshot(),

@@ -38,6 +38,7 @@ fn profile(root: &Path) -> PathBuf {
 }
 
 #[test]
+#[cfg_attr(not(windows), ignore = "requires a disposable system keyring")]
 fn backup_round_trip_verifies_credentials_binary_data_and_empty_directories() {
     let temp = tempfile::tempdir().unwrap();
     let source = profile(temp.path());
@@ -62,6 +63,7 @@ fn backup_round_trip_verifies_credentials_binary_data_and_empty_directories() {
 }
 
 #[test]
+#[cfg_attr(not(windows), ignore = "requires a disposable system keyring")]
 fn migration_is_verified_persistent_and_remaps_only_internal_paths() {
     let temp = tempfile::tempdir().unwrap();
     let source = profile(temp.path());
@@ -105,6 +107,7 @@ fn migration_is_verified_persistent_and_remaps_only_internal_paths() {
 }
 
 #[test]
+#[cfg_attr(not(windows), ignore = "requires a disposable system keyring")]
 fn migration_does_not_overwrite_existing_destinations_or_follow_nested_paths() {
     let temp = tempfile::tempdir().unwrap();
     let source = profile(temp.path());
@@ -125,6 +128,7 @@ fn migration_does_not_overwrite_existing_destinations_or_follow_nested_paths() {
 }
 
 #[test]
+#[cfg_attr(not(windows), ignore = "requires a disposable system keyring")]
 fn restore_remaps_paths_from_a_different_original_profile() {
     let temp = tempfile::tempdir().unwrap();
     let source = profile(temp.path());
@@ -161,6 +165,116 @@ fn handcrafted_zip(path: &Path, name: &str, checksum: &str) {
 }
 
 #[test]
+fn foreign_backup_offers_relogin_and_keeps_originals() {
+    use sha2::{Digest, Sha256};
+    let temp = tempfile::tempdir().unwrap();
+    let current = temp.path().join("current");
+    fs::create_dir(&current).unwrap();
+    fs::write(current.join("credentials.dat"), b"original-encrypted").unwrap();
+    let archive = temp.path().join("foreign.zip");
+    let source = if cfg!(windows) {
+        "/home/张 三/data"
+    } else {
+        "C:/Users/张 三/data"
+    };
+    let outside = if cfg!(windows) {
+        "/home/张 三/external"
+    } else {
+        "D:/external"
+    };
+    let internal = format!("{source}/games");
+    let config = json!({"activeDir":internal,"gameDirs":[{"path":internal,"name":"内置"},{"path":outside,"name":"外部"}],
+        "javaPaths":[outside],"downloadCacheDir":outside,"theme":"dark"});
+    let download = |id: &str, root: &str| {
+        json!({"id":id,"title":id,"root":root,"status":"paused","files":[],"steps":[],
+        "bytesPerSecond":0,"activeWorkers":0,"createdAt":0})
+        .to_string()
+        .into_bytes()
+    };
+    let rows = [
+        ("settings.json", config.to_string().into_bytes()),
+        ("credentials.dat", b"foreign-encrypted".to_vec()),
+        ("webview/Default/Cookies", b"foreign-session".to_vec()),
+        ("downloads/inside.json", download("inside", &internal)),
+        ("downloads/outside.json", download("outside", outside)),
+        (
+            "games/.minecraft/versions/demo/demo.json",
+            br#"{"id":"demo"}"#.to_vec(),
+        ),
+        (
+            "players.json",
+            br#"[{"uuid":"id","name":"Alex","online":true,"skin":"","slim":false}]"#.to_vec(),
+        ),
+    ];
+    let mut zip = zip::ZipWriter::new(File::create(&archive).unwrap());
+    let options = zip::write::SimpleFileOptions::default();
+    let mut files = vec![];
+    for (name, bytes) in rows {
+        zip.start_file(format!("data/{name}"), options).unwrap();
+        zip.write_all(&bytes).unwrap();
+        files.push(
+            json!({"path":name,"size":bytes.len(),"sha256":hex::encode(Sha256::digest(&bytes))}),
+        );
+    }
+    zip.start_file("sfmcl-t-backup.json", options).unwrap();
+    zip.write_all(
+        &serde_json::to_vec(
+            &json!({"format":"SFMCL-T-local-data","version":1,"sourceDir":source,
+        "createdAt":0,"directories":[],"files":files}),
+        )
+        .unwrap(),
+    )
+    .unwrap();
+    zip.finish().unwrap();
+    let before = fs::read(&archive).unwrap();
+    let info = inspect_for_restore(&archive).unwrap();
+    assert!(info.requires_login && info.foreign_paths);
+    let control = temp.path().join("control");
+    assert!(restore(&current, &archive, &control).is_err());
+    assert_eq!(
+        fs::read(current.join("credentials.dat")).unwrap(),
+        b"original-encrypted"
+    );
+    let mut obsolete = info.clone();
+    obsolete.manifest_digest.clear();
+    assert!(restore_from_preview(&current, &archive, &control, &obsolete).is_err());
+    assert_eq!(
+        fs::read(current.join("credentials.dat")).unwrap(),
+        b"original-encrypted"
+    );
+    let previous = restore_from_preview(&current, &archive, &control, &info).unwrap();
+    assert_eq!(
+        fs::read(previous.join("credentials.dat")).unwrap(),
+        b"original-encrypted"
+    );
+    assert!(!current.join("credentials.dat").exists());
+    assert!(!current.join("webview").exists());
+    assert_eq!(fs::read(&archive).unwrap(), before);
+    let restored: Settings =
+        serde_json::from_slice(&fs::read(current.join("settings.json")).unwrap()).unwrap();
+    assert_eq!(restored.game_dirs.len(), 1);
+    assert!(restored
+        .active_game_root()
+        .unwrap()
+        .join("versions/demo/demo.json")
+        .is_file());
+    assert!(restored.java_paths.is_empty() && restored.download_cache_dir.is_empty());
+    assert_eq!(restored.theme, "dark");
+    let downloads = current.join("downloads");
+    assert!(crate::downloads::DownloadManager::open(&downloads, 1).is_ok());
+    assert!(downloads.join("inside.json").is_file());
+    assert!(!downloads.join("outside.json").exists());
+    assert!(fs::read_dir(&downloads)
+        .unwrap()
+        .flatten()
+        .any(|e| e.path().join("outside.json").is_file()));
+    assert!(fs::read_to_string(current.join("players.json"))
+        .unwrap()
+        .contains("Alex"));
+}
+
+#[test]
+#[cfg_attr(not(windows), ignore = "requires a disposable system keyring")]
 fn corrupt_or_traversing_backups_never_replace_current_data() {
     let temp = tempfile::tempdir().unwrap();
     let source = profile(temp.path());
@@ -186,6 +300,7 @@ fn corrupt_or_traversing_backups_never_replace_current_data() {
 }
 
 #[test]
+#[cfg_attr(not(windows), ignore = "requires a disposable system keyring")]
 fn empty_or_unrecognized_archives_are_rejected_before_commit() {
     let temp = tempfile::tempdir().unwrap();
     let source = profile(temp.path());
@@ -198,6 +313,7 @@ fn empty_or_unrecognized_archives_are_rejected_before_commit() {
 }
 
 #[test]
+#[cfg_attr(not(windows), ignore = "requires a disposable system keyring")]
 fn interrupted_restore_recovers_the_original_before_startup() {
     let temp = tempfile::tempdir().unwrap();
     let source = profile(temp.path());
@@ -219,6 +335,7 @@ fn interrupted_restore_recovers_the_original_before_startup() {
 }
 
 #[test]
+#[cfg_attr(not(windows), ignore = "requires a disposable system keyring")]
 fn exclusive_profile_lock_prevents_two_instances_and_is_not_backed_up() {
     let temp = tempfile::tempdir().unwrap();
     let source = profile(temp.path());

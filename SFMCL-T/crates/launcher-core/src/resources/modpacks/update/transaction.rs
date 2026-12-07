@@ -246,9 +246,14 @@ pub fn commit(
 
 fn rollback(target: &Path, directory: &Path, journal: &Journal) -> Result<()> {
     let cancel = CancellationToken::new();
+    // Older backups may list native files regenerated on the next launch.
+    let changes = journal
+        .changes
+        .iter()
+        .filter(|change| !record::runtime_cache(&change.path));
     // Preflight every file before restoring any. A later user modification is
     // never silently overwritten by an old completed update's rollback.
-    for change in &journal.changes {
+    for change in changes.clone() {
         let current = record::hash(&safe_join(target, &change.path)?, &cancel)?;
         if current != change.before && current != change.after {
             bail!("文件已被修改，无法自动恢复：{}", change.path);
@@ -260,7 +265,7 @@ fn rollback(target: &Path, directory: &Path, journal: &Journal) -> Result<()> {
             bail!("备份文件缺失或损坏：{}", change.path);
         }
     }
-    for change in journal.changes.iter().rev() {
+    for change in changes.rev() {
         let dest = safe_join(target, &change.path)?;
         if record::hash(&dest, &cancel)? == change.before {
             continue;

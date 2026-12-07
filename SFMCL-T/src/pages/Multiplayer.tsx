@@ -110,7 +110,11 @@ export function Multiplayer() {
   const terracotta = service === "terracotta";
   const custom = service === "custom";
   const compactGuestRoom = inSession && !hosting && (official || terracotta);
-  const unsupported = terracotta && !!s.terracottaUnavailable;
+  const unavailable = terracotta
+    ? s.terracottaUnavailable
+    : s.componentUnavailable;
+  const unsupported = !!unavailable;
+  const connectionMode = s.tunnelUnavailable ? "shared" : mp.connectionMode;
   const canCreate =
     !locked &&
     !unsupported &&
@@ -118,7 +122,7 @@ export function Multiplayer() {
     (terracotta || usingHostGame
       ? !!hostContext?.running
       : !!version && !!player);
-  const needsTunnel = custom && hosting && mp.connectionMode === "tunnel";
+  const needsTunnel = custom && hosting && connectionMode === "tunnel";
   const componentsReady = terracotta
     ? s.terracottaReady
     : s.componentReady && (!needsTunnel || s.tunnelReady);
@@ -153,7 +157,7 @@ export function Multiplayer() {
     !inSession,
   );
   const roomContent = useTabContentTransition(hosting ? 0 : 1, !inSession);
-  const usingSharedNode = custom && mp.connectionMode === "shared";
+  const usingSharedNode = custom && connectionMode === "shared";
   const hostVersion =
     hostContext &&
     app.versions.find(
@@ -258,7 +262,7 @@ export function Multiplayer() {
             : mp.statusUnavailable
               ? "联机状态暂不可用"
               : unsupported
-                ? s.terracottaUnavailable
+                ? unavailable
                 : s.state === "idle"
                   ? componentsReady
                     ? "组件已就绪"
@@ -268,7 +272,7 @@ export function Multiplayer() {
         {mp.loading && !mp.statusUnavailable && (
           <small>正在读取组件状态…</small>
         )}
-        {!mp.loading && !mp.statusUnavailable && (
+        {!mp.loading && !mp.statusUnavailable && !unsupported && (
           <div className="multiplayer-component-list" aria-label="联机组件">
             <Badge
               className={primaryReady ? "completed" : "failed"}
@@ -742,7 +746,7 @@ export function Multiplayer() {
                         </label>
                         <div
                           className="multiplayer-connection-row"
-                          data-mode={mp.connectionMode}
+                          data-mode={connectionMode}
                         >
                           <div className="multiplayer-node-input">
                             {usingSharedNode && (
@@ -765,7 +769,7 @@ export function Multiplayer() {
                           </div>
                           <Select
                             id={`${id}-connection-mode`}
-                            value={mp.connectionMode}
+                            value={connectionMode}
                             onValueChange={(value) =>
                               mp.setConnectionMode(value as "tunnel" | "shared")
                             }
@@ -773,7 +777,10 @@ export function Multiplayer() {
                             aria-describedby={`${id}-server-help`}
                             animateValue
                           >
-                            <option value="tunnel">
+                            <option
+                              value="tunnel"
+                              disabled={!!s.tunnelUnavailable}
+                            >
                               Cloudflare Tunnel + 本机EasyTier
                             </option>
                             <option value="shared">共享EasyTier节点</option>
@@ -784,6 +791,9 @@ export function Multiplayer() {
                             ? "支持 tcp://主机:端口、udp://主机:端口 或 wss://主机[:端口]（默认 443），使用指定的 EasyTier 共享节点。"
                             : "自动创建 Cloudflare Tunnel，连接本机 EasyTier 节点。"}
                         </small>
+                        {s.tunnelUnavailable && (
+                          <small>{s.tunnelUnavailable}</small>
+                        )}
                       </div>
                     )}
                     <div className="multiplayer-submit">
@@ -862,10 +872,10 @@ export function Multiplayer() {
                         <MultiplayerInviteInput
                           id={`${id}-invitation`}
                           value={mp.invitation}
-                          disabled={preparing || mp.busy}
+                          disabled={preparing || mp.busy || unsupported}
                           onValueChange={mp.changeInvitation}
                           onSubmit={() => {
-                            if (!locked && mp.invitation.trim()) {
+                            if (!locked && !unsupported && mp.invitation.trim()) {
                               if (mp.preview && player)
                                 void mp.action("multiplayer.official.join", {
                                   invitation: mp.invitation,
@@ -878,7 +888,7 @@ export function Multiplayer() {
                         <Textarea
                           id={`${id}-invitation`}
                           value={mp.invitation}
-                          disabled={preparing}
+                          disabled={preparing || unsupported}
                           onChange={(event) =>
                             mp.changeInvitation(event.target.value)
                           }
@@ -916,7 +926,7 @@ export function Multiplayer() {
                         <Button
                           className="multiplayer-room-action"
                           primary
-                          disabled={locked || !player}
+                          disabled={locked || unsupported || !player}
                           onClick={() =>
                             void mp.action(
                               official
@@ -939,7 +949,7 @@ export function Multiplayer() {
                         <Button
                           className="multiplayer-room-action"
                           primary
-                          disabled={locked || !mp.invitation.trim()}
+                          disabled={locked || unsupported || !mp.invitation.trim()}
                           onClick={() => void mp.inspect()}
                         >
                           {mp.inspecting ? (

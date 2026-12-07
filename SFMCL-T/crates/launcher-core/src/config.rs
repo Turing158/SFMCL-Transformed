@@ -76,6 +76,45 @@ pub struct Settings {
 pub struct GameDirectory {
     pub name: String,
     pub path: String,
+    // Older records always name an outer folder or a literal .minecraft folder.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub direct_root: bool,
+}
+
+impl GameDirectory {
+    pub fn minecraft_root(&self) -> PathBuf {
+        crate::paths::resolve_game_directory(Path::new(&self.path), self.direct_root)
+    }
+}
+
+fn package_game_directory() -> GameDirectory {
+    let base = directories::BaseDirs::new();
+    let portable = if cfg!(all(windows, feature = "single-file")) {
+        std::env::current_exe()
+            .ok()
+            .and_then(|exe| exe.parent().map(Path::to_path_buf))
+    } else {
+        None
+    };
+    let directory = portable.or_else(|| {
+        base.as_ref().map(|base| {
+            if cfg!(target_os = "linux") {
+                base.home_dir().to_owned()
+            } else if cfg!(target_os = "macos") {
+                base.data_dir().join("minecraft")
+            } else {
+                base.data_dir().to_owned()
+            }
+        })
+    });
+    GameDirectory {
+        name: "默认游戏目录".into(),
+        direct_root: cfg!(target_os = "macos") && directory.is_some(),
+        path: directory
+            .unwrap_or_else(|| PathBuf::from("."))
+            .to_string_lossy()
+            .into_owned(),
+    }
 }
 
 fn existing_onboarding_version() -> u32 {
@@ -84,24 +123,12 @@ fn existing_onboarding_version() -> u32 {
 
 impl Default for Settings {
     fn default() -> Self {
-        let executable_dir = if cfg!(feature = "single-file") {
-            std::env::current_exe()
-                .ok()
-                .and_then(|exe| exe.parent().map(Path::to_path_buf))
-        } else {
-            None
-        };
-        let default_dir = executable_dir
-            .or_else(|| directories::BaseDirs::new().map(|d| d.data_dir().to_path_buf()))
-            .unwrap_or_else(|| PathBuf::from("."));
-        let path = default_dir.to_string_lossy().into_owned();
+        let directory = package_game_directory();
+        let path = directory.path.clone();
         Self {
             schema_version: 1,
             onboarding_version: 0,
-            game_dirs: vec![GameDirectory {
-                name: "默认游戏目录".into(),
-                path: path.clone(),
-            }],
+            game_dirs: vec![directory],
             active_dir: path,
             active_version: String::new(),
             active_player: String::new(),
@@ -160,10 +187,29 @@ impl Default for Settings {
     }
 }
 
+pub fn default_download_cache_directory(data_directory: &Path) -> PathBuf {
+    #[cfg(any(target_os = "linux", target_os = "macos"))]
+    if let Some(base) = directories::BaseDirs::new() {
+        return unix_download_cache_directory(data_directory, base.data_dir(), base.cache_dir());
+    }
+    data_directory.join("downloads").join("cache")
+}
+
+#[cfg(any(target_os = "linux", target_os = "macos", test))]
+fn unix_download_cache_directory(profile: &Path, data: &Path, cache: &Path) -> PathBuf {
+    let local = profile.join("downloads/cache");
+    let app_id = "com.sfmcl-t.minecraft-launcher";
+    if profile == data.join(app_id) && !local.exists() {
+        cache.join(app_id).join("downloads")
+    } else {
+        local
+    }
+}
+
 impl Settings {
     pub fn download_cache_directory(&self, data_directory: &Path) -> PathBuf {
         if self.download_cache_dir.is_empty() {
-            data_directory.join("downloads").join("cache")
+            default_download_cache_directory(data_directory)
         } else {
             PathBuf::from(&self.download_cache_dir)
         }
@@ -177,16 +223,22 @@ impl Settings {
     }
 
     pub fn registered_game_root(&self, directory: &Path) -> Result<PathBuf> {
-        let root = minecraft_root(directory);
-        if !directory.is_absolute()
-            || !self
-                .game_dirs
-                .iter()
-                .any(|entry| minecraft_root(Path::new(&entry.path)) == root)
-        {
+        if !directory.is_absolute() {
             bail!("请先添加目标游戏目录");
         }
-        Ok(root)
+        if let Some(entry) = self
+            .game_dirs
+            .iter()
+            .find(|e| Path::new(&e.path) == directory)
+        {
+            return Ok(entry.minecraft_root());
+        }
+        let root = minecraft_root(directory);
+        self.game_dirs
+            .iter()
+            .map(GameDirectory::minecraft_root)
+            .find(|registered| registered == directory || *registered == root)
+            .context("请先添加目标游戏目录")
     }
 
     pub fn validate(&self) -> Result<()> {
@@ -364,6 +416,7 @@ pub fn import_legacy(value: &Value, base: &Path) -> Settings {
                     base.join(path)
                 };
                 Some(GameDirectory {
+                    direct_root: false,
                     name: d["Name"].as_str().unwrap_or("导入目录").into(),
                     path: path.to_string_lossy().into_owned(),
                 })
@@ -497,17 +550,20 @@ mod tests {
     }
     #[test]
     fn fresh_settings_use_the_package_default_game_directory() {
-        let expected = if cfg!(feature = "single-file") {
+        let base = directories::BaseDirs::new().unwrap();
+        let expected = if cfg!(all(windows, feature = "single-file")) {
             std::env::current_exe()
                 .unwrap()
                 .parent()
                 .unwrap()
                 .to_path_buf()
+        } else if cfg!(target_os = "linux") {
+            base.home_dir().to_owned()
+        } else if cfg!(target_os = "macos") {
+            base.home_dir()
+                .join("Library/Application Support/minecraft")
         } else {
-            directories::BaseDirs::new()
-                .unwrap()
-                .data_dir()
-                .to_path_buf()
+            base.data_dir().to_owned()
         };
         let dir = tempfile::tempdir().unwrap();
         let old: Settings = serde_json::from_str("{}").unwrap();
@@ -518,7 +574,11 @@ mod tests {
             assert_eq!(settings.game_dirs[0].path, settings.active_dir);
             assert_eq!(
                 settings.active_game_root().unwrap(),
-                expected.join(".minecraft")
+                if cfg!(target_os = "macos") {
+                    expected.clone()
+                } else {
+                    expected.join(".minecraft")
+                }
             );
             settings.validate().unwrap();
         }
@@ -530,6 +590,7 @@ mod tests {
         let game = dir.path().join("existing-game");
         let mut settings = Settings::default();
         settings.game_dirs = vec![GameDirectory {
+            direct_root: false,
             name: "已有目录".into(),
             path: game.to_string_lossy().into_owned(),
         }];
@@ -775,6 +836,29 @@ mod tests {
         assert_eq!(s.jvm_args, "-Dtest=1");
         assert_eq!(s.active_player, "abc");
     }
+    #[test]
+    fn unix_cache_respects_existing_and_independent_profiles() {
+        let dir = tempfile::tempdir().unwrap();
+        let data = dir.path().join("data");
+        let cache = dir.path().join("cache");
+        let profile = data.join("com.sfmcl-t.minecraft-launcher");
+        assert_eq!(
+            unix_download_cache_directory(&profile, &data, &cache),
+            cache.join("com.sfmcl-t.minecraft-launcher/downloads")
+        );
+        let local = profile.join("downloads/cache");
+        std::fs::create_dir_all(&local).unwrap();
+        assert_eq!(
+            unix_download_cache_directory(&profile, &data, &cache),
+            local
+        );
+        let custom = dir.path().join("独立配置");
+        assert_eq!(
+            unix_download_cache_directory(&custom, &data, &cache),
+            custom.join("downloads/cache")
+        );
+    }
+
     #[test]
     fn cache_directory_defaults_persists_and_rejects_relative_paths() {
         let dir = tempfile::tempdir().unwrap();

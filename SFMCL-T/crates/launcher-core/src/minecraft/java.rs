@@ -8,6 +8,7 @@ use std::{
 };
 use tokio::process::Command;
 
+mod discovery;
 #[cfg(windows)]
 mod registry;
 
@@ -37,19 +38,43 @@ pub fn executable(path: &str) -> PathBuf {
     }
 }
 pub fn parse_version(text: &str) -> Option<(String, u32)> {
-    let regex = regex::Regex::new(r#"(?:version\s+\"|openjdk\s+)([0-9][^\"\s]*)"#).ok()?;
-    let version = regex.captures(text)?.get(1)?.as_str().to_owned();
-    let mut parts = version.split(['.', '-', '_']);
+    let version = property(text, "java.version").or_else(|| {
+        let regex =
+            regex::Regex::new(r#"(?m)^\s*(?:java|openjdk)\s+(?:version\s+")?([0-9][^"\s]*)"#)
+                .ok()?;
+        Some(regex.captures(text)?.get(1)?.as_str())
+    })?;
+    let mut parts = version.split(['.', '-', '_', '+']);
     let first: u32 = parts.next()?.parse().ok()?;
     let major = if first == 1 {
         parts.next()?.parse().ok()?
     } else {
         first
     };
-    Some((version, major))
+    Some((version.to_owned(), major))
+}
+
+fn property<'a>(text: &'a str, name: &str) -> Option<&'a str> {
+    text.lines()
+        .filter_map(|line| line.split_once('='))
+        .find_map(|(key, value)| {
+            let value = value.trim();
+            (key.trim() == name && !value.is_empty()).then_some(value)
+        })
+}
+
+pub(super) fn architecture(arch: &str) -> &str {
+    match arch {
+        "aarch64" | "arm64" => "arm64",
+        "amd64" | "x86_64" | "x64" => "x64",
+        "i386" | "i486" | "i586" | "i686" | "x86" => "x86",
+        other => other,
+    }
 }
 pub async fn probe(path: &str) -> Result<Java> {
     let path = executable(path);
+    #[cfg(target_os = "macos")]
+    let path = discovery::resolve_macos_java(path).await?;
     let output = tokio::time::timeout(
         Duration::from_secs(8),
         command(&path)
@@ -58,7 +83,8 @@ pub async fn probe(path: &str) -> Result<Java> {
             .output(),
     )
     .await
-    .context("Java 探测超时")??;
+    .context("Java 探测超时")?
+    .with_context(|| format!("无法执行 Java：{}", path.display()))?;
     if !output.status.success() {
         bail!("无法运行所选 Java");
     }
@@ -68,82 +94,55 @@ pub async fn probe(path: &str) -> Result<Java> {
         String::from_utf8_lossy(&output.stderr)
     );
     let (version, major) = parse_version(&text).context("无法识别 Java 版本")?;
-    let architecture = if text.contains("aarch64") {
-        "arm64"
-    } else if text.contains("amd64") || text.contains("64-Bit") {
-        "x64"
-    } else {
-        "x86"
-    };
+    let arch = property(&text, "os.arch").context("所选 Java 未报告 JVM 架构（os.arch）")?;
     Ok(Java {
         path: path.to_string_lossy().into_owned(),
         version,
         major,
-        architecture: architecture.into(),
+        architecture: architecture(arch).into(),
     })
 }
 pub async fn discover(configured: &[String]) -> Vec<Java> {
-    let mut candidates = configured.to_vec();
-    #[cfg(windows)]
-    candidates.extend(
-        tokio::task::spawn_blocking(registry::java_homes)
-            .await
-            .unwrap_or_default(),
-    );
-    if let Ok(home) = std::env::var("JAVA_HOME") {
-        candidates.push(home);
-    }
-    if let Some(paths) = std::env::var_os("PATH") {
-        for path in std::env::split_paths(&paths) {
-            let java = path.join(if cfg!(windows) { "java.exe" } else { "java" });
-            if java.is_file() {
-                candidates.push(java.to_string_lossy().into_owned());
-            }
-        }
-    }
-    let mut roots = Vec::new();
-    for name in ["ProgramFiles", "ProgramFiles(x86)", "LOCALAPPDATA"] {
-        if let Some(path) = std::env::var_os(name) {
-            for vendor in [
-                "Java",
-                "Eclipse Adoptium",
-                "Microsoft",
-                "Zulu",
-                "BellSoft",
-                "Programs/Eclipse Adoptium",
-            ] {
-                roots.push(PathBuf::from(&path).join(vendor));
-            }
-        }
-    }
-    if let Some(user) = std::env::var_os("USERPROFILE") {
-        roots.push(PathBuf::from(user).join(".jdks"));
-    }
-    for root in roots {
-        if let Ok(entries) = std::fs::read_dir(root) {
-            for entry in entries.flatten() {
-                let path = executable(&entry.path().to_string_lossy());
-                if path.is_file() {
-                    candidates.push(path.to_string_lossy().into_owned());
-                }
-            }
-        }
-    }
-    inspect(&candidates).await
+    #[cfg(target_os = "macos")]
+    let listed = discovery::macos_java_homes().await;
+    #[cfg(not(target_os = "macos"))]
+    let listed = Vec::new();
+    let configured = configured.to_vec();
+    let paths = tokio::task::spawn_blocking(move || discovery::candidates(&configured, listed))
+        .await
+        .unwrap_or_default();
+    inspect_paths(paths).await
 }
 
 /// Refresh saved entries without discovering installations the user removed.
 pub async fn inspect(paths: &[String]) -> Vec<Java> {
+    let mut seen = HashSet::new();
+    let paths = paths
+        .iter()
+        .filter(|path| seen.insert(saved_path_key(path)))
+        .filter(|path| executable(path).is_file())
+        .map(PathBuf::from)
+        .collect();
+    inspect_paths(paths).await
+}
+
+async fn inspect_paths(paths: Vec<PathBuf>) -> Vec<Java> {
     let mut result = Vec::new();
     use futures_util::{stream, StreamExt};
-    let mut probes = stream::iter(unique_executables(paths.to_vec()))
-        .map(|path| async move { probe(&path.to_string_lossy()).await })
-        .buffer_unordered(4);
+    let mut probes = stream::iter(paths)
+        .map(|path| async move {
+            let path = path.to_string_lossy();
+            let mut java = probe(&path).await.ok()?;
+            java.path = path.into_owned();
+            Some(java)
+        })
+        .buffered(4);
     while let Some(probe) = probes.next().await {
-        if let Ok(java) = probe {
+        if let Some(java) = probe {
             result.push(java);
         }
     }
+    // Stable sorting keeps configured candidates first for equally suitable JVMs.
     result.sort_by_key(|j| std::cmp::Reverse(j.major));
     result
 }
@@ -191,22 +190,6 @@ pub fn save_paths(
     Ok(paths)
 }
 
-fn unique_executables(candidates: Vec<String>) -> Vec<PathBuf> {
-    let mut seen = HashSet::new();
-    candidates
-        .into_iter()
-        .map(|candidate| executable(&candidate))
-        .filter(|path| path.is_file())
-        .filter(|path| {
-            // Registry version aliases, JAVA_HOME and PATH can name the same JVM.
-            let resolved = path.canonicalize().unwrap_or_else(|_| path.clone());
-            #[cfg(windows)]
-            let resolved = resolved.to_string_lossy().to_lowercase();
-            seen.insert(resolved)
-        })
-        .collect()
-}
-
 pub async fn select(configured: &str, paths: &[String], required: u32) -> Result<Java> {
     if !configured.is_empty() {
         let java = probe(configured).await?;
@@ -246,6 +229,74 @@ pub fn memory_mb(auto: bool, requested: u64) -> u64 {
 mod tests {
     use super::*;
     use crate::{config::ConfigStore, minecraft::version_settings};
+
+    #[test]
+    fn reads_the_property_reported_by_the_jvm() {
+        let text = "java.home = /opt/aarch64/64-Bit\n    os.arch = i686\n    java.version = 25+14\nopenjdk version \"21.0.1\"";
+        assert_eq!(architecture(property(text, "os.arch").unwrap()), "x86");
+        assert_eq!(parse_version(text), Some(("25+14".into(), 25)));
+        assert_eq!(
+            parse_version("openjdk version \"21-ea\""),
+            Some(("21-ea".into(), 21))
+        );
+        assert_eq!(property("sun.arch.data.model = 64", "os.arch"), None);
+        for (reported, expected) in [
+            ("arm64", "arm64"),
+            ("aarch64", "arm64"),
+            ("x86_64", "x64"),
+            ("amd64", "x64"),
+            ("riscv64", "riscv64"),
+        ] {
+            assert_eq!(architecture(reported), expected);
+        }
+    }
+
+    #[tokio::test]
+    #[ignore = "requires JAVA_HOME, SFMCL_TEST_JAVA_MAJOR and SFMCL_TEST_JAVA_ARCH"]
+    async fn installed_jdk_is_discovered_and_selected() {
+        let expected: u32 = std::env::var("SFMCL_TEST_JAVA_MAJOR")
+            .unwrap()
+            .parse()
+            .unwrap();
+        let arch = std::env::var("SFMCL_TEST_JAVA_ARCH").unwrap();
+        let home = std::env::var("JAVA_HOME").unwrap();
+        let java = probe(&home).await.unwrap();
+        assert_eq!((java.major, &java.architecture), (expected, &arch));
+        println!("JVM {} ({}) {}", java.version, java.architecture, java.path);
+        assert!(discover(&[])
+            .await
+            .iter()
+            .any(
+                |found| same_file::is_same_file(&found.path, &java.path).unwrap_or(false)
+                    && found.major == expected
+                    && found.architecture == arch
+            ));
+        let saved = inspect(std::slice::from_ref(&java.path)).await;
+        assert_eq!(saved.len(), 1);
+        assert_eq!(saved[0].path, java.path);
+        let selected = select("", std::slice::from_ref(&java.path), expected)
+            .await
+            .unwrap();
+        assert_eq!(selected.major, expected);
+        assert_eq!(
+            select(&java.path, &[], expected)
+                .await
+                .unwrap()
+                .architecture,
+            arch
+        );
+        assert!(select(&java.path, &[], expected + 1).await.is_err());
+        #[cfg(windows)]
+        {
+            let gui = Path::new(&home).join("bin/javaw.exe");
+            let checked = probe(gui.to_str().unwrap()).await.unwrap();
+            assert_eq!(
+                (checked.version, checked.architecture),
+                (java.version, arch)
+            );
+            assert_eq!(Path::new(&checked.path), gui);
+        }
+    }
 
     #[test]
     fn saved_list_survives_reopen_and_removing_selection_keeps_the_installation() {
@@ -399,6 +450,9 @@ mod tests {
             candidates.push(java.to_string_lossy().replace('\\', "/"));
             candidates
         };
-        assert_eq!(unique_executables(candidates), vec![java]);
+        assert_eq!(
+            discovery::unique_candidates(&candidates, vec![]),
+            vec![java]
+        );
     }
 }

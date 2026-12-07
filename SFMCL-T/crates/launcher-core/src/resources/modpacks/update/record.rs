@@ -41,9 +41,14 @@ pub fn personal(path: &str) -> bool {
 pub fn runtime(path: &str, id: &str) -> bool {
     path.eq_ignore_ascii_case(&format!("{id}.json"))
         || path.eq_ignore_ascii_case(&format!("{id}.jar"))
-        || path.starts_with("natives/")
-        || path.starts_with("assets/")
-        || path.starts_with("libraries/")
+        || runtime_cache(path)
+}
+
+pub(super) fn runtime_cache(path: &str) -> bool {
+    matches!(
+        path.split('/').next(),
+        Some("natives" | "assets" | "libraries")
+    )
 }
 
 pub fn hash(path: &Path, cancel: &CancellationToken) -> Result<Option<String>> {
@@ -90,7 +95,7 @@ pub fn files(
             } else {
                 relative
             };
-            if !include_personal && personal(&relative) {
+            if !include_personal && (personal(&relative) || runtime_cache(&relative)) {
                 continue;
             }
             let path = safe_join(root, &relative)?;

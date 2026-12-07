@@ -156,6 +156,34 @@ fn curseforge_loader_primary_and_custom_overrides() {
     assert!(parser::parse(temp.path(), &CancellationToken::new()).is_err());
 }
 #[test]
+fn curseforge_accepts_catalog_and_previous_neoforge_ids() {
+    let temp = tempfile::tempdir().unwrap();
+    for (minecraft, id, version) in [
+        ("1.20.1", "neoforge-1.20.1-47.1.84", "47.1.84"),
+        ("1.20.1", "neoforge-47.1.84", "47.1.84"),
+        ("1.21.1", "neoforge-21.1.230", "21.1.230"),
+    ] {
+        write_json(
+            temp.path(),
+            "manifest.json",
+            json!({
+                "manifestType": "minecraftModpack",
+                "manifestVersion": 1,
+                "name": "NeoForge pack",
+                "version": "1",
+                "minecraft": {"version": minecraft, "modLoaders": [{"id": id, "primary": true}]},
+                "files": []
+            }),
+        );
+        let pack = parser::parse(temp.path(), &CancellationToken::new()).unwrap();
+        assert_eq!(pack.info.minecraft, minecraft);
+        let loader = pack.info.loader.unwrap();
+        assert_eq!(loader.kind, "NeoForge");
+        assert_eq!(loader.version, version);
+    }
+}
+
+#[test]
 fn mcbbs_validates_local_hash_and_supports_file_api_and_curse_entries() {
     let temp = tempfile::tempdir().unwrap();
     atomic_write(&temp.path().join("overrides/config/test.txt"), b"hello").unwrap();

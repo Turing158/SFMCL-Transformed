@@ -1,17 +1,15 @@
 import { openPlayerLogin } from "./lib/player-login.mjs";
-import { chromium, expect } from "@playwright/test";
+import { expect } from "@playwright/test";
+import { launchUiBrowser } from "./lib/ui-browser.mjs";
 import { mkdir } from "node:fs/promises";
 import { runtimePath } from "./lib/paths.mjs";
 import { pixelAppFixture } from "./fixtures/pixel-app.mjs";
 import { playersFixture } from "./fixtures/players.mjs";
 
-const evidence = runtimePath("yggdrasil-login");
+const evidence = process.env.SFMCL_T_TEST_ARTIFACT_DIR || runtimePath("yggdrasil-login");
 const oauthEnabled = process.env.VITE_SFMCL_T_THIRD_PARTY_OAUTH !== "false";
 await mkdir(evidence, { recursive: true });
-const browser = await chromium.launch({
-  ...(process.platform === "win32" ? { channel: "msedge" } : {}),
-  headless: true,
-});
+const browser = await launchUiBrowser();
 const page = await browser.newPage({ viewport: { width: 1440, height: 900 } });
 page.setDefaultTimeout(8000);
 await page.addInitScript({
@@ -99,6 +97,8 @@ await page.addInitScript(() => {
     f.requests.push({ operation, payload });
     if (f.delays[operation])
       await new Promise((resolve) => setTimeout(resolve, f.delays[operation]));
+    if (operation === "players.yggdrasil.oauth.begin" && f.holdOAuthBegin)
+      await new Promise(resolve => { f.releaseOAuthBegin = resolve; });
     if (f.failures[operation]) throw new Error(f.failures[operation]);
     if (operation === "players.yggdrasil.oauth.begin") {
       return {
@@ -619,9 +619,7 @@ try {
     await expect(server).toBeVisible();
     await expect(form.getByLabel("站点账号", { exact: true })).toHaveValue("");
     expect(await count("players.yggdrasil.select")).toBe(beforeStale);
-    await page.evaluate(
-      () => (window.__pixelTest.delays["players.yggdrasil.oauth.begin"] = 500),
-    );
+    await page.evaluate(() => { window.__pixelTest.holdOAuthBegin = true; });
     const waitsBefore = await count("players.yggdrasil.oauth.wait");
     const beginsBefore = await count("players.yggdrasil.oauth.begin");
     await enterAuthorization();
@@ -630,11 +628,13 @@ try {
       .poll(() => count("players.yggdrasil.oauth.begin"))
       .toBeGreaterThan(beginsBefore);
     await openPlayerLogin(page, "offline");
-    await page.waitForTimeout(600);
+    const cancelsBeforeRelease = await count("players.yggdrasil.cancel");
+    await page.evaluate(() => window.__pixelTest.releaseOAuthBegin());
+    await expect.poll(() => count("players.yggdrasil.cancel")).toBeGreaterThan(cancelsBeforeRelease);
     expect(await count("players.yggdrasil.oauth.wait")).toBe(waitsBefore);
     await expect(ui).toHaveAttribute("data-login", "offline");
     await page.evaluate(() => {
-      delete window.__pixelTest.delays["players.yggdrasil.oauth.begin"];
+      window.__pixelTest.holdOAuthBegin = false;
       window.__pixelTest.singleProfile = true;
     });
     await enter();

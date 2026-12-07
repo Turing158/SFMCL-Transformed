@@ -5,15 +5,32 @@ pub mod invitation;
 mod lan;
 #[cfg(windows)]
 mod local_tcp;
+#[cfg(target_os = "linux")]
+#[path = "local_tcp_linux.rs"]
+mod local_tcp;
+#[cfg(target_os = "macos")]
+#[path = "local_tcp_macos.rs"]
+mod local_tcp;
 mod minecraft;
 mod official;
 #[cfg(windows)]
 mod owned_process;
+#[cfg(target_os = "linux")]
+#[path = "owned_process_linux.rs"]
+mod owned_process;
+#[cfg(any(target_os = "macos", all(test, target_os = "linux")))]
+mod owned_process_macos;
+#[cfg(target_os = "macos")]
+use owned_process_macos as owned_process;
 mod session;
 mod terracotta;
 mod tunnel;
-pub(crate) use lan::lan_port_from_log;
 pub use lan::detect_lan_port;
+pub(crate) use lan::lan_port_from_log;
+#[cfg(target_os = "linux")]
+pub use owned_process::run_terracotta_supervisor;
+#[cfg(target_os = "macos")]
+pub use owned_process_macos::run_multiplayer_supervisor;
 pub use session::{CreateRequest, LaunchTarget, Multiplayer, Snapshot};
 pub use terracotta::Request as TerracottaRequest;
 #[cfg(test)]
@@ -117,6 +134,7 @@ mod tests {
             &["游戏运行"],
         );
         job.set_launch_context(crate::jobs::LaunchContext {
+            direct_root: false,
             version_id: version.into(),
             game_version: "1.20.1".into(),
             directory: "D:/RunningGame".into(),

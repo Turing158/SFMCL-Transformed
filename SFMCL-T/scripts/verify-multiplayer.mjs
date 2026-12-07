@@ -1747,6 +1747,46 @@ try {
   pass(
     "SFMCL联机/自定义伸展 Tab、键盘切换、8 位校验、查询加载与陈旧响应、SFMCL联机创建加入复制、切页保持、双主题四种宽度、两层内容切换动画及系统偏好下的完整动画",
   );
+  await connectionMode.click();
+  const tunnelOption = page.getByRole("option", {
+    name: "Cloudflare Tunnel + 本机EasyTier",
+    exact: true,
+  });
+  await tunnelOption.click();
+  await page.evaluate(() => {
+    window.__multiplayerTest.snapshot.tunnelUnavailable =
+      "当前平台暂不支持通过 Cloudflare Tunnel 建房，可使用共享 EasyTier 节点";
+  });
+  await expect(sharedNode).toBeVisible();
+  await expect(connectionMode).toContainText("共享EasyTier节点");
+  await connectionMode.click();
+  await expect(tunnelOption).toBeDisabled();
+  await page.keyboard.press("Escape");
+  await expect(main.getByText("可使用共享 EasyTier 节点", { exact: false }))
+    .toBeVisible();
+  await expect(main.getByRole("button", { name: "创建房间", exact: true }))
+    .toBeEnabled();
+
+  await page.evaluate(() => {
+    Object.assign(window.__multiplayerTest.snapshot, {
+      componentReady: false,
+      componentUnavailable: "当前平台的 EasyTier 会话管理尚不可用",
+    });
+  });
+  await expect(componentNotice).toContainText("当前平台的 EasyTier 会话管理尚不可用");
+  await expect(main.getByRole("button", { name: "创建房间", exact: true }))
+    .toBeDisabled();
+  await expect(main.getByRole("button", { name: "准备组件", exact: true }))
+    .toHaveCount(0);
+  await main.getByRole("tab", { name: "加入房间" }).click();
+  await expect(main.getByRole("button", { name: "查看房间", exact: true }))
+    .toBeDisabled();
+  await official.click();
+  await expect(main.getByLabel("邀请码", { exact: true })).toBeDisabled();
+  await expect(main.getByRole("button", { name: "查看房间", exact: true }))
+    .toBeDisabled();
+  pass("平台能力：共享节点降级、隧道建房禁用、EasyTier 不可用时阻止创建与加入");
+
   await go("设置");
   await page.getByRole("tab", { name: "关于", exact: true }).click();
   const credits = page.getByRole("list", { name: "特别鸣谢" });

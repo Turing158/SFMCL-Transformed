@@ -1,9 +1,4 @@
-function imageKey(path: string) {
-  // Windows paths from Rust and file pickers can differ in case/separators.
-  return /^(?:[a-z]:[\\/]|[\\/]{2})/i.test(path)
-    ? path.replaceAll("\\", "/").toLowerCase()
-    : path;
-}
+import { filePathKey as imageKey } from "./gameDirectories";
 
 export function createImageCache(
   maxEntries = 100,

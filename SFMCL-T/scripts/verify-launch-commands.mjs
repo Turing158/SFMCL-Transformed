@@ -1,15 +1,13 @@
-import { chromium, expect } from "@playwright/test";
+import { expect } from "@playwright/test";
+import { launchUiBrowser } from "./lib/ui-browser.mjs";
 import { mkdir, writeFile } from "node:fs/promises";
 import { runtimePath } from "./lib/paths.mjs";
 import { pixelAppFixture } from "./fixtures/pixel-app.mjs";
 import { waitForAutoSave } from "./lib/auto-save.mjs";
 
-const evidence = runtimePath("evidence/launch-commands");
+const evidence = process.env.SFMCL_T_TEST_EVIDENCE || runtimePath("evidence/launch-commands");
 await mkdir(evidence, { recursive: true });
-const browser = await chromium.launch({
-  ...(process.platform === "win32" ? { channel: "msedge" } : {}),
-  headless: true,
-});
+const browser = await launchUiBrowser();
 const page = await browser.newPage({ viewport: { width: 1100, height: 800 } });
 page.setDefaultTimeout(10000);
 const errors = [];
@@ -208,6 +206,29 @@ try {
       ),
     ),
   ).toBe(true);
+  for (const powershellAvailable of [false, true]) {
+    const unix = await browser.newPage();
+    const platform = powershellAvailable ? "macos" : "linux";
+    const options = JSON.stringify({ components: true, javaPlatform: platform, powershellAvailable });
+    await unix.addInitScript({ content: `(${pixelAppFixture.toString()})(${options});
+      window.__pixelTest.data.settings.preLaunchCommand.shell = "cmd";
+      window.__pixelTest.data.settings.preLaunchCommand.command = "echo %TEMP%";` });
+    await unix.goto(process.env.SFMCL_T_UI_URL || "http://127.0.0.1:1420/");
+    await unix.getByRole("navigation", { name: "主导航" }).getByRole("button", { name: "设置", exact: true }).click();
+    await unix.getByRole("tab", { name: "全局设置", exact: true }).click();
+    await unix.getByRole("button", { name: "高级设置", exact: true }).click();
+    await expect(unix.getByText("此命令使用 Windows CMD。", { exact: false })).toBeVisible();
+    await expect(unix.getByRole("combobox", { name: "退出后命令执行方式" })).toContainText("Shell（sh）");
+    await unix.getByRole("combobox", { name: "启动前命令执行方式" }).click();
+    await expect(unix.getByRole("option", { name: "CMD", exact: true })).toBeDisabled();
+    const powershell = unix.getByRole("option", { name: "PowerShell", exact: true });
+    if (powershellAvailable) await expect(powershell).toBeEnabled();
+    else await expect(powershell).toBeDisabled();
+    await unix.getByRole("option", { name: "Shell（sh）" }).click();
+    await waitForAutoSave(unix);
+    expect(await unix.evaluate(() => window.__pixelTest.data.settings.preLaunchCommand)).toMatchObject({ shell: "sh", command: "echo %TEMP%" });
+    await unix.close();
+  }
   expect(errors).toEqual([]);
   await writeFile(
     evidence + "/result.json",
@@ -225,6 +246,7 @@ try {
           "independent disable",
           "dormant override",
           "responsive layout",
+          "Unix sh default, migrated CMD and pwsh availability",
         ],
         errors,
       },

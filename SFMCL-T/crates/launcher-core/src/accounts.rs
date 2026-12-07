@@ -198,7 +198,9 @@ impl Accounts {
         if next.len() == players.len() {
             bail!("角色不存在");
         }
-        self.vault.remove(id)?;
+        if players.iter().any(|p| p.uuid == id && p.online) {
+            self.vault.remove(id)?;
+        }
         self.save(&next)?;
         *players = next;
         self.config.update(|s| {
@@ -496,7 +498,7 @@ impl Accounts {
         }
         let credentials = self
             .vault
-            .get(id)
+            .try_get(id)?
             .context("缺少刷新凭据，请重新登录微软账号")?;
         let job = self.jobs.create(
             JobKind::LoginRefresh,
@@ -545,7 +547,7 @@ impl Accounts {
             || (player.online
                 && self
                     .vault
-                    .get(id)
+                    .try_get(id)?
                     .is_none_or(|t| t.expires_at < now() + 120))
         {
             player = self.refresh(id).await?;
@@ -559,11 +561,14 @@ impl Accounts {
                 .unwrap_or_else(|| player.uuid.clone()),
             auth_server: player.yggdrasil.as_ref().map(|y| y.server.clone()),
             online: player.online,
-            access_token: self
-                .vault
-                .get(&player.uuid)
-                .map(|t| t.access)
-                .unwrap_or_default(),
+            access_token: if player.online {
+                self.vault
+                    .try_get(&player.uuid)?
+                    .context("缺少账号凭据，请重新登录")?
+                    .access
+            } else {
+                String::new()
+            },
         })
     }
     pub fn import_legacy(&self, value: &Value) -> Result<usize> {
@@ -737,6 +742,24 @@ mod tests {
             Arc::new(Jobs::default()),
         )
         .unwrap()
+    }
+
+    #[tokio::test]
+    async fn unavailable_credentials_leave_offline_roles_usable() {
+        let dir = tempfile::tempdir().unwrap();
+        let packet = dir.path().join("credentials.dat");
+        std::fs::write(&packet, b"unreadable foreign credentials").unwrap();
+        let accounts = open_accounts(dir.path());
+        let offline = accounts.add_offline("Alex").unwrap();
+        let identity = accounts.launch_identity(&offline.uuid).await.unwrap();
+        assert!(!identity.online && identity.access_token.is_empty());
+        accounts.remove(&offline.uuid).unwrap();
+        assert!(accounts.list().is_empty());
+        assert!(accounts.vault.try_get("online").is_err());
+        assert_eq!(
+            std::fs::read(packet).unwrap(),
+            b"unreadable foreign credentials"
+        );
     }
 
     #[test]

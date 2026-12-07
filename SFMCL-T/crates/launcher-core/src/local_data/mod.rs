@@ -1,5 +1,6 @@
 //! Profile relocation and verified backups. Transfers run after the UI exits.
 mod archive;
+mod backup_paths;
 mod transfer;
 
 use crate::paths::atomic_write;
@@ -11,8 +12,8 @@ use std::{
     path::{Component, Path, PathBuf},
 };
 
-pub use archive::{backup, inspect_backup, BackupInfo};
-pub use transfer::{migrate, recover_restore, remove_original, restore};
+pub use archive::{backup, inspect_backup, inspect_for_restore, BackupInfo};
+pub use transfer::{migrate, recover_restore, remove_original, restore, restore_from_preview};
 
 pub const PROFILE_LOCK: &str = ".sfmcl-t-profile.lock";
 
@@ -154,11 +155,11 @@ pub(crate) fn conventional_path(path: &Path) -> PathBuf {
 }
 
 pub(crate) fn path_key(path: &Path) -> String {
-    let value = path.to_string_lossy().replace('\\', "/");
+    let value = path.to_string_lossy();
     if cfg!(windows) {
-        value.to_lowercase()
+        value.replace('\\', "/").to_lowercase()
     } else {
-        value
+        value.into_owned()
     }
 }
 

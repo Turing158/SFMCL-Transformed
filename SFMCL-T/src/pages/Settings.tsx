@@ -148,11 +148,12 @@ export function SettingsPage() {
                   <option value="sift">筛界配色</option>
                 </Select>
               </label>
-              {toggle(
-                "hardwareAcceleration",
-                "硬件加速",
-                "使用 GPU 渲染界面，修改后重新启动应用生效。",
-              )}
+              {app.data.desktopCapabilities?.hardwareAccelerationSetting !== false &&
+                toggle(
+                  "hardwareAcceleration",
+                  "硬件加速",
+                  "使用 GPU 渲染界面，修改后重新启动应用生效。",
+                )}
             </section>
             <BackgroundSettings
               draft={draft}
@@ -180,7 +181,7 @@ export function SettingsPage() {
                 </Select>
               </label>
             </section>
-            <section className="panel settings-section has-surface">
+            <section className="panel settings-section player-preview-settings has-surface">
               <PixelFrame />
               <h2>角色管理 · 皮肤预览</h2>
               <div className="form-grid">
@@ -314,7 +315,9 @@ export function SettingsPage() {
                   <Button
                     onClick={() =>
                       void app.run(async () => {
-                        const path = await pick(true);
+                        const path = await pick(true, undefined, {
+                          title: "选择下载缓存文件夹",
+                        });
                         if (path) change("downloadCacheDir", path);
                       })
                     }

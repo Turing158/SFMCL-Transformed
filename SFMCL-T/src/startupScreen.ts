@@ -1,5 +1,9 @@
 import { StartupAnimation } from "./startupAnimation";
-import { closeStartupWork, waitForStartupPaint } from "./startupReadiness";
+import {
+  closeStartupWork,
+  waitForStartupPaint,
+  withAbort,
+} from "./startupReadiness";
 import { isTauri } from "@tauri-apps/api/core";
 import { setStartupWindow } from "./startupWindow";
 import { startupTimeout } from "./startupTimeout";
@@ -11,6 +15,7 @@ const startupRevealSurface = { scale: 0.94, y: 3, opacity: 0 };
 
 let animation: StartupAnimation | undefined;
 let revealing = false;
+let shown = false;
 let failed = false;
 let cancelTimeout = () => {};
 const failure = new AbortController();
@@ -34,10 +39,11 @@ export function initializeStartupScreen() {
 }
 
 export function failStartup(error: unknown) {
-  if (revealing || failed) return;
+  if (shown || failed) return;
   failed = true;
   failure.abort(error);
   cancelTimeout();
+  document.documentElement.dataset.startup = "loading";
   const message = error instanceof Error ? error.message : String(error);
   document.getElementById("startup-error")!.hidden = false;
   document.getElementById("startup-error-message")!.textContent =
@@ -53,12 +59,12 @@ export function failStartup(error: unknown) {
 }
 
 export async function revealStartup(root: HTMLElement, signal: AbortSignal) {
-  if (revealing || failed) return;
+  if (revealing || shown || failed) return;
   signal = AbortSignal.any([signal, failure.signal]);
   await waitForStartupPaint(root, signal);
-  await animation?.finish();
+  if (animation) await withAbort(animation.finish(), signal);
   signal.throwIfAborted();
-  await setStartupWindow("ready");
+  await withAbort(setStartupWindow("ready"), signal);
   signal.throwIfAborted();
   // State or an image can change while the last word is being written.
   await waitForStartupPaint(root, signal);
@@ -71,49 +77,62 @@ export async function revealStartup(root: HTMLElement, signal: AbortSignal) {
   } = await import("./windowSession");
   signal.throwIfAborted();
   restoreInterfaceLayout();
-  if (revealing || failed) return;
+  if (revealing || shown || failed) return;
   revealing = true;
-  cancelTimeout();
   closeStartupWork();
   document.documentElement.dataset.startup = "revealing";
   const splash = document.getElementById("startup-screen")!;
-  const enter = root.animate(
-    surfaceMotionFrames(startupRevealSurface, visibleSurface, true),
-    {
-      id: "sfmcl-t-startup-reveal",
-      duration: startupRevealDuration,
-      easing: "linear",
-      fill: "both",
-    },
-  );
-  if (isRestoringInterface()) {
-    // Prepare the transparent frame before exposing the rebuilt native window.
-    enter.pause();
-    enter.currentTime = 0;
-    getComputedStyle(root).opacity;
-    await setStartupWindow("reveal");
-    enter.play();
+  let enter: Animation | undefined;
+  let exit: Animation | undefined;
+  try {
+    enter = root.animate(
+      surfaceMotionFrames(startupRevealSurface, visibleSurface, true),
+      {
+        id: "sfmcl-t-startup-reveal",
+        duration: startupRevealDuration,
+        easing: "linear",
+        fill: "both",
+      },
+    );
+    if (isRestoringInterface()) {
+      // Prepare the transparent frame before exposing the rebuilt native window.
+      enter.pause();
+      enter.currentTime = 0;
+      getComputedStyle(root).opacity;
+      await withAbort(setStartupWindow("reveal"), signal);
+      enter.play();
+    }
+    exit = splash.animate(
+      [
+        { opacity: 1, transform: "translateY(0) scale(1)" },
+        { opacity: 0, transform: "translateY(-10px) scale(0.96)" },
+      ],
+      {
+        id: "sfmcl-t-startup-exit",
+        duration: 160,
+        easing: "ease-out",
+        fill: "both",
+      },
+    );
+    await withAbort(Promise.allSettled([enter.finished, exit.finished]), signal);
+    signal.throwIfAborted();
+    shown = true;
+    cancelTimeout();
+  } finally {
+    revealing = false;
+    if (!shown) document.documentElement.dataset.startup = "loading";
+    // Remove transforms so fixed menus/dialogs retain their containing block.
+    // A cancelled animation's finished promise rejects even before it is awaited.
+    for (const motion of [enter, exit]) {
+      if (!motion) continue;
+      void motion.finished.catch(() => {});
+      motion.cancel();
+    }
   }
-  const exit = splash.animate(
-    [
-      { opacity: 1, transform: "translateY(0) scale(1)" },
-      { opacity: 0, transform: "translateY(-10px) scale(0.96)" },
-    ],
-    {
-      id: "sfmcl-t-startup-exit",
-      duration: 160,
-      easing: "ease-out",
-      fill: "both",
-    },
-  );
-  await Promise.allSettled([enter.finished, exit.finished]);
-  // Remove the transform so fixed menus/dialogs keep their usual containing block.
   delete document.documentElement.dataset.startup;
   root.inert = false;
   root.removeAttribute("aria-hidden");
   root.removeAttribute("aria-busy");
-  enter.cancel();
-  exit.cancel();
   animation?.dispose();
   splash.remove();
   restoreInterfaceFocus();

@@ -1,0 +1,15 @@
+{
+  "$schema": "https://schema.tauri.app/config/2",
+  "mainBinaryName": "sfmcl-t",
+  "bundle": {
+    "targets": ["deb"],
+    "category": "Game",
+    "icon": ["icons/icon.png", "icons/256x256.png"],
+    "linux": {
+      "deb": {
+        "section": "games",
+        "recommends": ["fonts-noto-cjk"]
+      }
+    }
+  }
+}

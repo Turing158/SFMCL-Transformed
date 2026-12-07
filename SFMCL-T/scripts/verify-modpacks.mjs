@@ -4,7 +4,7 @@ import { runtimePath } from "./lib/paths.mjs";
 import { pixelAppFixture } from "./fixtures/pixel-app.mjs";
 import { resourceCenterFixture } from "./fixtures/resource-center.mjs";
 
-const evidence = runtimePath("evidence/modpacks");
+const evidence = process.env.SFMCL_T_TEST_ARTIFACT_DIR || runtimePath("evidence/modpacks");
 await mkdir(evidence, { recursive: true });
 const browser = await chromium.launch({
   ...(process.platform === "win32" ? { channel: "msedge" } : {}),
@@ -195,6 +195,14 @@ try {
     window.__pixelTest.resources.selectedDirectory = root + "/.minecraft";
   }, newRoot);
   await addRoot.click();
+  const preview = page.getByRole("dialog", { name: "确认操作" });
+  await expect(preview).toContainText(newRoot + "/.minecraft");
+  await expect(preview).toContainText("2 个游戏版本");
+  await preview.getByRole("button", { name: "取消" }).click();
+  await expect(preview).toHaveCount(0);
+  await expect(installRoot).toHaveText(previousRoot);
+  await addRoot.click();
+  await preview.getByRole("button", { name: "确认" }).click();
   await expect(installRoot).toContainText(newRoot);
   await addRoot.click();
   await installRoot.click();

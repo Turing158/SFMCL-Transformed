@@ -384,7 +384,7 @@ impl Accounts {
         let identity = player.yggdrasil.as_ref().context("缺少验证服务器信息")?;
         let credentials = self
             .vault
-            .get(&player.uuid)
+            .try_get(&player.uuid)?
             .context("缺少第三方登录凭据，请重新登录")?;
         if credentials.littleskin.is_some() {
             return self.refresh_littleskin(player, credentials).await;
@@ -477,5 +477,5 @@ impl Accounts {
     }
 }
 
-#[cfg(all(test, windows))]
+#[cfg(test)]
 mod tests;

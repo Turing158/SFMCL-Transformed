@@ -25,10 +25,10 @@ import {
   gameDirectoryName,
   gameDirectoryPath,
   minecraftDirectoryPath,
-  registerGameDirectory,
 } from "../gameDirectories";
+import { selectGameDirectory } from "../selectGameDirectory";
 import { useApp } from "../store";
-import { api, confirmAction, pick } from "../api";
+import { api, confirmAction } from "../api";
 import { Badge, Button, Empty, ResourceImage, PixelFrame } from "../components";
 import type { Version } from "../types";
 import { versionIcon } from "../versionIcon";
@@ -105,10 +105,11 @@ export function Versions() {
   const exportVersion = current.detail?.kind === "modpack-export" ? currentVersion : null;
   const updateVersion = current.detail?.kind === "modpack-update" ? currentVersion : null;
   async function addDir() {
-    const selected = await pick(true);
-    if (selected) {
-      const { gameDirs, path } = registerGameDirectory(s.gameDirs, selected);
-      await app.save({ ...s, gameDirs, activeDir: path, activeVersion: "" });
+    const selection = await selectGameDirectory(s.gameDirs, "添加游戏目录");
+    if (selection) {
+      const { gameDirs, path } = selection;
+      await app.autoSaveSettings(s, { ...s, gameDirs, activeDir: path, activeVersion: "" });
+      await app.refresh();
       setShowAll(false);
     }
   }
@@ -206,7 +207,7 @@ export function Versions() {
             showAll
               ? "全部"
               : s.activeDir
-                ? gameDirectoryPath(s.activeDir)
+                ? gameDirectoryPath(s.activeDir, s.gameDirs)
                 : "尚未添加目录"
           }
           animateValue
@@ -230,7 +231,7 @@ export function Versions() {
           <option value={allDirectories}>全部</option>
           {s.gameDirs.map((d) => (
             <option key={d.path} value={d.path}>
-              {gameDirectoryName(d)} · {gameDirectoryPath(d.path)}
+              {gameDirectoryName(d)} · {gameDirectoryPath(d.path, s.gameDirs)}
             </option>
           ))}
         </Select>
@@ -252,7 +253,7 @@ export function Versions() {
             disabled={showAll || !s.activeDir}
             onClick={() =>
               void app.run(() =>
-                api("path.open", { path: minecraftDirectoryPath(s.activeDir) }),
+                api("path.open", { path: minecraftDirectoryPath(s.activeDir, s.gameDirs) }),
               )
             }
           >
@@ -533,7 +534,7 @@ export function Versions() {
                     {showAll && (
                       <p
                         className="version-directory"
-                        data-tooltip={gameDirectoryPath(v.directory ?? "")}
+                        data-tooltip={gameDirectoryPath(v.directory ?? "", s.gameDirs)}
                       >
                         {gameDirectoryName(
                           s.gameDirs.find(

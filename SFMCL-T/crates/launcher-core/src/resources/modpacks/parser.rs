@@ -251,7 +251,8 @@ fn curseforge(value: &Value, root: &Path) -> Result<Pack> {
         required(value, "name")?,
         required(value, "version")?,
     );
-    let mut deps = json!({"minecraft": required(&value["minecraft"], "version")?});
+    let minecraft = required(&value["minecraft"], "version")?;
+    let mut deps = json!({"minecraft": minecraft});
     let loaders = value["minecraft"]["modLoaders"]
         .as_array()
         .cloned()
@@ -278,6 +279,11 @@ fn curseforge(value: &Value, root: &Path) -> Result<Pack> {
             "quilt-loader-" | "quilt-" => "quilt-loader",
             "neoforge-" => "neoforge",
             _ => "forge",
+        };
+        let version = if key == "neoforge" && minecraft == "1.20.1" {
+            version.strip_prefix("1.20.1-").unwrap_or(version)
+        } else {
+            version
         };
         deps[key] = json!(version);
     }

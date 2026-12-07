@@ -137,18 +137,23 @@ pub(super) fn manifest(
         ExportFormat::Curseforge => {
             let mut loaders = vec![];
             if let Some(loader) = &target.loader {
-                let prefix = match loader.kind.as_str() {
-                    "Forge" => "forge",
-                    "Fabric" => "fabric",
-                    "NeoForge" => "neoforge",
+                let version = &loader.version;
+                let id = match loader.kind.as_str() {
+                    "Forge" => format!("forge-{version}"),
+                    "Fabric" => format!("fabric-{version}"),
+                    // CurseForge uses the full legacy NeoForge Maven version for 1.20.1.
+                    "NeoForge" if target.minecraft == "1.20.1" => {
+                        format!("neoforge-1.20.1-{version}")
+                    }
+                    "NeoForge" => format!("neoforge-{version}"),
                     "Quilt" => {
                         issues
                             .push("CurseForge 标准导出不支持 Quilt，请选择 Modrinth 格式。".into());
-                        "quilt"
+                        format!("quilt-{version}")
                     }
                     _ => bail!("CurseForge 不支持该加载器"),
                 };
-                loaders.push(json!({"id":format!("{prefix}-{}",loader.version),"primary":true}));
+                loaders.push(json!({"id": id, "primary": true}));
             }
             json!({"minecraft":{"version":target.minecraft,"modLoaders":loaders},"manifestType":"minecraftModpack","manifestVersion":1,"name":options.name,"version":options.version,"author":options.author,"files":entries,"overrides":"overrides"})
         }

@@ -114,7 +114,10 @@ pub async fn run_java_diagnosed(
     data: Option<&Path>,
 ) -> Result<i32> {
     let capture = data.map(|_| Arc::new(super::crash::Capture::new(directory, redactions)));
-    let mut child = super::java::command(super::java::executable(java))
+    let mut command = super::java::command(super::java::executable(java));
+    #[cfg(unix)]
+    command.process_group(0);
+    let mut child = command
         .args(args)
         .current_dir(directory)
         .stdin(Stdio::null())
@@ -151,6 +154,11 @@ pub async fn run_java_diagnosed(
             status = child.wait() => Some(status),
             _ = job.cancel.cancelled() => {
                 cancelled = true;
+                #[cfg(unix)]
+                if let Some(leader) = child.id() {
+                    // The host still owns the unreaped group leader. Never signal a PID read from a saved session.
+                    unsafe { libc::killpg(leader as libc::pid_t, libc::SIGKILL); }
+                }
                 let _ = child.start_kill();
                 Some(child.wait().await)
             }
@@ -250,6 +258,7 @@ mod tests {
             &["游戏运行"],
         );
         job.set_launch_context(crate::jobs::LaunchContext {
+            direct_root: false,
             version_id: "test".into(),
             game_version: "1.21.4".into(),
             directory: directory.path().to_string_lossy().into(),

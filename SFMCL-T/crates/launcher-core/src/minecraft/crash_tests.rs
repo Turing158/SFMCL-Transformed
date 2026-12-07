@@ -8,6 +8,7 @@ const MISSING: &str =
 fn job(jobs: &Jobs) -> Arc<Job> {
     let job = jobs.create(JobKind::Launch, "启动 test".into(), &["游戏运行"]);
     job.set_launch_context(LaunchContext {
+        direct_root: false,
         version_id: "test".into(),
         game_version: "1.20.1".into(),
         directory: "test".into(),

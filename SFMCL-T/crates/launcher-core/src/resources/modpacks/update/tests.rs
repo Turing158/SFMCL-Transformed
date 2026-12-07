@@ -14,6 +14,58 @@ fn scratch() -> tempfile::TempDir {
 fn put(root: &Path, path: &str, bytes: &[u8]) {
     atomic_write(&root.join(path), bytes).unwrap();
 }
+
+#[test]
+fn shared_publication_keeps_verified_libraries_and_repairs_mismatches() {
+    let scratch = scratch();
+    let root = scratch.path().join("game");
+    let staged = scratch.path().join("staged");
+    let relative = "libraries/example.jar";
+    let contents = b"verified dependency";
+    put(&staged, relative, contents);
+    put(&root, relative, contents);
+    let target = root.join(relative);
+    let file = std::fs::OpenOptions::new()
+        .write(true)
+        .open(&target)
+        .unwrap();
+    file.set_times(
+        std::fs::FileTimes::new()
+            .set_modified(std::time::UNIX_EPOCH + Duration::from_secs(1_700_000_000)),
+    )
+    .unwrap();
+    let original_mtime = file.metadata().unwrap().modified().unwrap();
+    drop(file);
+    let expected = HashMap::from([(
+        relative.into(),
+        DownloadSpec {
+            url: String::new(),
+            path: relative.into(),
+            size: Some(contents.len() as u64),
+            sha1: Some(hex::encode(Sha1::digest(contents))),
+            sha512: None,
+        },
+    )]);
+    let publish = || {
+        super::super::publish_shared(
+            &staged.join("libraries"),
+            &root,
+            "libraries",
+            &expected,
+            &CancellationToken::new(),
+        )
+        .unwrap();
+    };
+    publish();
+    assert_eq!(
+        std::fs::metadata(&target).unwrap().modified().unwrap(),
+        original_mtime
+    );
+    put(&root, relative, b"damaged dependency");
+    publish();
+    assert_eq!(std::fs::read(&target).unwrap(), contents);
+}
+
 fn maps(entries: &[(&str, &str)]) -> BTreeMap<String, String> {
     entries
         .iter()
@@ -596,6 +648,8 @@ fn commits_changes_and_restores_without_touching_world_or_options() {
     put(&target, "config/removed", b"remove");
     put(&target, "saves/world/level.dat", b"world");
     put(&target, "options.txt", b"user");
+    let native = "natives/platform/library";
+    put(&target, native, b"old runtime");
     record(&target, "Pack", "1");
     profile(&stage, "Pack", "2");
     put(&stage, "config/a", b"new");
@@ -613,11 +667,31 @@ fn commits_changes_and_restores_without_touching_world_or_options() {
         b"world"
     );
     assert_eq!(std::fs::read(target.join("options.txt")).unwrap(), b"user");
+    assert_eq!(std::fs::read(target.join(native)).unwrap(), b"old runtime");
+    let journal_path = backup.join("recovery.json");
+    let mut journal = parser::read_json(&journal_path).unwrap();
+    assert!(journal["changes"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .all(|entry| entry["path"] != native));
+    // Older journals could record removal of the native cache on update.
+    journal["changes"].as_array_mut().unwrap().push(json!({
+        "path": native,
+        "before": hex::encode(Sha1::digest(b"old runtime")),
+        "after": null,
+    }));
+    atomic_write(&journal_path, &serde_json::to_vec(&journal).unwrap()).unwrap();
+    put(&target, native, b"regenerated runtime");
     let item = transaction::history(&root, "Pack").unwrap()[0].clone();
     transaction::restore(&root, "Pack", item["id"].as_str().unwrap()).unwrap();
     assert_eq!(std::fs::read(target.join("config/a")).unwrap(), b"old");
     assert!(target.join("config/removed").is_file());
     assert!(!target.join("config/add").exists());
+    assert_eq!(
+        std::fs::read(target.join(native)).unwrap(),
+        b"regenerated runtime"
+    );
     assert_eq!(
         std::fs::read(target.join("saves/world/level.dat")).unwrap(),
         b"world"
@@ -728,6 +802,7 @@ fn ready(temp: &Path, legacy: bool) -> Ready {
     );
     let expected_record = record::hash(&target.join(record::RECORD), &cancel).unwrap();
     Ready {
+        platform: versions::GamePlatform::host(),
         work,
         root,
         id: "Pack".into(),

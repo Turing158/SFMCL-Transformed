@@ -166,7 +166,7 @@ export function MinecraftInstallPage({
               安装目录
               <Select
                 aria-label="安装目录"
-                data-tooltip={gameDirectoryPath(root)}
+                data-tooltip={gameDirectoryPath(root, settings.gameDirs)}
                 value={root}
                 onValueChange={setDirectory}
                 truncateOptions
@@ -175,11 +175,11 @@ export function MinecraftInstallPage({
                   <option
                     key={directory.path}
                     value={directory.path}
-                    title={gameDirectoryPath(directory.path)}
+                    title={gameDirectoryPath(directory.path, settings.gameDirs)}
                   >
                     {directory.name
-                      ? `${directory.name} · ${gameDirectoryPath(directory.path)}`
-                      : gameDirectoryPath(directory.path)}
+                      ? `${directory.name} · ${gameDirectoryPath(directory.path, settings.gameDirs)}`
+                      : gameDirectoryPath(directory.path, settings.gameDirs)}
                   </option>
                 ))}
               </Select>

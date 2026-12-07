@@ -2,7 +2,7 @@ import { Input, Select, Slider, Switch, Textarea } from "../controls";
 import { useEffect, useId, useState, type ReactNode } from "react";
 import { ChevronDown, FolderOpen, RefreshCw } from "lucide-react";
 import { useApp } from "../store";
-import { api, pickJava } from "../api";
+import { api, javaExecutableNames, pickJava } from "../api";
 import { Button, PixelFrame } from "../components";
 import {
   javaPathKey,
@@ -116,12 +116,14 @@ function CommandFields({
   before,
   onChange,
   windows,
+  powershellAvailable,
 }: {
   title: string;
   config: CommandSettings;
   before: boolean;
   onChange: (config: CommandSettings) => void;
   windows: boolean;
+  powershellAvailable: boolean;
 }) {
   const change = <K extends keyof CommandSettings>(
     key: K,
@@ -160,8 +162,8 @@ function CommandFields({
               change("shell", shell as CommandSettings["shell"])
             }
           >
-            {windows && <option value="cmd">CMD</option>}
-            <option value="powershell">PowerShell</option>
+            {(windows || config.shell === "cmd") && <option value="cmd" disabled={!windows}>CMD</option>}
+            <option value="powershell" disabled={!powershellAvailable}>PowerShell</option>
             {(!windows || config.shell === "sh") && (
               <option value="sh">Shell（sh）</option>
             )}
@@ -194,6 +196,12 @@ function CommandFields({
           spellCheck={false}
         />
       </label>
+      {!windows && config.shell === "cmd" && (
+        <p className="inline-error" role="status">此命令使用 Windows CMD。请先将脚本改为当前系统支持的语法，再选择执行方式。</p>
+      )}
+      {!powershellAvailable && config.shell === "powershell" && (
+        <p className="inline-error" role="status">未找到可执行的 pwsh。请安装 PowerShell，或将脚本改为 sh。</p>
+      )}
       {config.enabled && !config.command.trim() && (
         <p className="inline-error" role="alert">
           请填写命令内容后保存启用状态。
@@ -335,7 +343,8 @@ export function GameSettingsFields({
     javaPaths.find(
       (path) => javaPathKey(path) === javaPathKey(draft.javaPath),
     ) ?? draft.javaPath;
-  const savedJavaPaths = JSON.stringify(draft.javaPaths);
+  const platform = app.data.desktopCapabilities?.platform;
+  const savedJavaPaths = JSON.stringify(javaPaths);
   useEffect(() => {
     let active = true;
     setJavaInfoError("");
@@ -375,7 +384,7 @@ export function GameSettingsFields({
   return (
     <div className="settings-stack">
       <SettingsCard group="java" title="Java 运行环境" {...cardProps}>
-        <p>自动选择兼容版本；手动添加仅支持 java.exe 或 javaw.exe。</p>
+        <p>可自动选择兼容版本，也可从 Java 安装目录的 bin 文件夹添加 {javaExecutableNames(platform)}。</p>
         <div className="input-action">
           <Select
             aria-label="Java 运行环境"
@@ -404,17 +413,14 @@ export function GameSettingsFields({
             removeOptionLabel={(path) => `从列表删除 ${path}`}
           >
             <option value="">自动选择适合游戏的 Java</option>
-            {javaPaths.map((path) => (
-              <option key={path} value={path}>
-                {[
-                  java.find((j) => javaPathKey(j.path) === javaPathKey(path))
-                    ?.version,
-                  path,
-                ]
-                  .filter(Boolean)
-                  .join(" · ")}
-              </option>
-            ))}
+            {javaPaths.map((path) => {
+              const runtime = java.find((j) => javaPathKey(j.path) === javaPathKey(path));
+              return (
+                <option key={path} value={path}>
+                  {[runtime?.version, runtime?.architecture, path].filter(Boolean).join(" · ")}
+                </option>
+              );
+            })}
           </Select>
           <Button
             disabled={app.busy}
@@ -437,10 +443,9 @@ export function GameSettingsFields({
             扫描
           </Button>
           <Button
-            data-tooltip="仅支持选择 java.exe 或 javaw.exe"
             onClick={() =>
               void app.run(async () => {
-                const path = await pickJava();
+                const path = await pickJava(platform);
                 if (path) {
                   const j = await api<Java>("java.probe", { path });
                   await onJavaPathsSave(
@@ -742,7 +747,14 @@ export function GameSettingsFields({
               >
                 <option value="keep">保持显示</option>
                 <option value="minimize">最小化到任务栏</option>
-                <option value="tray">隐藏到系统托盘</option>
+                <option
+                  value="tray"
+                  disabled={app.data.desktopCapabilities?.hideToTray === false}
+                >
+                  {app.data.desktopCapabilities?.hideToTray === false
+                    ? "系统托盘不可用，将最小化"
+                    : "隐藏到系统托盘"}
+                </option>
               </Select>
             </label>
             <div className="field launcher-restore">
@@ -911,7 +923,8 @@ export function GameSettingsFields({
               draft.preLaunchCommand ?? launchSettingDefaults.preLaunchCommand
             }
             before
-            windows={monitors.supported}
+            windows={platform ? platform === "windows" : monitors.supported}
+            powershellAvailable={app.data.desktopCapabilities?.powershellAvailable !== false}
             onChange={(config) => change("preLaunchCommand", config)}
           />
           <CommandFields
@@ -920,7 +933,8 @@ export function GameSettingsFields({
               draft.postExitCommand ?? launchSettingDefaults.postExitCommand
             }
             before={false}
-            windows={monitors.supported}
+            windows={platform ? platform === "windows" : monitors.supported}
+            powershellAvailable={app.data.desktopCapabilities?.powershellAvailable !== false}
             onChange={(config) => change("postExitCommand", config)}
           />
         </SettingsCard>

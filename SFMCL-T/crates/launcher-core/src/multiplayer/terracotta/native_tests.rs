@@ -6,6 +6,8 @@ use serde_json::{json, Value};
 use std::{
     net::Ipv4Addr,
     path::{Path, PathBuf},
+    sync::atomic::{AtomicU16, Ordering},
+    sync::Arc,
     time::Duration,
 };
 use tokio::time::{sleep, timeout};
@@ -24,9 +26,12 @@ fn terracotta_crash_helper() {
 }
 
 async fn assert_worker_dies_with_owner(exe: &Path, temp: &Path) {
-    let directory = temp.join("crash");
+    let directory = temp.join("terracotta-run-crash");
     std::fs::create_dir(&directory).unwrap();
-    let mut helper = tokio::process::Command::new(std::env::current_exe().unwrap())
+    let mut helper = tokio::process::Command::new(std::env::current_exe().unwrap());
+    #[cfg(windows)]
+    helper.creation_flags(0x08000000);
+    let mut helper = helper
         .args([
             "--ignored",
             "--exact",
@@ -34,7 +39,6 @@ async fn assert_worker_dies_with_owner(exe: &Path, temp: &Path) {
         ])
         .env("SFMCL_T_TERRACOTTA_EXE", exe)
         .env("SFMCL_T_TERRACOTTA_CRASH_DIR", &directory)
-        .creation_flags(0x08000000)
         .kill_on_drop(true)
         .spawn()
         .unwrap();
@@ -49,6 +53,14 @@ async fn assert_worker_dies_with_owner(exe: &Path, temp: &Path) {
     })
     .await
     .expect("Terracotta worker outlived its owning job");
+    #[cfg(any(target_os = "linux", target_os = "macos"))]
+    timeout(Duration::from_secs(5), async {
+        while directory.exists() {
+            sleep(Duration::from_millis(100)).await;
+        }
+    })
+    .await
+    .expect("Terracotta session data outlived its owning launcher");
 }
 
 async fn wait(manager: &Multiplayer, test: impl Fn(&Snapshot) -> bool) -> Snapshot {
@@ -89,6 +101,33 @@ async fn broadcast_world(port: u16) -> tokio::task::JoinHandle<()> {
     })
 }
 
+fn host_fixture(
+    mp: &Arc<Multiplayer>,
+    request: terracotta::Request,
+    player: &str,
+    _port: Arc<AtomicU16>,
+) -> Snapshot {
+    #[cfg(any(target_os = "linux", target_os = "macos"))]
+    {
+        let mut room = request.room(true, Some(player.into())).unwrap();
+        room.lan_port = Some(Box::new(move || {
+            let port = _port.load(Ordering::Relaxed);
+            Box::pin(async move { (port != 0).then_some(port) })
+        }));
+        mp.begin_terracotta(Some(room), String::new(), None)
+            .unwrap()
+    }
+    #[cfg(windows)]
+    mp.terracotta_room(
+        request,
+        true,
+        Some(player.into()),
+        String::new(),
+        Path::new("."),
+    )
+    .unwrap()
+}
+
 async fn wait_port(path: &Path) -> u16 {
     timeout(Duration::from_secs(20), async {
         loop {
@@ -111,10 +150,17 @@ struct Independent {
 }
 impl Independent {
     async fn start(exe: &Path, temp: &Path) -> Self {
-        let external_dir = temp.join("independent");
+        // The launcher keeps its pinned release while the other launcher may use an older one.
+        let external_exe = std::env::var_os("SFMCL_TEST_STANDALONE_TERRACOTTA").map(PathBuf::from);
+        let external_dir = temp.join("terracotta-run-independent");
         std::fs::create_dir(&external_dir).unwrap();
-        let port_file = external_dir.join("handshake.json");
-        let independent = OwnedProcess::spawn_terracotta(exe, &external_dir, &port_file).unwrap();
+        let port_file = external_dir.join("port.json");
+        let independent = OwnedProcess::spawn_terracotta(
+            external_exe.as_deref().unwrap_or(exe),
+            &external_dir,
+            &port_file,
+        )
+        .unwrap();
         let external_port = wait_port(&port_file).await;
         let client = reqwest::Client::builder()
             .no_proxy()
@@ -122,7 +168,11 @@ impl Independent {
             .build()
             .unwrap();
         let external_url = format!("http://127.0.0.1:{external_port}");
-        assert!(independent.owns_listener(external_port).unwrap());
+        assert!(
+            terracotta::owns_control_listener(&independent, external_port)
+                .await
+                .unwrap()
+        );
 
         Self {
             process: independent,
@@ -151,7 +201,7 @@ impl Independent {
             .unwrap();
         assert!(response.status().is_success());
     }
-    async fn until(&self, expected: &str) -> Value {
+    async fn until(&self, expected: &str, _world: Option<u16>) -> Value {
         timeout(Duration::from_secs(65), async {
             loop {
                 let s = self.state().await;
@@ -163,6 +213,14 @@ impl Independent {
                     "upstream failure type {}",
                     s["type"]
                 );
+                #[cfg(any(target_os = "linux", target_os = "macos"))]
+                if s["state"] == "host-scanning" {
+                    if let Some(port) = _world {
+                        terracotta::announce_world(&self.process, port)
+                            .await
+                            .unwrap();
+                    }
+                }
                 sleep(Duration::from_millis(250)).await;
             }
         })
@@ -175,15 +233,16 @@ async fn setup() -> (tempfile::TempDir, std::sync::Arc<Multiplayer>, PathBuf) {
     let archive = PathBuf::from(std::env::var_os("SFMCL_T_TERRACOTTA_PACKAGE").unwrap());
     let temp = tempfile::Builder::new()
         .prefix("native-")
-        .tempdir_in(archive.parent().unwrap())
+        .tempdir()
         .unwrap();
     let root = temp.path().join("launcher");
     let mp = manager(&root);
     mp.prepare_terracotta(Some(archive.clone())).unwrap();
     wait(&mp, |s| s.session_id.is_none() && s.terracotta_ready).await;
-    let release = terracotta::component::release().unwrap();
-    let base = format!("terracotta-0.4.2-windows-{}", release.arch);
-    let exe = root.join(&base).join(format!("{base}.exe"));
+    let exe = terracotta::component::release()
+        .unwrap()
+        .verified_executable(&root)
+        .unwrap();
 
     (temp, mp, exe)
 }
@@ -197,7 +256,7 @@ async fn live_terracotta_download_and_offline_reuse() {
     let jobs = std::sync::Arc::new(crate::jobs::Jobs::default());
     let mp = Multiplayer::new(root.into(), downloads.clone(), jobs.clone());
     let create = || {
-        mp.terracotta_room(Default::default(), true, None, String::new())
+        mp.terracotta_room(Default::default(), true, None, String::new(), root)
             .unwrap()
     };
 
@@ -227,7 +286,7 @@ async fn live_terracotta_download_and_offline_reuse() {
         .unwrap()
         .verified_executable(root)
         .unwrap();
-    std::fs::remove_file(exe.with_file_name("VCRUNTIME140.DLL")).unwrap();
+    std::fs::remove_file(exe).unwrap();
     create();
     let repair = wait(&mp, |s| s.component_job_id.is_some()).await;
     assert!(!repair.terracotta_ready);
@@ -248,23 +307,18 @@ async fn real_terracotta_package_isolation_scan_and_shutdown() {
     let (port, game) = minecraft_fixture().await;
     independent.command("scanning", &[]).await;
     let first_broadcast = broadcast_world(port).await;
-    independent.until("host-ok").await;
+    independent.until("host-ok", Some(port)).await;
     first_broadcast.abort();
     let corrupt = temp.path().join("broken.tar.gz");
     std::fs::write(&corrupt, b"corrupt").unwrap();
     mp.prepare_terracotta(Some(corrupt)).unwrap();
     wait(&mp, |s| s.state == "failed" && s.terracotta_ready).await;
     assert!(manager(&root).snapshot().terracotta_ready);
+    let advertised = Arc::new(AtomicU16::new(0));
     let create = || {
-        mp.terracotta_room(
-            Default::default(),
-            true,
-            Some("Test Host".into()),
-            String::new(),
-        )
-        .unwrap()
-        .session_id
-        .unwrap()
+        host_fixture(&mp, Default::default(), "Test Host", advertised.clone())
+            .session_id
+            .unwrap()
     };
     let first = create();
     assert!(mp.prepare(None, false).is_err() && mp.begin_maintenance().is_err());
@@ -284,6 +338,7 @@ async fn real_terracotta_package_isolation_scan_and_shutdown() {
     assert_eq!(mp.snapshot().session_id.as_deref(), Some(second.as_str()));
 
     let broadcaster = broadcast_world(port).await;
+    advertised.store(port, Ordering::Relaxed);
     let ready = wait(&mp, |s| s.world_open).await;
     assert!(ready
         .members
@@ -311,18 +366,14 @@ async fn real_terracotta_package_isolation_scan_and_shutdown() {
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
-#[ignore = "requires pinned Terracotta and x64 EasyTier packages for the local rendezvous node"]
+#[ignore = "requires pinned Terracotta and native EasyTier packages for the local rendezvous node"]
 async fn real_terracotta_bidirectional_local_game_status() {
     let (temp, mp, exe) = setup().await;
     let independent = Independent::start(&exe, temp.path()).await;
     let relay_dir = temp.path().join("rendezvous");
     let archive = PathBuf::from(std::env::var_os("SFMCL_EASYTIER_ZIP").unwrap());
-    let files = components::install_archive(
-        &relay_dir,
-        &archive,
-        &components::release_for("x86_64").unwrap(),
-    )
-    .unwrap();
+    let files =
+        components::install_archive(&relay_dir, &archive, &components::release().unwrap()).unwrap();
     let port = engine::free_port().unwrap();
     let node = format!("tcp://127.0.0.1:{port}");
     let config = format!(
@@ -343,9 +394,7 @@ accept_dns = false
 
     // SFMCL-T hosts and the standalone binary joins the exported room.
     let create = serde_json::from_value(json!({"publicNodes":[node]})).unwrap();
-    let host = mp
-        .terracotta_room(create, true, Some("LauncherHost".into()), String::new())
-        .unwrap()
+    let host = host_fixture(&mp, create, "LauncherHost", Arc::new(AtomicU16::new(world)))
         .session_id
         .unwrap();
     wait(&mp, |s| s.world_open).await;
@@ -360,7 +409,7 @@ accept_dns = false
             ],
         )
         .await;
-    let guest = independent.until("guest-ok").await;
+    let guest = independent.until("guest-ok", None).await;
     let address = guest["url"].as_str().unwrap();
     let address = if address == "127.0.0.1" {
         (Ipv4Addr::LOCALHOST, 25565).into()
@@ -382,11 +431,24 @@ accept_dns = false
             &[("player", "IndependentHost"), ("public_nodes", &node)],
         )
         .await;
-    let hosted = independent.until("host-ok").await;
+    let hosted = independent.until("host-ok", Some(world)).await;
+    let create = serde_json::from_value(json!({"publicNodes":[node]})).unwrap();
+    let second_host = host_fixture(&mp, create, "LauncherHost", Arc::new(AtomicU16::new(world)))
+        .session_id
+        .unwrap();
+    wait(&mp, |s| s.world_open).await;
+    mp.leave(Some(&second_host)).await.unwrap();
+    assert_eq!(independent.state().await["room"], hosted["room"]);
     let join =
         serde_json::from_value(json!({"invitation":hosted["room"],"publicNodes":[node]})).unwrap();
     let guest = mp
-        .terracotta_room(join, false, Some("LauncherGuest".into()), String::new())
+        .terracotta_room(
+            join,
+            false,
+            Some("LauncherGuest".into()),
+            String::new(),
+            temp.path(),
+        )
         .unwrap()
         .session_id
         .unwrap();

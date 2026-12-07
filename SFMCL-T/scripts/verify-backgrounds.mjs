@@ -1,4 +1,5 @@
-import { chromium, expect } from "@playwright/test";
+import { expect } from "@playwright/test";
+import { launchUiBrowser } from "./lib/ui-browser.mjs";
 import { mkdir, readFile } from "node:fs/promises";
 import { pixelAppFixture } from "./fixtures/pixel-app.mjs";
 import { waitForAutoSave } from "./lib/auto-save.mjs";
@@ -6,10 +7,7 @@ import { waitForAutoSave } from "./lib/auto-save.mjs";
 const url = process.env.SFMCL_T_UI_URL || "http://127.0.0.1:1420/";
 const evidence = process.env.SFMCL_T_TEST_ARTIFACT_DIR;
 if (evidence) await mkdir(evidence, { recursive: true });
-const browser = await chromium.launch({
-  ...(process.platform === "win32" ? { channel: "msedge" } : {}),
-  headless: true,
-});
+const browser = await launchUiBrowser();
 try {
   const page = await browser.newPage({
     viewport: { width: 1120, height: 740 },
@@ -345,6 +343,7 @@ try {
     JSON.stringify(
       {
         passed: true,
+        browser: [browser.browserType().name(), browser.version()],
         imageCharacters: image.length,
         decoded,
         motionChecks,

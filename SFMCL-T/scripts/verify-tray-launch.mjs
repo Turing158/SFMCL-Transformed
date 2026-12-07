@@ -293,6 +293,36 @@ try {
   checks.push(
     "After the loading logo, the rebuilt tray window reuses the 480ms startup entrance before releasing input and restoring the frame.",
   );
+
+  // A rebuilt WebView may never finish its entrance animation.
+  await page.clock.install();
+  await page.reload({ waitUntil: "domcontentloaded" });
+  await expect.poll(() => page.evaluate(() => window.__trayTest.visible)).toBe(true);
+  await page.evaluate(() => window.__trayTest.releaseBootstrap());
+  await expect
+    .poll(() => page.evaluate(() => window.__trayTest.phases.includes("reveal")))
+    .toBe(true);
+  await page.clock.fastForward(31_000);
+  await expect(page.locator("#startup-screen")).toHaveAttribute("data-state", "error");
+  await expect(page.locator("#startup-retry")).toBeVisible();
+  await expect(page.locator("html")).toHaveAttribute("data-startup", "loading");
+  expect(await page.evaluate(() => ({
+    shown: window.__trayTest.phases.includes("shown"),
+    playState: window.__trayTest.reveal.playState,
+    inert: document.querySelector("#root").inert,
+  }))).toEqual({ shown: false, playState: "idle", inert: true });
+  await Promise.all([
+    page.waitForEvent("domcontentloaded"),
+    page.locator("#startup-retry").click(),
+  ]);
+  await expect.poll(() => page.evaluate(() => window.__trayTest.visible)).toBe(true);
+  await page.evaluate(() => {
+    window.__trayTest.holdReveal = false;
+    window.__trayTest.releaseBootstrap();
+  });
+  await expect(page.locator("html")).not.toHaveAttribute("data-startup");
+  expect(await page.evaluate(() => window.__trayTest.phases.at(-1))).toBe("shown");
+  checks.push("A stalled restore cancels its animation and can recover with one manual retry.");
   expect(errors).toEqual([]);
   await writeFile(
     `${evidence}/checks.json`,

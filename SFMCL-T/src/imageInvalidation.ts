@@ -1,4 +1,5 @@
 import type { Bootstrap, Player } from "./types";
+import { minecraftDirectoryPath } from "./gameDirectories";
 
 export function mutationImagePaths(
   operation: string,
@@ -15,13 +16,10 @@ export function mutationImagePaths(
     );
   }
   if (operation === "versions.icon" && args?.id) {
-    const directory = (args.directory ?? data.settings.activeDir).replace(
-      /[\\/]+$/,
-      "",
+    const root = minecraftDirectoryPath(
+      args.directory ?? data.settings.activeDir,
+      data.settings.gameDirs,
     );
-    const root = /(?:^|[\\/])\.minecraft$/i.test(directory)
-      ? directory
-      : `${directory}/.minecraft`;
     return [`${root}/versions/${args.id}/icon.png`];
   }
   return [];

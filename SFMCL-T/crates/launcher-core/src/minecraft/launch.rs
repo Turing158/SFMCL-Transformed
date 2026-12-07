@@ -1,5 +1,5 @@
 use super::{
-    arguments::{build, Identity},
+    arguments::{build_for, Identity},
     installer::Installer,
     java,
     process::LaunchEvents,
@@ -91,6 +91,7 @@ impl Installer {
             settings.post_exit_command.enabled,
         );
         job.set_launch_context(LaunchContext {
+            direct_root: root == std::path::Path::new(&settings.active_dir),
             version_id: id.clone(),
             game_version: id.clone(),
             directory: settings.active_dir.clone(),
@@ -146,6 +147,7 @@ impl Installer {
             super::offline_lan::validate_version(&version)?;
         }
         job.set_launch_context(LaunchContext {
+            direct_root: root == std::path::Path::new(&settings.active_dir),
             version_id: id.into(),
             game_version: version["inheritsFrom"]
                 .as_str()
@@ -172,6 +174,8 @@ impl Installer {
         )
         .await?;
         let memory = java::memory_mb(settings.auto_memory, settings.memory_mb);
+        let libs = versions::GamePlatform::for_jvm(&java.architecture).libraries(&version)?;
+        libs.check_compatible()?;
         if java.architecture == "x86" && memory > 1536 {
             bail!("32 位 Java 不支持所选内存，请选择 64 位 Java");
         }
@@ -180,7 +184,9 @@ impl Installer {
             java.version, java.architecture
         ));
         job.step(1, "读取资产索引");
-        let files = self.resolve_files(root, &version, &job).await?;
+        let files = self
+            .files_with_libraries(root, &version, &libs, &job)
+            .await?;
         job.step(2, "校验并补全缺失或损坏的文件");
         jobs::download_session(
             &self.downloads,
@@ -197,7 +203,7 @@ impl Installer {
         } else {
             None
         };
-        versions::extract_natives(root, id, &versions::libraries(&version)?)?;
+        libs.extract_for_launch(root, id)?;
         self.materialize_assets(root, &version, &settings)?;
         let identity = Identity {
             name: &player.name,
@@ -206,7 +212,7 @@ impl Installer {
             online: player.online,
             yggdrasil: player.auth_server.is_some(),
         };
-        let mut args = build(root, id, &version, &settings, &identity, memory)?;
+        let mut args = build_for(root, id, &version, &settings, &identity, memory, &libs)?;
         if settings.offline_lan {
             let argument =
                 super::offline_lan::prepare(self, root, &version, &java.path, &job).await?;
@@ -246,7 +252,7 @@ impl Installer {
             target.validate().await?;
         }
         job.step(5, "Minecraft 正在运行，可在此查看日志或结束游戏");
-        #[cfg(windows)]
+        #[cfg(any(windows, target_os = "linux", target_os = "macos"))]
         super::detached::run_game(
             self.settings.directory(),
             &java.path,
@@ -258,7 +264,7 @@ impl Installer {
             options.events,
         )
         .await?;
-        #[cfg(not(windows))]
+        #[cfg(not(any(windows, target_os = "linux", target_os = "macos")))]
         super::process::run_java_diagnosed(
             &java.path,
             &args,
@@ -294,6 +300,7 @@ mod tests {
                 settings.active_dir = temp.path().join("game").to_string_lossy().into_owned();
                 settings.isolation = true;
                 settings.game_dirs = vec![GameDirectory {
+                    direct_root: false,
                     name: "test".into(),
                     path: settings.active_dir.clone(),
                 }];
@@ -373,6 +380,7 @@ mod tests {
             .update(|settings| {
                 settings.active_dir = game.to_string_lossy().into_owned();
                 settings.game_dirs = vec![GameDirectory {
+                    direct_root: false,
                     name: "test".into(),
                     path: settings.active_dir.clone(),
                 }];

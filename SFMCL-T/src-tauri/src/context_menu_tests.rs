@@ -1,5 +1,6 @@
 use super::*;
 use sfmcl_t_core::config::GameDirectory;
+use sfmcl_t_core::paths::minecraft_root;
 
 #[tokio::test]
 async fn target_directory_keeps_same_name_favorites_and_resources_separate() {
@@ -25,10 +26,12 @@ async fn target_directory_keeps_same_name_favorites_and_resources_separate() {
             isolation: true,
             game_dirs: vec![
                 GameDirectory {
+                    direct_root: false,
                     name: "first".into(),
                     path: first.to_string_lossy().into_owned(),
                 },
                 GameDirectory {
+                    direct_root: false,
                     name: "second".into(),
                     path: second.to_string_lossy().into_owned(),
                 },

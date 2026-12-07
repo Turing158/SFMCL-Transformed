@@ -92,6 +92,14 @@
 .settings-section .form-grid > .field {
   margin-top: 12px;
 }
+.player-preview-settings {
+  container: player-preview-settings / inline-size;
+}
+@container player-preview-settings (min-width: 760px) {
+  .player-preview-settings > .form-grid {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+}
 .settings-section .download-options-grid {
   display: flex;
   flex-wrap: wrap;

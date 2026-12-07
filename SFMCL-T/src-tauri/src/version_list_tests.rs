@@ -1,5 +1,6 @@
 use super::*;
 use sfmcl_t_core::config::GameDirectory;
+use sfmcl_t_core::paths::minecraft_root;
 
 #[test]
 fn lists_registered_directories_without_changing_the_active_selection() {
@@ -20,6 +21,7 @@ fn lists_registered_directories_without_changing_the_active_selection() {
         game_dirs: [&first, &second, &empty]
             .into_iter()
             .map(|path| GameDirectory {
+                direct_root: false,
                 name: path.file_name().unwrap().to_string_lossy().into_owned(),
                 path: path.to_string_lossy().into_owned(),
             })

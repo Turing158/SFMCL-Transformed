@@ -13,6 +13,7 @@ fn settings(directory: &Path) -> Settings {
     Settings {
         active_dir: directory.to_string_lossy().into_owned(),
         game_dirs: vec![GameDirectory {
+            direct_root: false,
             name: "测试目录".into(),
             path: directory.to_string_lossy().into_owned(),
         }],
@@ -39,10 +40,12 @@ fn favorites_aggregate_registered_directories_and_follow_removed_records() {
     }
     let mut global = settings(first.path());
     global.game_dirs.push(GameDirectory {
+        direct_root: false,
         name: "另一个目录".into(),
         path: second.path().to_string_lossy().into_owned(),
     });
     global.game_dirs.push(GameDirectory {
+        direct_root: false,
         name: "旧目录格式".into(),
         path: first
             .path()

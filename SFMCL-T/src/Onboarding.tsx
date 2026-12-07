@@ -65,7 +65,7 @@ const steps = [
     location: "设置 / 全局设置 / Java 运行环境",
     title: "为游戏准备 Java",
     description:
-      "Minecraft 需要 Java 运行环境。在这里扫描已安装的 Java，或手动添加 java.exe / javaw.exe，也可以让启动器自动选择兼容版本。",
+      "Minecraft 需要 Java 运行环境。在这里扫描已安装的 Java，或从安装目录的 bin 文件夹手动添加。启动器也可以自动选择兼容版本。",
     hint: "现在不用扫描或修改设置，记住这个位置就好。",
     targets: ['.page[data-page="settings"] [data-setting-group="java"]'],
   },

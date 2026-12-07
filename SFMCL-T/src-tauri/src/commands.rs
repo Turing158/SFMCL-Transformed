@@ -14,7 +14,7 @@ mod context_menu_tests;
 mod version_list_tests;
 use sfmcl_t_core::{
     accounts::Accounts,
-    config::{ConfigStore, Settings},
+    config::{default_download_cache_directory, ConfigStore, Settings},
     downloads::{prepare_cache_directory, DownloadManager, Status},
     jobs::{JobKind, Jobs},
     minecraft::{
@@ -22,7 +22,7 @@ use sfmcl_t_core::{
         installer::{InstallRequest, Installer},
         java, loaders, version_settings, versions,
     },
-    paths::{atomic_write, minecraft_root, safe_join},
+    paths::{atomic_write, safe_join},
     resources::{
         community::Community,
         datapacks,
@@ -109,7 +109,7 @@ impl Runtime {
             .sources()
             .set_mode(settings.get().minecraft_download_source);
         let jobs = Arc::new(Jobs::default());
-        #[cfg(windows)]
+        #[cfg(any(windows, target_os = "linux", target_os = "macos"))]
         for game in sfmcl_t_core::minecraft::detached::recover(&directory, &settings.get(), &jobs)?
         {
             tauri::async_runtime::spawn(game.watch());
@@ -190,7 +190,7 @@ impl Runtime {
         let mut roots: Vec<PathBuf> = s
             .game_dirs
             .into_iter()
-            .map(|d| minecraft_root(Path::new(&d.path)))
+            .map(|d| d.minecraft_root())
             .collect();
         roots.push(self.directory.clone());
         if roots
@@ -277,7 +277,7 @@ async fn dispatch(app: tauri::AppHandle, r: Arc<Runtime>, op: &str, p: Value) ->
             };
             Ok(json!(r
                 .multiplayer
-                .terracotta_room(request, host, player, version)?))
+                .terracotta_room(request, host, player, version, &r.directory)?))
         }
         "multiplayer.preview" => Ok(json!(
             sfmcl_t_core::multiplayer::invitation::Invitation::decode(text(&p, "invitation")?)?
@@ -357,7 +357,14 @@ async fn dispatch(app: tauri::AppHandle, r: Arc<Runtime>, op: &str, p: Value) ->
             .await?
         )),
         "bootstrap" => Ok(
-            json!({"settings":r.settings.get(),"players":r.accounts.list(),"dataDir":r.directory,"defaultDownloadCacheDir":r.directory.join("downloads").join("cache"),"backgroundPath":sfmcl_t_core::notices::background(&r.directory,&r.settings.get()),"version":env!("CARGO_PKG_VERSION"),"localDataResult":app.try_state::<crate::local_data::DataManager>().and_then(|manager| manager.result.clone())}),
+            json!({"settings":r.settings.get(),"players":r.accounts.list(),"dataDir":r.directory,"defaultDownloadCacheDir":default_download_cache_directory(&r.directory),"backgroundPath":sfmcl_t_core::notices::background(&r.directory,&r.settings.get()),"version":env!("CARGO_PKG_VERSION"),"localDataResult":app.try_state::<crate::local_data::DataManager>().and_then(|manager| manager.result.clone()),
+                "desktopCapabilities": {
+                    "platform": std::env::consts::OS,
+                    "hardwareAccelerationSetting": cfg!(windows),
+                    "powershellAvailable": sfmcl_t_core::minecraft::commands::powershell_available(),
+                    "hideToTray": crate::launch_window::can_hide_to_tray(&app)
+                }
+            }),
         ),
         "local-data.prepare" => {
             let kind = serde_json::from_value::<sfmcl_t_core::local_data::OperationKind>(
@@ -365,7 +372,15 @@ async fn dispatch(app: tauri::AppHandle, r: Arc<Runtime>, op: &str, p: Value) ->
             )?;
             crate::local_data::prepare(&app, &r, kind, PathBuf::from(text(&p, "path")?)).await
         }
-        "local-data.execute" => crate::local_data::execute(app, r, text(&p, "id")?).await,
+        "local-data.execute" => {
+            crate::local_data::execute(
+                app,
+                r,
+                text(&p, "id")?,
+                p["skipCredentials"].as_bool().unwrap_or(false),
+            )
+            .await
+        }
         "local-data.recovery.open" => {
             let manager = app.state::<crate::local_data::DataManager>();
             let path = manager
@@ -575,6 +590,16 @@ async fn dispatch(app: tauri::AppHandle, r: Arc<Runtime>, op: &str, p: Value) ->
             Ok(json!(true))
         }
         "players.refresh" => Ok(json!(r.accounts.refresh(text(&p, "id")?).await?)),
+        "game-directories.preview" => {
+            let selected = PathBuf::from(text(&p, "path")?);
+            let settings = r.settings.get();
+            Ok(json!(
+                tokio::task::spawn_blocking(move || sfmcl_t_core::game_directories::preview(
+                    &settings, &selected
+                ))
+                .await??
+            ))
+        }
         "versions.list" => {
             let settings = r.settings.get();
             Ok(json!(
@@ -622,7 +647,7 @@ async fn dispatch(app: tauri::AppHandle, r: Arc<Runtime>, op: &str, p: Value) ->
             modpack_update::ensure_ready(&root, id)?;
             versions::rename(&root, id, new_id)?;
             r.settings.update(|s| {
-                if s.active_version == id && minecraft_root(Path::new(&s.active_dir)) == root {
+                if s.active_version == id && s.active_game_root().as_ref().ok() == Some(&root) {
                     s.active_version = new_id.into();
                 }
             })?;
@@ -661,7 +686,7 @@ async fn dispatch(app: tauri::AppHandle, r: Arc<Runtime>, op: &str, p: Value) ->
             }
             std::fs::remove_dir_all(&target)?;
             r.settings.update(|s| {
-                if s.active_version == id && minecraft_root(Path::new(&s.active_dir)) == root {
+                if s.active_version == id && s.active_game_root().as_ref().ok() == Some(&root) {
                     s.active_version.clear();
                 }
             })?;
@@ -733,12 +758,16 @@ async fn dispatch(app: tauri::AppHandle, r: Arc<Runtime>, op: &str, p: Value) ->
             let event_id = id.clone();
             tauri::async_runtime::spawn(async move {
                 while let Some(event) = receiver.recv().await {
+                    let tray_host_ready = crate::launch_window::prepare_tray_host(&event).await;
                     let event_app = app.clone();
                     let event_id = event_id.clone();
                     if let Err(error) = app.run_on_main_thread(move || {
-                        if let Err(error) =
-                            crate::launch_window::event(&event_app, &event_id, event)
-                        {
+                        if let Err(error) = crate::launch_window::event(
+                            &event_app,
+                            &event_id,
+                            event,
+                            tray_host_ready,
+                        ) {
                             eprintln!("Cannot apply launcher launch behavior: {error}");
                         }
                     }) {
@@ -1269,7 +1298,7 @@ async fn dispatch(app: tauri::AppHandle, r: Arc<Runtime>, op: &str, p: Value) ->
         "downloads.cache.open" => {
             let requested = text(&p, "path")?.trim();
             let path = if requested.is_empty() {
-                r.directory.join("downloads").join("cache")
+                default_download_cache_directory(&r.directory)
             } else {
                 PathBuf::from(requested)
             };

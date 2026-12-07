@@ -16,6 +16,9 @@ Keep this change when updating the vendored library until upstream provides an
 x86-compatible binding. Validate with the launcher's stored/encrypted RAR tests
 on both `i686-pc-windows-msvc` and `x86_64-pc-windows-msvc`.
 
+The build script uses Cargo's target OS and environment to select native sources
+and link libraries. This permits checking a Unix target from a Windows host.
+
 Rust binding licenses: `LICENSE-MIT` and `LICENSE-APACHE`.
 Native UnRAR terms: `vendor/unrar/license.txt` and the repository's
 `UNRAR-LICENSE.txt`.

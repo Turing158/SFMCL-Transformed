@@ -1,3 +1,4 @@
+import { filePathKey as javaPathKey } from "./gameDirectories";
 import type {
   GameSettingGroup,
   GameSettingGroups,
@@ -6,6 +7,8 @@ import type {
   VersionSettings,
   CommandSettings,
 } from "./types";
+
+export { javaPathKey };
 
 export const commandDefaults: CommandSettings = {
   enabled: false,
@@ -43,9 +46,6 @@ export const validServerHost = (value: string) => {
     return false;
   }
 };
-
-export const javaPathKey = (path: string) =>
-  path.replaceAll("\\", "/").toLowerCase();
 
 export function mergeJavaPaths(...lists: string[][]): string[] {
   const seen = new Set<string>();

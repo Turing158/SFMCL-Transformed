@@ -64,7 +64,7 @@ export type HomeNoticeLayout = "single" | "parallel" | "masonry";
 export interface Settings extends GameSettings {
   schemaVersion: number;
   onboardingVersion?: number;
-  gameDirs: { name: string; path: string }[];
+  gameDirs: { name: string; path: string; directRoot?: boolean }[];
   activeDir: string;
   activeVersion: string;
   activePlayer: string;
@@ -341,6 +341,7 @@ export interface LocalDataResult {
   recoveryPath?: string | null;
 }
 export interface Bootstrap {
+  desktopCapabilities?: { platform?: string; powershellAvailable?: boolean; hardwareAccelerationSetting: boolean; hideToTray: boolean };
   localDataResult?: LocalDataResult | null;
   defaultDownloadCacheDir?: string;
   backgroundPath?: string;

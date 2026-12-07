@@ -11,6 +11,35 @@ use std::{
     sync::atomic::{AtomicBool, AtomicUsize, Ordering},
 };
 
+#[test]
+#[ignore = "requires the official macOS x64 and ARM64 EasyTier archives"]
+fn macos_official_easy_tier_archives_install_only_the_verified_binaries() {
+    let archives = PathBuf::from(std::env::var_os("SFMCL_MAC_EASYTIER_ASSETS").unwrap());
+    let root = tempfile::tempdir().unwrap();
+    let releases = ["x86_64", "aarch64"].map(|arch| release_for_target("macos", arch).unwrap());
+    for (i, release) in releases.iter().enumerate() {
+        assert!(install_archive(
+            root.path(),
+            &archives.join(releases[1 - i].filename()),
+            release
+        )
+        .is_err());
+        let binaries =
+            install_archive(root.path(), &archives.join(release.filename()), release).unwrap();
+        for (path, hash, name) in [
+            (&binaries.core, release.core_hash, "easytier-core"),
+            (&binaries.cli, release.cli_hash, "easytier-cli"),
+        ] {
+            assert_eq!(path.file_name().unwrap(), name);
+            assert_eq!(digest(path).unwrap(), hash);
+            #[cfg(unix)]
+            assert!(executable(path));
+        }
+        assert!(binaries.core.with_file_name("LICENSE").is_file());
+        assert!(!binaries.core.with_file_name("Packet.dll").exists());
+    }
+}
+
 struct Server {
     failed: AtomicBool,
     slow: bool,
@@ -20,10 +49,10 @@ struct Server {
 }
 
 async fn serve(State(state): State<Arc<Server>>, headers: HeaderMap) -> impl IntoResponse {
-    if headers
+    let probe = headers
         .get("range")
-        .is_none_or(|range| range != "bytes=0-65535")
-    {
+        .is_some_and(|range| range == "bytes=0-65535");
+    if !probe {
         state.downloads.fetch_add(1, Ordering::SeqCst);
     }
     tokio::time::sleep(state.delay).await;
@@ -32,6 +61,9 @@ async fn serve(State(state): State<Arc<Server>>, headers: HeaderMap) -> impl Int
     }
     if state.failed.load(Ordering::SeqCst) {
         (StatusCode::SERVICE_UNAVAILABLE, vec![])
+    } else if probe {
+        // A sub-kilobyte ZIP makes the scorer extrapolate scheduler jitter to 64 KiB.
+        (StatusCode::PARTIAL_CONTENT, vec![0; 65536])
     } else {
         (StatusCode::OK, state.body.clone())
     }
@@ -288,7 +320,7 @@ async fn fastest_component_source_falls_back_on_archive_digest_failure() {
     let good = Arc::new(Server {
         failed: AtomicBool::new(false),
         slow: false,
-        delay: Duration::from_millis(80),
+        delay: Duration::from_millis(200),
         downloads: AtomicUsize::new(0),
         body,
     });

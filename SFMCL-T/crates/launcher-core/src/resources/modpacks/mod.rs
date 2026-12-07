@@ -159,6 +159,7 @@ impl Modpacks {
         let id = job.snapshot().id;
         tokio::spawn(async move {
             let _lock = lock;
+            let platform = versions::GamePlatform::for_install(&installer.settings.get()).await;
             let result = install(
                 request,
                 prepared,
@@ -168,6 +169,7 @@ impl Modpacks {
                 job.clone(),
                 work.path(),
                 true,
+                &platform,
             )
             .await;
             // Drain tasks before removing their staging root. Session records
@@ -201,6 +203,7 @@ async fn install(
     job: Arc<Job>,
     work: &Path,
     publish: bool,
+    platform: &versions::GamePlatform,
 ) -> Result<()> {
     job.step(0, "准备整合包文件");
     let mut pack = if let Some(prepared) = prepared {
@@ -260,7 +263,9 @@ async fn install(
             blocking(move || archive::copy_file(&source, &target, &cancel)).await?;
         }
         job.step(2, "解析导入客户端与继承关系");
-        let mut specs = installer.resolve_files(&stage, &profile, &job).await?;
+        let mut specs = installer
+            .files_with_libraries(&stage, &profile, &platform.libraries(&profile)?, &job)
+            .await?;
         if has_imported_jar {
             // The merged download descriptor may belong to an inherited vanilla
             // client; never replace an exported custom/patched client JAR.
@@ -311,7 +316,7 @@ async fn install(
         };
         loaders::validate_selection(&base_request)?;
         installer
-            .install_in_job(&base_request, job.clone(), 2)
+            .install_in_job(&base_request, job.clone(), 2, platform)
             .await?;
         parser::read_json(&instance.join(format!("{}.json", request.name)))?
     };
@@ -319,7 +324,9 @@ async fn install(
         let mut libs = profile["libraries"].as_array().cloned().unwrap_or_default();
         libs.extend(pack.pack.libraries.clone());
         profile["libraries"] = json!(libs);
-        let specs: Vec<_> = versions::libraries(&profile)?
+        let specs: Vec<_> = platform
+            .libraries(&profile)?
+            .files
             .into_iter()
             .filter(|l| !l.file.url.is_empty())
             .map(|l| l.file)
@@ -375,8 +382,8 @@ async fn install(
     for (path, sha1) in &pack.pack.verified {
         parser::verify_sha1(&safe_join(&instance, path)?, sha1)?;
     }
-    let libs = versions::libraries(&profile)?;
-    for lib in &libs {
+    let libs = platform.libraries(&profile)?;
+    for lib in &libs.files {
         if !safe_join(&stage, &lib.file.path)?.is_file() {
             bail!("整合包仍缺少依赖：{}", lib.file.path);
         }
@@ -384,7 +391,7 @@ async fn install(
     if !instance.join(format!("{}.jar", request.name)).is_file() {
         bail!("整合包缺少客户端 JAR");
     }
-    versions::extract_natives(&stage, &request.name, &libs)?;
+    libs.extract(&stage, &request.name)?;
     let mut settings = installer.settings.get();
     settings.isolation = true;
     installer.materialize_assets(&stage, &profile, &settings)?;
@@ -416,6 +423,7 @@ async fn install(
     // Shared files use atomic replacement. The new instance is published once,
     // by rename, so cancellation/failure never exposes a partial version.
     let mut expected: HashMap<_, _> = libs
+        .files
         .iter()
         .map(|lib| (lib.file.path.clone(), lib.file.clone()))
         .collect();
@@ -596,9 +604,10 @@ fn publish_shared(
         let target = safe_join(root, &relative)?;
         let key = relative.to_string_lossy().replace('\\', "/");
         if target.exists()
-            && expected
-                .get(&key)
-                .is_none_or(|spec| spec.sha1.is_none() && spec.sha512.is_none())
+            && expected.get(&key).is_none_or(|spec| {
+                (spec.sha1.is_none() && spec.sha512.is_none())
+                    || crate::downloads::verify_file_blocking(&target, spec, cancel).is_ok()
+            })
         {
             continue;
         }
@@ -613,7 +622,7 @@ fn publish_shared(
         if result.is_err() {
             let _ = std::fs::remove_file(partial);
         }
-        result?;
+        result.with_context(|| format!("无法发布共享整合包文件 {key}"))?;
     }
     Ok(())
 }

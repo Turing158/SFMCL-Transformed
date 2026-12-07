@@ -8,6 +8,8 @@ use crate::{
 use anyhow::{ensure, Context, Result};
 use std::{
     ffi::OsStr,
+    fs::File,
+    io::Read,
     path::{Path, PathBuf},
     process::Stdio,
     sync::Arc,
@@ -19,40 +21,152 @@ use tokio_util::sync::CancellationToken;
 pub const VERSION: &str = "2026.10.7";
 
 struct Release {
+    os: &'static str,
     arch: &'static str,
     size: u64,
     hash: &'static str,
     sha512: &'static str,
+    archive: Option<Archive>,
+}
+
+struct Archive {
+    size: u64,
+    hash: &'static str,
+}
+
+pub(super) fn validate_host() -> Result<()> {
+    release().map(|_| ())
 }
 
 fn release() -> Result<Release> {
-    ensure!(cfg!(windows), "联机入口目前支持 Windows");
-    match std::env::consts::ARCH {
+    match std::env::consts::OS {
+        "windows" => windows_release(std::env::consts::ARCH),
+        "linux" => linux_release(std::env::consts::ARCH),
+        "macos" => macos_release(std::env::consts::ARCH),
+        _ => anyhow::bail!("当前平台暂不支持通过 Cloudflare Tunnel 建房，可使用共享 EasyTier 节点"),
+    }
+}
+
+fn windows_release(arch: &str) -> Result<Release> {
+    match arch {
         "x86_64" => Ok(Release {
+            os: "windows",
             arch: "amd64",
             size: 55390512,
             hash: "2493dbc168923bb3e59e5e7716f71deced92992eea9acd6e9d74f84ac7751343",
             sha512: "e6a8f57c45a08c81a956d640503125f35ea9dd9bac5aad8095a8ac06b58b04c7bfa97622d18c43c64a53df53f1f6fd4804dd51f716175b9b29fb4d0c8116ebc4",
+            archive: None,
         }),
         "x86" => Ok(Release {
+            os: "windows",
             arch: "386",
             size: 38097032,
             hash: "88c6b972b410db0e26745f593510d772c825a13c5a2374819e3f13a05b333082",
             sha512: "32fc76768ee3324d6a8a843079f0c2c1f97b75c9a9e939004682a91b20b5f0fdf323ac38637107118e289a63a5e82f4292ce31a6425e408a63352850e3dad2ce",
+            archive: None,
         }),
         _ => anyhow::bail!("当前处理器架构尚无已验证的隧道组件"),
     }
 }
 
+fn linux_release(arch: &str) -> Result<Release> {
+    match arch {
+        "x86_64" => Ok(Release {
+            os: "linux",
+            arch: "amd64",
+            size: 40274445,
+            hash: "1f99fb518b83dec2ba8d870a7cc991d82a77e6196295a3d2754ba17ab9f91872",
+            sha512: "ac7ddb588de07a36d61ad1e59e9fd0c30bf773b9a00c1e254e3147db7f83b7471b24c148cf41470a0680276a92882566c451ecd6f4446aff5b0ceaa048222ded",
+            archive: None,
+        }),
+        "aarch64" => Ok(Release {
+            os: "linux",
+            arch: "arm64",
+            size: 37667293,
+            hash: "3df43aedc9ff291d1735b5cb576cb97e0b157488796db2e32b28aecabb445775",
+            sha512: "8cb58eb97671364988f17449f0e56130e89cbc8c755046b26e1cd2fafb4adaf6254c61c67d808816787206da22ddcda687337e777c5a6031dc1ef43fa4a5bd19",
+            archive: None,
+        }),
+        _ => anyhow::bail!("当前处理器架构尚无已验证的隧道组件"),
+    }
+}
+
+fn macos_release(arch: &str) -> Result<Release> {
+    match arch {
+        "x86_64" => Ok(Release {
+            os: "darwin",
+            arch: "amd64",
+            size: 42430512,
+            hash: "5c55e77da7012cebca19170357e196176c48c9647cc2ead404702fa125ddbd86",
+            sha512: "a2ab04a3b4401b9c26e2fed4176f4d109a0189da127644d61db2025f5f04e289dc560279b37caea1e09f87ac29aece23cd4b3a4d1dcc7f842749ae0b60624934",
+            archive: Some(Archive {
+                size: 21834416,
+                hash: "02f3edfd87684dd5b705607688e4eb4b323f6e777b81e7b3a85af556aa356848",
+            }),
+        }),
+        "aarch64" => Ok(Release {
+            os: "darwin",
+            arch: "arm64",
+            size: 39487168,
+            hash: "2136431d5eb467bf447d2ee514b713e192719b143aec1d9e09bf7dc290d5bb12",
+            sha512: "0b2b4a11d610e810dc052ee296b2940807f9fa5149d274c3b5a636de0e619df8c904208e6bc49d4b8b4fb2673babc7a89f6f14d51ef71cfc6db85bfc54c2bc55",
+            archive: Some(Archive {
+                size: 19847161,
+                hash: "3586ccf397e98e5f437e60e7c307ca6ac463e110580503af8bb8e6f9ebf831bd",
+            }),
+        }),
+        _ => anyhow::bail!("当前处理器架构尚无已验证的隧道组件"),
+    }
+}
+
+impl Release {
+    fn suffix(&self) -> &'static str {
+        if self.os == "windows" {
+            ".exe"
+        } else {
+            ""
+        }
+    }
+
+    fn filename(&self) -> String {
+        let suffix = if self.archive.is_some() {
+            ".tgz"
+        } else {
+            self.suffix()
+        };
+        format!("cloudflared-{}-{}{suffix}", self.os, self.arch)
+    }
+
+    fn download_size(&self) -> u64 {
+        self.archive
+            .as_ref()
+            .map_or(self.size, |archive| archive.size)
+    }
+
+    fn url(&self) -> String {
+        format!(
+            "https://github.com/cloudflare/cloudflared/releases/download/{VERSION}/{}",
+            self.filename()
+        )
+    }
+}
+
 fn path(root: &Path, release: &Release) -> PathBuf {
-    root.join(format!("cloudflared-{VERSION}-{}", release.arch))
-        .join("cloudflared.exe")
+    let arch = release.arch;
+    let directory = if release.os == "windows" {
+        format!("cloudflared-{VERSION}-{arch}")
+    } else {
+        format!("cloudflared-{VERSION}-{}-{arch}", release.os)
+    };
+    root.join(directory)
+        .join(format!("cloudflared{}", release.suffix()))
 }
 
 pub fn installed(root: &Path) -> bool {
     let Ok(release) = release() else { return false };
     let target = path(root, &release);
-    std::fs::metadata(&target).is_ok_and(|metadata| metadata.len() == release.size)
+    (release.os == "windows" || components::executable(&target))
+        && std::fs::metadata(&target).is_ok_and(|metadata| metadata.len() == release.size)
         && components::digest(&target).is_ok_and(|hash| hash == release.hash)
 }
 
@@ -62,15 +176,33 @@ pub struct Installation {
 }
 
 fn install(root: &Path, input: &Path, release: &Release) -> Result<PathBuf> {
+    use sha2::{Digest, Sha256};
+    let size = release.download_size();
+    let mut bytes = Vec::new();
+    File::open(input)?.take(size + 1).read_to_end(&mut bytes)?;
     ensure!(
-        std::fs::metadata(input)?.len() == release.size
-            && components::digest(input)? == release.hash,
+        bytes.len() as u64 == size,
+        "隧道组件大小不符，请重新准备组件"
+    );
+    if let Some(expected) = &release.archive {
+        ensure!(
+            hex::encode(Sha256::digest(&bytes)) == expected.hash,
+            "隧道组件归档校验失败，请重新准备组件"
+        );
+        bytes = unpack_executable(&bytes, release.size)?;
+    }
+    ensure!(
+        bytes.len() as u64 == release.size && hex::encode(Sha256::digest(&bytes)) == release.hash,
         "隧道组件校验失败，请重新准备组件"
     );
     let target = path(root, release);
     let directory = target.parent().context("隧道组件目录无效")?;
     std::fs::create_dir_all(directory)?;
-    crate::paths::atomic_write(&target, &std::fs::read(input)?)?;
+    if release.os == "windows" {
+        crate::paths::atomic_write(&target, &bytes)?;
+    } else {
+        components::write_executable(&target, &bytes)?;
+    }
     crate::paths::atomic_write(
         &directory.join("LICENSE"),
         include_bytes!("../../../../licenses/cloudflared/LICENSE"),
@@ -78,7 +210,23 @@ fn install(root: &Path, input: &Path, release: &Release) -> Result<PathBuf> {
     Ok(target)
 }
 
-#[cfg(test)]
+fn unpack_executable(bytes: &[u8], size: u64) -> Result<Vec<u8>> {
+    let mut archive = tar::Archive::new(flate2::read::GzDecoder::new(bytes));
+    let mut entries = archive.entries()?;
+    let mut entry = entries.next().context("隧道组件归档缺少可执行文件")??;
+    ensure!(
+        entry.path()?.as_ref() == Path::new("cloudflared")
+            && entry.header().entry_type().is_file()
+            && entry.size() == size,
+        "隧道组件归档中的可执行文件无效"
+    );
+    let mut executable = Vec::with_capacity(size as usize);
+    entry.read_to_end(&mut executable)?;
+    ensure!(entries.next().is_none(), "隧道组件归档包含多余文件");
+    Ok(executable)
+}
+
+#[cfg(all(test, any(windows, target_os = "linux", target_os = "macos")))]
 pub(super) fn install_for_test(root: &Path, input: &Path) -> Result<PathBuf> {
     install(root, input, &release()?)
 }
@@ -194,6 +342,7 @@ pub async fn prepare(
     step_offset: usize,
 ) -> Result<Installation> {
     components::check_cancel(job, cancel)?;
+    let release = release()?;
     job.step(step_offset, "检查系统 cloudflared 命令");
     let search_path = std::env::var_os("PATH");
     if let Some(installation) = system_installation(search_path.as_deref(), job, cancel).await? {
@@ -204,7 +353,6 @@ pub async fn prepare(
         return Ok(installation);
     }
     job.step(step_offset, "检查启动器内的 Cloudflare Tunnel 组件");
-    let release = release()?;
     let target = path(root, &release);
     if installed(root) {
         return Ok(Installation {
@@ -212,14 +360,11 @@ pub async fn prepare(
             version: VERSION.into(),
         });
     }
-    let filename = format!("cloudflared-windows-{}.exe", release.arch);
     job.log("Cloudflare Tunnel 组件自动测速，使用与 EasyTier 共用的官方直连及加速源".into());
     let spec = DownloadSpec {
-        url: format!(
-            "https://github.com/cloudflare/cloudflared/releases/download/{VERSION}/{filename}"
-        ),
-        path: filename,
-        size: Some(release.size),
+        url: release.url(),
+        path: release.filename(),
+        size: Some(release.download_size()),
         sha1: None,
         sha512: None,
     };
@@ -295,11 +440,58 @@ async fn probe(endpoint: &str) -> Result<()> {
     Ok(())
 }
 
+pub(super) struct TunnelCommand {
+    work: tempfile::TempDir,
+    config: String,
+    origin: String,
+    metrics: String,
+}
+
+impl TunnelCommand {
+    pub(super) fn new(root: &Path, listener: u16, metrics: u16) -> Result<Self> {
+        let work = tempfile::Builder::new()
+            .prefix("tunnel-session-")
+            .tempdir_in(root)?;
+        // Explicit empty configuration and isolated cwd keep a user's named
+        // tunnel configuration and credentials out of this session.
+        let config = std::path::absolute(work.path())?.join("config.yml");
+        std::fs::write(&config, "{}\n")?;
+        Ok(Self {
+            work,
+            config: config.to_string_lossy().into_owned(),
+            origin: format!("http://127.0.0.1:{listener}"),
+            metrics: format!("127.0.0.1:{metrics}"),
+        })
+    }
+
+    pub(super) fn directory(&self) -> &Path {
+        self.work.path()
+    }
+
+    pub(super) fn args(&self) -> [&str; 12] {
+        [
+            "tunnel",
+            "--config",
+            &self.config,
+            "--no-autoupdate",
+            "--url",
+            &self.origin,
+            "--protocol",
+            "http2",
+            "--metrics",
+            &self.metrics,
+            "--loglevel",
+            "info",
+        ]
+    }
+}
+
 pub struct Tunnel {
-    #[cfg(windows)]
+    #[cfg(any(windows, target_os = "linux", target_os = "macos"))]
     process: super::owned_process::OwnedProcess,
     reader: tokio::task::JoinHandle<()>,
-    _work: tempfile::TempDir,
+    #[cfg(any(windows, target_os = "linux"))]
+    _work: TunnelCommand,
     metrics: u16,
     pub endpoint: String,
 }
@@ -311,41 +503,26 @@ impl Tunnel {
         listener: u16,
         cancel: &CancellationToken,
     ) -> Result<Self> {
-        #[cfg(not(windows))]
+        #[cfg(not(any(windows, target_os = "linux", target_os = "macos")))]
         {
             let _ = (executable, root, listener, cancel);
-            anyhow::bail!("联机入口目前支持 Windows");
+            anyhow::bail!("当前平台暂不支持通过 Cloudflare Tunnel 建房");
         }
-        #[cfg(windows)]
+        #[cfg(any(windows, target_os = "linux", target_os = "macos"))]
         {
             use tokio::io::{AsyncBufReadExt, BufReader};
-            let work = tempfile::Builder::new()
-                .prefix("tunnel-session-")
-                .tempdir_in(root)?;
-            // Explicit empty configuration and isolated cwd prevent the user's
-            // named-tunnel configuration or credentials from being picked up.
-            let config = work.path().join("config.yml");
-            std::fs::write(&config, "{}\n")?;
             let metrics = engine::free_port()?;
-            let metrics_address = format!("127.0.0.1:{metrics}");
-            let origin = format!("http://127.0.0.1:{listener}");
+            #[cfg(any(windows, target_os = "linux"))]
+            let work = TunnelCommand::new(root, listener, metrics)?;
+            #[cfg(any(windows, target_os = "linux"))]
             let (process, output) = super::owned_process::OwnedProcess::spawn_logged(
-                executable,
-                &[
-                    "tunnel",
-                    "--config",
-                    &config.to_string_lossy(),
-                    "--no-autoupdate",
-                    "--url",
-                    &origin,
-                    "--protocol",
-                    "http2",
-                    "--metrics",
-                    &metrics_address,
-                    "--loglevel",
-                    "info",
-                ],
-                work.path(),
+                &std::path::absolute(executable)?,
+                &work.args(),
+                work.directory(),
+            )?;
+            #[cfg(target_os = "macos")]
+            let (process, output) = super::owned_process::OwnedProcess::spawn_tunnel(
+                executable, root, listener, metrics,
             )?;
             let (send, mut receive) = tokio::sync::watch::channel(None::<String>);
             let reader = tokio::spawn(async move {
@@ -370,6 +547,7 @@ impl Tunnel {
             let mut tunnel = Self {
                 process,
                 reader,
+                #[cfg(any(windows, target_os = "linux"))]
                 _work: work,
                 metrics,
                 endpoint: String::new(),
@@ -409,11 +587,11 @@ impl Tunnel {
     }
 
     pub fn running(&self) -> bool {
-        #[cfg(windows)]
+        #[cfg(any(windows, target_os = "linux", target_os = "macos"))]
         {
             self.process.running()
         }
-        #[cfg(not(windows))]
+        #[cfg(not(any(windows, target_os = "linux", target_os = "macos")))]
         {
             false
         }
@@ -421,6 +599,18 @@ impl Tunnel {
 
     pub async fn healthy(&self) -> bool {
         if !self.running() {
+            return false;
+        }
+        #[cfg(target_os = "linux")]
+        if !self
+            .process
+            .owns_listener(self.metrics)
+            .is_ok_and(|owns| owns)
+        {
+            return false;
+        }
+        #[cfg(target_os = "macos")]
+        if !self.process.owns_listener(self.metrics).await {
             return false;
         }
         let Ok(client) = reqwest::Client::builder()
@@ -438,7 +628,7 @@ impl Tunnel {
     }
 
     pub fn stop(&self) -> Result<()> {
-        #[cfg(windows)]
+        #[cfg(any(windows, target_os = "linux", target_os = "macos"))]
         {
             self.process.stop()?;
         }
@@ -573,9 +763,48 @@ mod tests {
         let work = tempfile::tempdir().unwrap();
         let input = work.path().join("fake.exe");
         std::fs::write(&input, b"not the official binary").unwrap();
-        let release = release().unwrap();
+        let release = windows_release("x86_64").unwrap();
         assert!(install(work.path(), &input, &release).is_err());
         assert!(!path(work.path(), &release).exists());
+    }
+
+    #[test]
+    #[ignore = "requires both official cloudflared Darwin archives"]
+    fn official_macos_archives_install_the_pinned_executable() {
+        let assets = PathBuf::from(std::env::var_os("SFMCL_MAC_CLOUDFLARED_ASSETS").unwrap());
+        let work = tempfile::tempdir().unwrap();
+        let releases = ["x86_64", "aarch64"].map(|arch| macos_release(arch).unwrap());
+        for (i, release) in releases.iter().enumerate() {
+            assert!(install(
+                work.path(),
+                &assets.join(releases[1 - i].filename()),
+                release
+            )
+            .is_err());
+            assert!(!path(work.path(), release).exists());
+            let executable =
+                install(work.path(), &assets.join(release.filename()), release).unwrap();
+            assert_eq!(executable.file_name().unwrap(), "cloudflared");
+            assert_eq!(components::digest(&executable).unwrap(), release.hash);
+            assert_eq!(std::fs::metadata(&executable).unwrap().len(), release.size);
+            assert!(executable.with_file_name("LICENSE").is_file());
+            #[cfg(unix)]
+            assert!(components::executable(&executable));
+        }
+    }
+
+    #[cfg(target_os = "macos")]
+    #[tokio::test]
+    #[ignore = "requires the official cloudflared Darwin archive for the host"]
+    async fn installed_macos_cloudflared_reports_its_version() {
+        let work = tempfile::tempdir().unwrap();
+        let archive = PathBuf::from(std::env::var_os("SFMCL_CLOUDFLARED_ASSET").unwrap());
+        let executable = install_for_test(work.path(), &archive).unwrap();
+        assert!(installed(work.path()));
+        let version = probe_command(&executable, &job(), &CancellationToken::new())
+            .await
+            .unwrap();
+        assert_eq!(version.as_deref(), Some(VERSION));
     }
 
     #[tokio::test]
@@ -614,17 +843,20 @@ mod tests {
         }
 
         let work = tempfile::tempdir().unwrap();
-        let body = b"verified cloudflared fixture".to_vec();
+        let mut body = b"verified cloudflared fixture".to_vec();
+        body.resize(70 * 1024, 0);
         let release = Release {
+            os: std::env::consts::OS,
             arch: "test",
             size: body.len() as u64,
             hash: Box::leak(hex::encode(sha2::Sha256::digest(&body)).into_boxed_str()),
             sha512: Box::leak(hex::encode(sha2::Sha512::digest(&body)).into_boxed_str()),
+            archive: None,
         };
         let mut corrupt = body.clone();
         corrupt[0] ^= 1;
         let (fast_url, fast_count, fast_server) = source(corrupt, 1).await;
-        let (good_url, good_count, good_server) = source(body, 80).await;
+        let (good_url, good_count, good_server) = source(body, 200).await;
         let downloads = DownloadManager::open(&work.path().join("downloads"), 1).unwrap();
         downloads
             .sources()
@@ -688,7 +920,7 @@ mod tests {
             .exists());
     }
 
-    #[cfg(windows)]
+    #[cfg(any(windows, target_os = "linux"))]
     #[tokio::test]
     #[ignore = "downloads and verifies cloudflared from shared GitHub sources; requires no system command on PATH"]
     async fn live_cloudflared_download_uses_shared_sources_and_official_hashes() {
@@ -698,7 +930,7 @@ mod tests {
             .sources()
             .set_mode(crate::minecraft::download_source::MinecraftDownloadSource::Official);
         let release = release().unwrap();
-        let official = format!("https://github.com/cloudflare/cloudflared/releases/download/{VERSION}/cloudflared-windows-{}.exe", release.arch);
+        let official = release.url();
         let job = job();
         let cancel = CancellationToken::new();
         let ordered = downloads

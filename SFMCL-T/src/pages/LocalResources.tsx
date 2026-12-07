@@ -29,7 +29,11 @@ import {
   TabPanel,
 } from "../components";
 import { api, confirmAction } from "../api";
-import { minecraftDirectoryPath } from "../gameDirectories";
+import {
+  directoryBasename,
+  filePathKey,
+  minecraftDirectoryPath,
+} from "../gameDirectories";
 import { useApp } from "../store";
 import type { LocalResource, Project, Version } from "../types";
 import {
@@ -149,15 +153,19 @@ export function LocalResources({
   const isolation = version.isolation ?? app.data.settings.isolation;
   const root = isolation
     ? version.path
-    : minecraftDirectoryPath(version.directory ?? app.data.settings.activeDir);
+    : minecraftDirectoryPath(
+        version.directory ?? app.data.settings.activeDir,
+        app.data.settings.gameDirs,
+      );
   const selectedKind = kinds.find((item) => item.value === kind)!;
-  const modsPrefix = root.replaceAll("\\", "/").replace(/\/$/, "") + "/mods/";
+  const modsPrefix = filePathKey(root).replace(/\/$/, "") + "/mods/";
   const lastUpdate = useTaskSelector(
     (tasks) =>
       tasks.jobs.find(
         (job) =>
           job.status === "completed" &&
-          job.modUpdatePath?.replaceAll("\\", "/").startsWith(modsPrefix),
+          job.modUpdatePath &&
+          filePathKey(job.modUpdatePath).startsWith(modsPrefix),
       )?.id,
   );
   const folder = `${root}/${selectedKind.folder}`;
@@ -405,7 +413,7 @@ export function LocalResources({
   };
   const browseDatapacks = (trigger: HTMLButtonElement) => {
     if (!detail) return;
-    const worldId = detail.path.split(/[/\\]/).at(-1);
+    const worldId = directoryBasename(detail.path);
     if (!worldId) return;
     channelReturn.current = {
       scrollTop:

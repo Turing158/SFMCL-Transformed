@@ -18,7 +18,13 @@ interface PreparedOperation {
   id: string;
   kind: LocalDataOperation;
   path: string;
-  backup?: { createdAt: number; fileCount: number; totalBytes: number };
+  backup?: {
+    createdAt: number;
+    fileCount: number;
+    totalBytes: number;
+    requiresLogin?: boolean;
+    foreignPaths?: boolean;
+  };
 }
 
 const names = { migrate: "更改路径", backup: "备份数据", restore: "还原数据" };
@@ -80,10 +86,24 @@ export function LocalDataSettings() {
             : kind === "backup"
               ? `将当前本地数据备份到「${operation.path}」？为完整备份设置、角色及正在使用的数据文件，启动器会自动关闭，备份完成后重新打开。`
               : `从「${operation.path}」还原本地数据？${operation.backup ? `此备份创建于 ${new Date(operation.backup.createdAt * 1000).toLocaleString()}，包含 ${operation.backup.fileCount} 个文件（${bytes(operation.backup.totalBytes)}）。` : ""}当前数据会先保留为副本，然后替换为备份中的数据并自动重新打开启动器。`;
-        if (!(await confirmAction(message))) return;
+        const details = [message];
+        if (operation.backup?.requiresLogin || operation.backup?.foreignPaths)
+          details.push("内置浏览器将使用新的会话。");
+        if (operation.backup?.requiresLogin)
+          details.push(
+            "当前用户无法解密备份中的账号凭据。继续还原将跳过这些凭据，保留角色资料和原备份；在线角色需要重新登录。也可以取消，解锁系统凭据库后重试。",
+          );
+        if (operation.backup?.foreignPaths)
+          details.push(
+            "备份内的路径将映射到当前数据文件夹。请核对外部游戏目录、下载缓存和 Java。指向外部位置的下载记录将单独保存在 downloads 中，需要时请重新创建任务。",
+          );
+        if (!(await confirmAction(details.join("\n\n")))) return;
         if (!(await flushAutoSaves()))
           throw new Error("设置尚未保存，本地数据操作未开始。");
-        await api("local-data.execute", { id: operation.id });
+        await api("local-data.execute", {
+          id: operation.id,
+          ...(operation.backup?.requiresLogin ? { skipCredentials: true } : {}),
+        });
         started = true;
         setRestarting(true);
       });

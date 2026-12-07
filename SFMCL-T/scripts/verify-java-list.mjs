@@ -1,27 +1,24 @@
-import { chromium, expect } from "@playwright/test";
+import { expect } from "@playwright/test";
+import { launchUiBrowser } from "./lib/ui-browser.mjs";
 import { mkdir, writeFile } from "node:fs/promises";
 import { pixelAppFixture } from "./fixtures/pixel-app.mjs";
 import { runtimePath } from "./lib/paths.mjs";
 import { waitForAutoSave } from "./lib/auto-save.mjs";
 
 // All persistence goes to the test browser's sessionStorage, never real settings.
-const evidence = runtimePath("evidence/java-list");
+const platform = process.env.SFMCL_T_TEST_PLATFORM || "windows";
+const windows = platform === "windows";
+if (!["windows", "linux", "macos"].includes(platform)) throw Error("Unknown Java platform: " + platform);
+const evidence = process.env.SFMCL_T_TEST_ARTIFACT_DIR || runtimePath("evidence/java-list");
 await mkdir(evidence, { recursive: true });
-const browser = await chromium.launch({
-  ...(process.platform === "win32" ? { channel: "msedge" } : {}),
-  headless: true,
-});
+const browser = await launchUiBrowser();
 const page = await browser.newPage({ viewport: { width: 1440, height: 1000 } });
 page.setDefaultTimeout(8000);
-await page.addInitScript(pixelAppFixture, { persistJavaLists: true });
+await page.addInitScript(pixelAppFixture, { persistJavaLists: true, javaPlatform: platform });
 const errors = [];
 const checks = [];
 page.on("pageerror", (error) => errors.push(error.message));
-const j21 = "C:/Java/jdk-21/bin/javaw.exe";
-const j17 =
-  "C:/Very Long Java Installation Directory/Custom Minecraft Runtime/jdk-17/bin/javaw.exe";
-const j8 = "C:/Java/jdk-8/bin/java.exe";
-const manual = "C:/Manual/jdk-17/bin/javaw.exe";
+const manual = windows ? "C:/Manual/jdk-17/bin/javaw.exe" : "/opt/手动 JDK-17/bin/java";
 const nav = (name) =>
   page
     .getByRole("navigation", { name: "主导航" })
@@ -76,6 +73,7 @@ const openVersion = async (id) => {
 
 try {
   await page.goto(process.env.SFMCL_T_UI_URL || "http://127.0.0.1:1420/");
+  const [j21, j17, j8] = await page.evaluate(() => window.__pixelTest.javaInventory.map(j => j.path));
   await openGlobal();
   await title().fill("Unsaved global title");
   await scan();
@@ -91,6 +89,7 @@ try {
   await openMenu();
   await expect(grid().getByRole("row")).toHaveCount(4);
   await expect(choice(j21)).toContainText("21.0.1");
+  await expect(choice(j21)).toContainText(platform === "macos" ? "arm64" : "x64");
   await closeMenu();
   await page.reload();
   await openGlobal();
@@ -155,27 +154,35 @@ try {
     "Deleting entries persists across reload; removing the selected runtime switches to automatic, automatic cannot be deleted, and failed persistence keeps the entry.",
   );
 
-  await page.evaluate(() => {
-    window.__pixelTest.pickedDirectory = "C:/wrong.exe";
-  });
-  await page.getByRole("button", { name: "手动添加", exact: true }).click();
+  const add = page.getByRole("button", { name: "手动添加", exact: true });
+  await add.click();
+  await expect.poll(() => page.evaluate(() => window.__pixelTest.dialogOptions?.title))
+    .toBe(windows ? "选择 java.exe 或 javaw.exe" : "选择 java");
+  const options = await page.evaluate(() => window.__pixelTest.dialogOptions);
+  expect(options.filters?.[0]?.extensions).toEqual(windows ? ["exe"] : undefined);
+  expect(options.directory).toBe(false);
+  await page.evaluate(path => { window.__pixelTest.pickedDirectory = path; }, windows ? "C:/wrong.exe" : "/opt/bin/Java");
+  await add.click();
   await expect(
-    page.getByRole("alert").filter({ hasText: /java\.exe.*javaw\.exe/ }),
+    page.getByRole("alert").filter({ hasText: windows ? /java\.exe.*javaw\.exe/ : /选择 java。/ }),
   ).toBeVisible();
   expect((await saved()).javaPaths).toEqual([j8]);
+  expect(await page.evaluate(() => window.__pixelTest.requests.filter(r => r.operation === "java.probe"))).toHaveLength(0);
   await page.evaluate((path) => {
     window.__pixelTest.pickedDirectory = path;
+    window.__pixelTest.failures["java.probe"] = "模拟 Java 无法执行";
   }, manual);
+  await add.click();
+  await expect(page.getByRole("alert").filter({ hasText: "模拟 Java 无法执行" })).toBeVisible();
+  expect((await saved()).javaPaths).toEqual([j8]);
+  await page.evaluate(() => { delete window.__pixelTest.failures["java.probe"]; });
   await page.getByRole("button", { name: "手动添加", exact: true }).click();
   await expect
     .poll(async () => (await saved()).javaPaths)
     .toEqual([j8, manual]);
   await expect(trigger()).toContainText(manual);
-  await page.evaluate((path) => {
-    window.__pixelTest.pickedDirectory = path
-      .replaceAll("/", "\\")
-      .toUpperCase();
-  }, manual);
+  await page.evaluate((path) => { window.__pixelTest.pickedDirectory = path; },
+    windows ? manual.replaceAll("/", "\\").toUpperCase() : manual);
   await page.getByRole("button", { name: "手动添加", exact: true }).click();
   await expect(
     page.getByRole("button", { name: "手动添加", exact: true }),
@@ -319,7 +326,7 @@ try {
   expect(errors).toEqual([]);
   await writeFile(
     `${evidence}/checks.json`,
-    JSON.stringify({ checks, errors }, null, 2),
+    JSON.stringify({ platform, browser: browser.browserType().name(), checks, errors }, null, 2),
   );
   console.log(JSON.stringify({ checks, errors, evidence }, null, 2));
 } catch (error) {

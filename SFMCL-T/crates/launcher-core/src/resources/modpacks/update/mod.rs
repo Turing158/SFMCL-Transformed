@@ -95,6 +95,7 @@ pub struct ApplyRequest {
     pub new_name: Option<String>,
 }
 struct Ready {
+    platform: versions::GamePlatform,
     work: tempfile::TempDir,
     root: PathBuf,
     id: String,
@@ -400,13 +401,15 @@ impl Modpacks {
     ) -> Result<()> {
         let target = instance(&request.root, &request.id)?;
         let result = async {
+            let settings = crate::minecraft::version_settings::resolve(&request.root, &request.id, &installer.settings.get())?;
+            let platform = versions::GamePlatform::for_install(&settings).await;
             let path=target.clone(); let cancel=job.cancel.clone();
             let expected=blocking(move||record::snapshot(&path,&cancel)).await?;
             let expected_record=record::hash(&safe_join(&target,record::RECORD)?,&job.cancel)?;
             let mut baseline=record::read(&target)?;
             if let Some(prepared)=old_selected {
                 let old_request=make_request(&request.root,&request.id,request.current_origin.clone(),request.current_include_optional || request.infer_optional,&community).await?;
-                install(old_request,prepared,installer.clone(),community.clone(),resolver.clone(),job.clone(),&work.path().join("old"),false).await?;
+                install(old_request,prepared,installer.clone(),community.clone(),resolver.clone(),job.clone(),&work.path().join("old"),false,&platform).await?;
                 let old=work.path().join("old/game/versions").join(&request.id);
                 let recovered=record::read(&old)?.context("无法恢复旧整合包清单")?;
                 if request.infer_optional {
@@ -420,7 +423,7 @@ impl Modpacks {
                 baseline=Some(recovered);
             }
             let next_request=make_request(&request.root,&request.id,request.origin.clone(),request.include_optional,&community).await?;
-            install(next_request,selected,installer.clone(),community.clone(),resolver.clone(),job.clone(),&work.path().join("new"),false).await?;
+            install(next_request,selected,installer.clone(),community.clone(),resolver.clone(),job.clone(),&work.path().join("new"),false,&platform).await?;
             job.step(10,"比较整合包原始文件与本地内容");
             let next=work.path().join("new/game/versions").join(&request.id);
             let new_record=record::read(&next)?.context("新版安装记录缺失")?;
@@ -438,10 +441,10 @@ impl Modpacks {
             }
             archive::check_cancel(&job.cancel)?;
             let plan=Plan{token:job.snapshot().id,current:json!({"name":profile["tmclModpack"]["name"],"version":profile["tmclModpack"]["version"],"minecraft":current_mc,"loader":versions::loader(&profile)}),target:new_record,items,baseline_missing:baseline.is_none(),warnings};
-            Ok((expected,expected_record,plan))
+            Ok((expected,expected_record,plan,platform))
         }.await;
         drain(&installer, &job, work.path()).await;
-        let (expected, expected_record, plan) = result?;
+        let (expected, expected_record, plan, platform) = result?;
         self.updates
             .ready
             .lock()
@@ -449,6 +452,7 @@ impl Modpacks {
             .insert(
                 plan.token.clone(),
                 Ready {
+                    platform,
                     work,
                     root: request.root,
                     id: request.id,
@@ -649,7 +653,10 @@ async fn apply(
     // transaction. Reuse the installer's atomic, hash-aware cache publication.
     let stage = ready.work.path().join("new/game");
     let profile = parser::read_json(&safe_join(&source, format!("{}.json", request.id))?)?;
-    let expected: HashMap<_, _> = versions::libraries(&profile)?
+    let expected: HashMap<_, _> = ready
+        .platform
+        .libraries(&profile)?
+        .files
         .into_iter()
         .map(|l| (l.file.path.clone(), l.file))
         .collect();

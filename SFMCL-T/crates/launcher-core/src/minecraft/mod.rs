@@ -2,7 +2,7 @@ pub mod arguments;
 mod authlib_injector;
 pub mod commands;
 pub mod crash;
-#[cfg(windows)]
+#[cfg(any(windows, target_os = "linux", target_os = "macos"))]
 pub mod detached;
 pub mod download_source;
 pub mod installer;

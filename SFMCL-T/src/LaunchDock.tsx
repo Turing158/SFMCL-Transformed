@@ -1169,7 +1169,7 @@ function VersionPicker({
               data-tooltip={
                 item.error ||
                 (showAll
-                  ? `${item.id}\n${gameDirectoryPath(item.directory ?? settings.activeDir)}`
+                  ? `${item.id}\n${gameDirectoryPath(item.directory ?? settings.activeDir, settings.gameDirs)}`
                   : item.id)
               }
               onClick={() => onSelect(item)}

@@ -2,7 +2,14 @@
 export function pixelAppFixture({
   components = false,
   persistJavaLists = false,
+  javaPlatform,
+  powershellAvailable,
 } = {}) {
+  const windowsJava = !javaPlatform || javaPlatform === "windows";
+  const macJava = javaPlatform === "macos";
+  const unixJdk = (major) => macJava
+    ? `/Library/Java/JavaVirtualMachines/测试 JDK ${major}.jdk/Contents/Home/bin/java`
+    : `/usr/lib/jvm/测试 JDK ${major}/bin/java`;
   const settings = {
     schemaVersion: 1,
     gameDirs: [{ name: "像素工坊", path: "C:/Pixel-Test/Minecraft" }],
@@ -10,10 +17,10 @@ export function pixelAppFixture({
     activeVersion: "1.21.4",
     activePlayer: "pixel-player",
     javaPath: "",
-    javaPaths: [
+    javaPaths: windowsJava ? [
       "C:/Java/jdk-21/bin/javaw.exe",
       "C:/Very Long Java Installation Directory/Custom Minecraft Runtime/jdk-17/bin/javaw.exe",
-    ],
+    ] : [unixJdk(21), unixJdk(17)],
     autoMemory: true,
     memoryMb: 4096,
     isolation: true,
@@ -30,7 +37,7 @@ export function pixelAppFixture({
     restoreLauncher: true,
     preLaunchCommand: {
       enabled: false,
-      shell: "cmd",
+      shell: windowsJava ? "cmd" : "sh",
       command: "",
       workingDirectory: "",
       timeoutSeconds: 60,
@@ -38,7 +45,7 @@ export function pixelAppFixture({
     },
     postExitCommand: {
       enabled: false,
-      shell: "cmd",
+      shell: windowsJava ? "cmd" : "sh",
       command: "",
       workingDirectory: "",
       timeoutSeconds: 300,
@@ -71,6 +78,7 @@ export function pixelAppFixture({
   };
   const data = {
     settings,
+    ...(javaPlatform && { desktopCapabilities: { platform: javaPlatform, powershellAvailable, hideToTray: true, hardwareAccelerationSetting: windowsJava } }),
     players: [
       {
         uuid: "pixel-player",
@@ -131,14 +139,14 @@ export function pixelAppFixture({
         "offlineLan",
       ].map((key) => [key, structuredClone(value[key])]),
     );
-  const javaKey = (path) => path.replaceAll("\\", "/").toLowerCase();
+  const javaKey = (path) => windowsJava ? path.replaceAll("\\", "/").toLowerCase() : path;
   const javaRuntime = (path) => {
-    const major = Number(path.match(/jdk-(\d+)/i)?.[1] || 21);
-    return { path, major, version: `${major}.0.1`, architecture: "x64" };
+    const major = Number(path.match(/jdk[- ](\d+)/i)?.[1] || 21);
+    return { path, major, version: `${major}.0.1`, architecture: macJava ? "arm64" : "x64" };
   };
   const javaInventory = [
     ...settings.javaPaths,
-    "C:/Java/jdk-8/bin/java.exe",
+    windowsJava ? "C:/Java/jdk-8/bin/java.exe" : unixJdk(8),
   ].map(javaRuntime);
   const snapshotKey = "pixel-test-java-settings";
   if (persistJavaLists && sessionStorage.getItem(snapshotKey)) {
@@ -223,8 +231,10 @@ export function pixelAppFixture({
       if (command === "plugin:window|is_maximized") return false;
       if (command === "plugin:event|listen") return 1;
       if (command === "plugin:event|unlisten") return;
-      if (command === "plugin:dialog|open")
+      if (command === "plugin:dialog|open") {
+        window.__pixelTest.dialogOptions = args.options;
         return window.__pixelTest.pickedDirectory ?? null;
+      }
       if (command !== "request")
         throw new Error(`Unexpected native operation: ${command}`);
       const { operation, payload = {} } = args;
@@ -236,6 +246,15 @@ export function pixelAppFixture({
       switch (operation) {
         case "bootstrap":
           return structuredClone(data);
+        case "game-directories.preview": {
+          const root = payload.path.endsWith("/.minecraft") ? payload.path : payload.path + "/.minecraft";
+          const path = root.slice(0, -"/.minecraft".length);
+          const existing = data.settings.gameDirs.find(d => d.path === path);
+          return existing ? { kind: "registered", directory: existing } : {
+            kind: "preview", root, versionCount: 2, readOnly: false,
+            directory: { path, name: path.split("/").pop() },
+          };
+        }
         case "tasks":
           return structuredClone(tasks);
         case "jobs.cancel": {

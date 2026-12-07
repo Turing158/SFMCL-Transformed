@@ -51,6 +51,23 @@ fn advertised_port(job: &JobSnapshot) -> Option<u16> {
     })
 }
 
+#[cfg(any(target_os = "linux", target_os = "macos"))]
+pub(super) async fn owned_launch_port(jobs: &Jobs, data: &Path, id: &str) -> Option<u16> {
+    let job = jobs
+        .running_launches()
+        .into_iter()
+        .find(|job| job.id == id)?;
+    let port = advertised_port(&job)?;
+    let game = crate::minecraft::detached::live_game(data, id)?;
+    #[cfg(target_os = "linux")]
+    let owned = super::local_tcp::game_listens_on(game.pid, port).unwrap_or(false);
+    #[cfg(target_os = "macos")]
+    let owned = super::local_tcp::game_listens_on(game.pid, port)
+        .await
+        .unwrap_or(false);
+    (owned && game.alive()).then_some(port)
+}
+
 pub async fn detect_lan_port(
     jobs: &Jobs,
     _data: &Path,
@@ -58,7 +75,7 @@ pub async fn detect_lan_port(
     launch_id: Option<&str>,
 ) -> Result<Option<DetectedLanPort>> {
     let candidates = jobs.running_launches().into_iter().rev();
-    #[cfg(windows)]
+    #[cfg(any(windows, target_os = "linux", target_os = "macos"))]
     let Some((job, game)) = candidates
         .filter_map(|job| {
             let game = crate::minecraft::detached::live_game(_data, &job.id)?;
@@ -68,7 +85,7 @@ pub async fn detect_lan_port(
     else {
         return Ok(None);
     };
-    #[cfg(not(windows))]
+    #[cfg(not(any(windows, target_os = "linux", target_os = "macos")))]
     let Some(job) =
         candidates.max_by_key(|job| (selected(job, settings, launch_id), job.created_at))
     else {
@@ -79,7 +96,14 @@ pub async fn detect_lan_port(
     };
     #[cfg(windows)]
     let open = super::local_tcp::game_listens_on(game.pid, port)? && game.alive();
-    #[cfg(not(windows))]
+    #[cfg(target_os = "linux")]
+    let open = super::local_tcp::game_listens_on(game.pid, port).unwrap_or(false) && game.alive();
+    #[cfg(target_os = "macos")]
+    let open = super::local_tcp::game_listens_on(game.pid, port)
+        .await
+        .unwrap_or(false)
+        && game.alive();
+    #[cfg(not(any(windows, target_os = "linux", target_os = "macos")))]
     let open = super::check_local_port(super::PortCheckRequest { port })
         .await?
         .reachable;

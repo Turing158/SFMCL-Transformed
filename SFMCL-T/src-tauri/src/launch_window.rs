@@ -47,7 +47,17 @@ impl WindowState {
 }
 
 pub fn show(app: &tauri::AppHandle) -> tauri::Result<()> {
-    if !crate::window_session::show(app)? {
+    show_for_session(app, None)
+}
+
+pub(crate) fn show_for_session(
+    app: &tauri::AppHandle,
+    tray_revision: Option<u32>,
+) -> tauri::Result<()> {
+    let Some(handled) = crate::window_session::show(app, tray_revision)? else {
+        return Ok(());
+    };
+    if !handled {
         if let Some(window) = app.get_webview_window("main") {
             crate::window_motion::request(&window, crate::window_motion::Action::Show)?;
         }
@@ -135,8 +145,51 @@ fn finish_quit(app: tauri::AppHandle, runtime: Arc<crate::commands::Runtime>) {
 
 pub fn setup(app: &tauri::App) -> tauri::Result<()> {
     app.manage(LaunchWindows::default());
+    app.on_menu_event(|app, event| match event.id.as_ref() {
+        "show-launcher" => {
+            if let Err(error) = show(app) {
+                eprintln!("Cannot restore launcher: {error}");
+            }
+        }
+        "quit-launcher" => quit(app.clone()),
+        _ => {}
+    });
+    if let Err(error) = setup_menus_and_tray(app) {
+        eprintln!("Cannot set up launcher menus and tray: {error}");
+        app.remove_tray_by_id("launcher");
+    }
+    Ok(())
+}
+
+fn setup_menus_and_tray(app: &tauri::App) -> tauri::Result<()> {
     let show_item = MenuItem::with_id(app, "show-launcher", "显示启动器", true, None::<&str>)?;
-    let quit_item = MenuItem::with_id(app, "quit-launcher", "退出启动器", true, None::<&str>)?;
+    let shortcut = cfg!(target_os = "macos").then_some("Cmd+Q");
+    let quit_item = MenuItem::with_id(app, "quit-launcher", "退出启动器", true, shortcut)?;
+    #[cfg(target_os = "macos")]
+    {
+        use tauri::menu::{PredefinedMenuItem, Submenu};
+        // Keep the standard Edit, View, Window and Help menus. Route Cmd+Q through
+        // the same multiplayer confirmation and download shutdown as window close.
+        let menu = Menu::default(app.handle())?;
+        let application = Submenu::with_items(
+            app,
+            "SFMCL-T",
+            true,
+            &[
+                &PredefinedMenuItem::about(app, None, None)?,
+                &PredefinedMenuItem::services(app, None)?,
+                &PredefinedMenuItem::separator(app)?,
+                &PredefinedMenuItem::hide(app, None)?,
+                &PredefinedMenuItem::hide_others(app, None)?,
+                &show_item,
+                &PredefinedMenuItem::separator(app)?,
+                &quit_item,
+            ],
+        )?;
+        menu.remove_at(0)?;
+        menu.prepend(&application)?;
+        app.set_menu(menu)?;
+    }
     let menu = Menu::with_items(app, &[&show_item, &quit_item])?;
     let icon = app
         .default_window_icon()
@@ -147,15 +200,6 @@ pub fn setup(app: &tauri::App) -> tauri::Result<()> {
         .tooltip("SFMCL-T · 点击恢复启动器")
         .menu(&menu)
         .show_menu_on_left_click(false)
-        .on_menu_event(|app, event| match event.id.as_ref() {
-            "show-launcher" => {
-                if let Err(e) = show(app) {
-                    eprintln!("Cannot restore launcher: {e}");
-                }
-            }
-            "quit-launcher" => quit(app.clone()),
-            _ => {}
-        })
         .on_tray_icon_event(|tray, event| {
             if matches!(
                 event,
@@ -175,7 +219,63 @@ pub fn setup(app: &tauri::App) -> tauri::Result<()> {
     Ok(())
 }
 
-pub fn event(app: &tauri::AppHandle, id: &str, event: LaunchEvent) -> tauri::Result<()> {
+#[cfg(target_os = "linux")]
+pub(crate) fn tray_host_available() -> bool {
+    tray_host_status(std::time::Duration::from_millis(400)).unwrap_or(false)
+}
+
+#[cfg(target_os = "linux")]
+pub(crate) fn tray_host_status(timeout: std::time::Duration) -> Result<bool, dbus::Error> {
+    use dbus::blocking::{stdintf::org_freedesktop_dbus::Properties, Connection};
+    const WATCHER: &str = "org.kde.StatusNotifierWatcher";
+    // Creating an AppIndicator also succeeds in GNOME sessions with no host to display it.
+    let bus = Connection::new_session()?;
+    let daemon = bus.with_proxy("org.freedesktop.DBus", "/org/freedesktop/DBus", timeout);
+    // The bus daemon answers independently of a busy Shell. Confirm loss before
+    // asking the host for properties, so an unloaded extension recovers promptly.
+    let (has_owner,): (bool,) =
+        daemon.method_call("org.freedesktop.DBus", "NameHasOwner", (WATCHER,))?;
+    if !has_owner {
+        return Ok(false);
+    }
+    let watcher = bus.with_proxy(WATCHER, "/StatusNotifierWatcher", timeout);
+    watcher.get::<bool>(WATCHER, "IsStatusNotifierHostRegistered")
+}
+
+pub fn can_hide_to_tray(app: &tauri::AppHandle) -> bool {
+    #[cfg(target_os = "linux")]
+    if !tray_host_available() {
+        return false;
+    }
+    app.tray_by_id("launcher").is_some()
+}
+
+pub async fn prepare_tray_host(event: &LaunchEvent) -> bool {
+    if !matches!(event, LaunchEvent::Started { action, .. } if action == "tray") {
+        return false;
+    }
+    #[cfg(not(target_os = "linux"))]
+    return true;
+    #[cfg(target_os = "linux")]
+    {
+        // The game is already starting. Let a busy compositor reply off the UI thread.
+        tauri::async_runtime::spawn_blocking(|| tray_host_status(std::time::Duration::from_secs(3)))
+            .await
+            .map_err(|error| error.to_string())
+            .and_then(|status| status.map_err(|error| error.to_string()))
+            .unwrap_or_else(|error| {
+                eprintln!("Cannot check the tray host at game launch: {error}");
+                false
+            })
+    }
+}
+
+pub fn event(
+    app: &tauri::AppHandle,
+    id: &str,
+    event: LaunchEvent,
+    tray_host_ready: bool,
+) -> tauri::Result<()> {
     let state = app.state::<LaunchWindows>();
     match event {
         LaunchEvent::Started {
@@ -184,26 +284,21 @@ pub fn event(app: &tauri::AppHandle, id: &str, event: LaunchEvent) -> tauri::Res
             if action == "keep" {
                 return Ok(());
             }
-            if action == "tray" {
-                let tray = app
+            let tray_visible = action == "tray"
+                && tray_host_ready
+                && app
                     .tray_by_id("launcher")
-                    .ok_or_else(|| tauri::Error::AssetNotFound("启动器托盘".into()))?;
-                // Keep a recovery entry before releasing the main WebView.
-                tray.set_visible(true)?;
-                state
-                    .0
-                    .lock()
-                    .unwrap_or_else(|e| e.into_inner())
-                    .started(id, restore);
+                    .is_some_and(|tray| tray.set_visible(true).is_ok());
+            if tray_visible {
                 crate::window_session::suspend(app, id)?;
             } else if let Some(window) = app.get_webview_window("main") {
                 crate::window_motion::request(&window, crate::window_motion::Action::Minimize)?;
-                state
-                    .0
-                    .lock()
-                    .unwrap_or_else(|e| e.into_inner())
-                    .started(id, restore);
             }
+            state
+                .0
+                .lock()
+                .unwrap_or_else(|e| e.into_inner())
+                .started(id, restore);
         }
         LaunchEvent::Exited => {
             let restore = {
