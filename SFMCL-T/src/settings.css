@@ -271,7 +271,14 @@
     filter calc(180ms * var(--interface-motion-scale, 1)) ease,
     --pixel-field-border calc(180ms * var(--interface-motion-scale, 1)) ease;
 }
-.settings-page button:not([role="tab"], .pixel-switch):active:not(:disabled) {
+/* Fields and theme cards keep their pixel contours aligned while pressed. */
+.settings-page
+  button:not(
+    [role="tab"],
+    .pixel-switch,
+    .pixel-select-trigger,
+    .theme-option
+  ):active:not(:disabled) {
   scale: 0.98;
   transition-duration: calc(90ms * var(--interface-motion-scale, 1));
 }
@@ -295,16 +302,20 @@
   transition: background-color calc(180ms * var(--interface-motion-scale, 1))
     ease;
 }
-.settings-page .theme-option:is(:hover, :focus-visible) {
+.settings-page .theme-option {
+  --theme-option-travel: calc(2px * var(--interface-motion-travel, 1));
+}
+.settings-page .theme-option:is(:hover, :focus-visible):not(:disabled) {
+  --surface-depth: calc(2px + var(--theme-option-travel));
   --surface-edge: var(--accent);
   --surface-fill: color-mix(in srgb, var(--panel), var(--soft) 68%);
+  transform: translateY(calc(-1 * var(--theme-option-travel)));
 }
-.settings-page .theme-preview {
-  transition: transform calc(180ms * var(--interface-motion-scale, 1))
-    cubic-bezier(0.22, 0.8, 0.25, 1);
-}
-.settings-page .theme-option:active .theme-preview {
-  transform: scale(0.98);
+.settings-page .theme-option:active:not(:disabled) {
+  --surface-depth: calc(2px - var(--theme-option-travel));
+  --surface-fill: var(--soft);
+  transform: translateY(var(--theme-option-travel));
+  transition-duration: calc(90ms * var(--interface-motion-scale, 1));
 }
 
 .update-check-button {

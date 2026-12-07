@@ -570,6 +570,9 @@
 .catalog-search:not(:has(input:disabled)):is(:hover, :focus-within) {
   --surface-edge: var(--accent);
 }
+.catalog-search:not(:has(input:disabled)):focus-within {
+  --surface-fill: var(--soft);
+}
 .catalog-search > .surface-frame::before,
 .catalog-search > .surface-frame::after {
   transition: background-color calc(180ms * var(--interface-motion-scale, 1))
@@ -1166,6 +1169,7 @@
   flex: 1 1 180px;
   min-width: 0;
 }
+.catalog-filter-fields .pixel-input,
 .project-file-filters .pixel-input {
   min-height: var(--button-height);
   padding-block: 7px;

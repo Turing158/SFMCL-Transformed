@@ -232,6 +232,9 @@
 .manifest-list > button.selected {
   --surface-edge: var(--accent);
   --surface-fill: color-mix(in srgb, var(--panel), var(--soft) 68%);
+}
+:is(.version-card, .player-row).selected,
+.manifest-list > button.selected {
   --surface-marker: var(--accent);
 }
 .version-card.selected::after {

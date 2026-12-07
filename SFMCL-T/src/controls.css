@@ -95,10 +95,9 @@ textarea.pixel-input:focus,
 .pixel-select-trigger:focus-visible,
 .pixel-select-trigger[aria-expanded="true"] {
   --pixel-field-border: var(--px-frame-active-color);
+  --pixel-surface: var(--soft);
   outline: 2px solid transparent;
   outline-offset: 3px;
-  filter: drop-shadow(2px 2px 0 var(--pixel-shadow))
-    drop-shadow(0 2px 0 var(--accent));
 }
 input.pixel-input::placeholder,
 textarea.pixel-input::placeholder {
@@ -571,9 +570,6 @@ input.pixel-range-input:focus-visible::-moz-range-thumb {
     transform calc(180ms * var(--interface-motion-scale, 1)) ease,
     color calc(180ms * var(--interface-motion-scale, 1)) ease;
 }
-.pixel-select-trigger[aria-expanded="true"] {
-  --pixel-surface: var(--soft);
-}
 .pixel-select-trigger[aria-expanded="true"] > .pixel-icon {
   transform: rotate(180deg);
   color: var(--accent);
@@ -826,13 +822,11 @@ input.pixel-range-input:focus-visible::-moz-range-thumb {
 .pixel-search:not([data-disabled]):not(:has(input:disabled)):hover,
 .catalog-search:not(:has(input:disabled)):hover {
   --pixel-field-border: var(--px-frame-active-color);
-  --pixel-search-shadow: drop-shadow(2px 3px 0 var(--pixel-shadow));
 }
 .pixel-search:not([data-disabled]):not(:has(input:disabled)):focus-within,
 .catalog-search:not(:has(input:disabled)):focus-within {
   --pixel-field-border: var(--px-frame-active-color);
-  --pixel-search-shadow: drop-shadow(2px 2px 0 var(--pixel-shadow))
-    drop-shadow(0 2px 0 var(--accent));
+  --pixel-surface: var(--soft);
 }
 .pixel-search-symbol {
   --pixel-background: var(--pixel-background-badge);

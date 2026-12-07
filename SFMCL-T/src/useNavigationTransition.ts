@@ -1,4 +1,4 @@
-import { animateInterface, interfaceMotionReduced } from "./interfaceMotion";
+import { animateInterface, interfaceMotionTravel } from "./interfaceMotion";
 import { useLayoutEffect, useRef } from "react";
 import { navigationPage, pagePath } from "./navigation";
 import type { NavigationEntry } from "./navigation";
@@ -59,7 +59,7 @@ export function useNavigationTransition(route: NavigationEntry) {
         JSON.stringify(route);
     const direction =
       returningToParent || (last.page === page && last.depth > depth) ? -1 : 1;
-    const reduced = interfaceMotionReduced();
+    const travel = interfaceMotionTravel();
     const targets = [
       { selector: ".page", distance: 24, opacity: 0.2, id: "content" },
       {
@@ -76,15 +76,13 @@ export function useNavigationTransition(route: NavigationEntry) {
         return [
           animateInterface(
             element,
-            reduced
-              ? [{ opacity: 0.65 }, { opacity: 1 }]
-              : [
-                  {
-                    opacity,
-                    transform: `translateX(${direction * distance}px)`,
-                  },
-                  { opacity: 1, transform: "translateX(0)" },
-                ],
+            [
+              {
+                opacity,
+                transform: `translateX(${direction * distance * travel}px)`,
+              },
+              { opacity: 1, transform: "translateX(0)" },
+            ],
             {
               id: `sfmcl-t-navigation-${id}`,
               duration: 260,

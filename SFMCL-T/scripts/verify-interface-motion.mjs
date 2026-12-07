@@ -23,11 +23,31 @@ function motionFixture() {
     const motion = animate.call(this, frames, options);
     if (options?.id) {
       const frames = motion.effect.getKeyframes();
+      const duration = motion.effect.getTiming().duration;
+      let samples;
+      if (
+        duration > 0 &&
+        (options.id.startsWith("sfmcl-t-navigation-") ||
+          options.id === "sfmcl-t-resource-tab")
+      ) {
+        motion.pause();
+        samples = [0, 0.5, 0.999].map((fraction) => {
+          motion.currentTime = duration * fraction;
+          const style = getComputedStyle(this);
+          return {
+            x: new DOMMatrixReadOnly(style.transform).m41,
+            opacity: Number(style.opacity),
+          };
+        });
+        motion.currentTime = 0;
+        motion.play();
+      }
       window.motionTimings.push({
         id: options.id,
-        duration: motion.effect.getTiming().duration,
+        duration,
         moving: frames.some((frame) => "transform" in frame),
         fading: frames[0]?.opacity !== frames.at(-1)?.opacity,
+        samples,
       });
     }
     return motion;
@@ -90,6 +110,19 @@ try {
         id,
       )
       .then((motions) => motions.slice(-count));
+  const verifySwitch = async (id, duration, distance, opacity) => {
+    const [motion] = await recentMotions(id, 1);
+    expect(motion).toMatchObject({ duration, moving: true, fading: true });
+    const [start, middle, end] = motion.samples;
+    expect(start.x).toBeCloseTo(distance);
+    expect(start.opacity).toBeCloseTo(opacity);
+    expect(middle.x * Math.sign(distance)).toBeGreaterThan(0);
+    expect(Math.abs(middle.x)).toBeLessThan(Math.abs(start.x));
+    expect(middle.opacity).toBeGreaterThan(start.opacity);
+    expect(middle.opacity).toBeLessThan(1);
+    expect(end.x).toBeCloseTo(0);
+    expect(end.opacity).toBeCloseTo(1);
+  };
   const paletteMotion = async () => {
     await palette.click();
     await expect(page.getByRole("listbox")).toBeVisible();
@@ -188,6 +221,8 @@ try {
   ]);
   await expect(settings.getByRole("radio", { name: "开启" })).toBeChecked();
   await expect(root).toHaveAttribute("data-interface-motion", "on");
+  await verifySwitch("sfmcl-t-navigation-content", 260, 24, 0.2);
+  await verifySwitch("sfmcl-t-navigation-path", 260, 10, 0.4);
   expect(await duration(slider)).toBe(0.24);
   await aligned();
   await expect(settings.locator("label svg")).toHaveCount(0);
@@ -214,6 +249,15 @@ try {
     { duration: 96, moving: false, fading: true },
   ]);
   await saved("reduced");
+  const settingsTab = (name) =>
+    page
+      .getByRole("tablist", { name: "设置分类" })
+      .getByRole("tab", { name, exact: true });
+  await settingsTab("全局设置").click();
+  await verifySwitch("sfmcl-t-resource-tab", 144, 7.2, 0.15);
+  await settingsTab("启动器设置").click();
+  await verifySwitch("sfmcl-t-resource-tab", 144, -7.2, 0.15);
+  await expect(page.getByRole("tabpanel")).toHaveCSS("transform", "none");
 
   await page.emulateMedia({ reducedMotion: "reduce" });
   await page.reload();
@@ -224,9 +268,8 @@ try {
   if (!(await settings.isVisible())) await navigate("设置");
   await expect(settings.getByRole("radio", { name: "减弱" })).toBeChecked();
   await verifyLoading();
-  expect(await recentMotions("sfmcl-t-navigation-content", 1)).toMatchObject([
-    { duration: 156, moving: false, fading: true },
-  ]);
+  await verifySwitch("sfmcl-t-navigation-content", 156, 10.8, 0.2);
+  await verifySwitch("sfmcl-t-navigation-path", 156, 4.5, 0.4);
   await verifyDownload();
   await page
     .locator(".download-card")
@@ -243,6 +286,13 @@ try {
   expect(await recentMotions("sfmcl-t-modal-exit", 1)).toMatchObject([
     { duration: 108, moving: false, fading: true },
   ]);
+  await page
+    .getByRole("navigation", { name: "页面路径" })
+    .getByRole("button", { name: "返回上一级", exact: true })
+    .click();
+  await verifySwitch("sfmcl-t-navigation-content", 156, -10.8, 0.2);
+  await verifySwitch("sfmcl-t-navigation-path", 156, -4.5, 0.4);
+  await expect(page.locator(".page")).toHaveCSS("transform", "none");
   await verifyWaiting();
   await navigate("设置");
   await settings.getByRole("radio", { name: "减弱" }).focus();
@@ -271,7 +321,9 @@ try {
   await verifyDownload();
   await verifyWaiting();
   expect(errors).toEqual([]);
-  console.log("界面动画四档、减弱淡入淡出、登录等待、加载和下载动效通过");
+  console.log(
+    "界面动画四档、减弱模式页面与标签双向滑动淡入、登录等待、加载和下载动效通过",
+  );
 } finally {
   await browser.close();
 }

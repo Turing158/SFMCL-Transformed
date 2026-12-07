@@ -125,9 +125,9 @@ export function SettingsPage() {
               <h2>外观</h2>
               <div className="theme-options">
                 {[
+                  ["system", "跟随系统"],
                   ["light", "明亮"],
                   ["dark", "深色"],
-                  ["system", "跟随系统"],
                 ].map(([value, label]) => (
                   <button
                     key={value}
