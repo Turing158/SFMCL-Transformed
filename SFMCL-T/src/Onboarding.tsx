@@ -62,7 +62,7 @@ const steps = [
     title: "把游戏目录添加到这里",
     description:
       "目录栏右侧的「＋」用于添加游戏所在目录。添加后，可以切换目录、查看和管理里面的游戏版本。",
-    hint: "还没有游戏？之后可以点击右上角「安装新版本」。本步无需选择文件夹。",
+    hint: "还没有游戏？之后可以前往「资源中心」下载 Minecraft。本步无需选择文件夹。",
     targets: ['.page[data-page="versions"] [data-tour="add-directory"]'],
   },
   {

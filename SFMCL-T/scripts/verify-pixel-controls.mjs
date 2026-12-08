@@ -263,10 +263,8 @@ try {
     "Local version search updates immediately; button and Escape clear the filter",
   );
 
-  await page
-    .getByRole("button", { name: "安装新版本", exact: true })
-    .first()
-    .click();
+  await nav("资源中心");
+  await page.getByRole("tab", { name: "Minecraft", exact: true }).click();
   await page
     .getByRole("button", {
       name: "查看 Minecraft 1.20.1 安装配置",

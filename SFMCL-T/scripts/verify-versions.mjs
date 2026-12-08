@@ -162,8 +162,8 @@ try {
     };
   });
   expect(spacing.left).toBeGreaterThanOrEqual(16);
-  expect(spacing.right).toBeGreaterThanOrEqual(10);
-  expect(spacing.padding).toBeGreaterThanOrEqual(14);
+  expect(spacing.right).toBeCloseTo(4, 1);
+  expect(spacing.padding).toBeCloseTo(8, 1);
   expect(
     await directory.evaluate((el) =>
       getComputedStyle(el).getPropertyValue("--pixel-field-border"),
@@ -341,7 +341,7 @@ try {
           await badge.hover();
           await settle();
           const after = await badge.boundingBox();
-          expect(after.y).toBeCloseTo(before.y - 2, 1);
+          expect(after.y).toBeCloseTo(before.y, 1);
           expect(after.width).toBeCloseTo(before.width, 1);
           await badge.click();
           await expect(fabric).toHaveClass(/selected/);

@@ -26,51 +26,24 @@
 .home-content-actions .icon-button {
   width: 32px;
 }
-/* Keep the expanding labels within a compact, single-row editing toolbar. */
+/* Keep icons and labels visible within a compact, single-row editing toolbar. */
 .home-content-actions .home-content-action {
   min-width: 32px;
-  padding-inline: 6px;
-  gap: 0;
+  flex-shrink: 0;
+  padding-inline: 16px;
+  gap: 8px;
+  white-space: nowrap;
   transition:
     var(--surface-depth-transition),
     transform calc(180ms * var(--interface-motion-scale, 1))
       cubic-bezier(0.22, 0.8, 0.25, 1),
     color calc(180ms * var(--interface-motion-scale, 1)) ease,
     background-color calc(180ms * var(--interface-motion-scale, 1)) ease,
-    opacity calc(180ms * var(--interface-motion-scale, 1)) ease,
-    padding-inline calc(240ms * var(--interface-motion-scale, 1))
-      cubic-bezier(0.22, 0.8, 0.25, 1);
+    opacity calc(180ms * var(--interface-motion-scale, 1)) ease;
 }
-.home-content-action > svg {
+.home-content-action > svg,
+.home-content-action > .notice-refresh-glyph {
   flex-shrink: 0;
-}
-.home-content-action-label {
-  display: inline-grid;
-  grid-template-columns: 0fr;
-  min-width: 0;
-  margin-inline-start: 0;
-  opacity: 0;
-  transition:
-    grid-template-columns calc(240ms * var(--interface-motion-scale, 1))
-      cubic-bezier(0.22, 0.8, 0.25, 1),
-    margin-inline-start calc(240ms * var(--interface-motion-scale, 1))
-      cubic-bezier(0.22, 0.8, 0.25, 1),
-    opacity calc(160ms * var(--interface-motion-scale, 1)) ease;
-}
-.home-content-action-label > span {
-  min-width: 0;
-  overflow: hidden;
-  white-space: nowrap;
-}
-.home-content-actions
-  .home-content-action:is(:hover, :focus-visible):not(:disabled) {
-  padding-inline: 16px;
-}
-.home-content-action:is(:hover, :focus-visible):not(:disabled)
-  .home-content-action-label {
-  grid-template-columns: 1fr;
-  margin-inline-start: 8px;
-  opacity: 1;
 }
 .home-content {
   container-type: inline-size;

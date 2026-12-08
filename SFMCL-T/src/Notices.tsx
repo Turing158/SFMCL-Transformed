@@ -475,9 +475,13 @@ export function useNotices(enabled: boolean) {
 export function NoticeRefreshButton({
   loading,
   onRefresh,
+  className = "",
+  showLabel = false,
 }: {
   loading: boolean;
   onRefresh: () => void;
+  className?: string;
+  showLabel?: boolean;
 }) {
   const refreshGlyph = useRef<HTMLSpanElement>(null);
   const refreshFeedback = useRef<Animation | null>(null);
@@ -487,10 +491,10 @@ export function NoticeRefreshButton({
   return (
     <button
       type="button"
-      className="icon-button notice-refresh has-surface"
+      className={`${showLabel ? "button compact" : "icon-button"} notice-refresh has-surface ${className}`}
       disabled={loading}
       aria-label="刷新公告"
-      data-tooltip="刷新公告"
+      data-tooltip={showLabel ? undefined : "刷新公告"}
       onClick={() => {
         refreshFeedback.current?.cancel();
         refreshFeedback.current =
@@ -513,8 +517,9 @@ export function NoticeRefreshButton({
         className="notice-refresh-glyph"
         aria-hidden="true"
       >
-        <RefreshCw size={17} className={loading ? "spin" : ""} />
+        <RefreshCw size={showLabel ? 16 : 17} className={loading ? "spin" : ""} />
       </span>
+      {showLabel && <span aria-hidden="true">刷新公告</span>}
     </button>
   );
 }

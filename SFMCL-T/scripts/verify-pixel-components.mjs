@@ -295,8 +295,8 @@ try {
   await expect(
     page.getByRole("button", { name: "查看 Sodium 详情", exact: true }),
   ).toBeFocused();
-  await nav("版本管理");
-  await page.getByRole("button", { name: "安装新版本", exact: true }).click();
+  await nav("资源中心");
+  await page.getByRole("tab", { name: "Minecraft", exact: true }).click();
   const versionType = page.getByRole("tablist", {
     name: "Minecraft 版本类型",
     exact: true,
@@ -342,12 +342,13 @@ try {
   for (const theme of ["light", "dark"]) {
     for (const accent of ["forest", "nether", "end", "sift"]) {
       await chooseTheme(theme, accent);
-      await nav("版本管理");
+      await nav("角色管理");
       await page.mouse.move(0, 0);
       expect(
-        await contrast(page.locator(".page-heading .primary")),
+        await contrast(page.locator(".players-login-actions .primary")),
         `Primary in ${theme}/${accent}`,
       ).toBeGreaterThanOrEqual(4.5);
+      await nav("版本管理");
       await shot(`versions-${theme}-${accent}`);
     }
   }
@@ -401,10 +402,8 @@ try {
       await page.getByRole("tab", { name: /^全部任务/ }).focus();
       await page.keyboard.press("End");
       await shot("mobile-download-tabs");
-      await nav("版本管理");
-      await page
-        .getByRole("button", { name: "安装新版本", exact: true })
-        .click();
+      await nav("资源中心");
+      await page.getByRole("tab", { name: "Minecraft", exact: true }).click();
       await page
         .getByRole("tablist", { name: "Minecraft 版本类型", exact: true })
         .getByRole("tab", { selected: true })
@@ -418,12 +417,12 @@ try {
   );
   await page.emulateMedia({ forcedColors: "active", reducedMotion: "reduce" });
   await nav("版本管理");
-  await page.getByRole("button", { name: "安装新版本", exact: true }).focus();
+  await page.getByRole("button", { name: "导入整合包", exact: true }).focus();
   await page.keyboard.press("Tab");
   await page.keyboard.press("Shift+Tab");
   expect(
     await page
-      .getByRole("button", { name: "安装新版本", exact: true })
+      .getByRole("button", { name: "导入整合包", exact: true })
       .evaluate((button) => button.matches(":focus-visible")),
   ).toBe(true);
   await shot("high-contrast-focus");

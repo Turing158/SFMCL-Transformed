@@ -327,16 +327,16 @@
 }
 
 /* Keep the folder and path stable while the frame fades into view. */
-.versions-directory-toolbar {
-  gap: 10px;
-  padding-inline: 16px;
+.toolbar.versions-directory-toolbar {
+  gap: 4px;
+  padding: 4px 8px;
 }
 .versions-directory-select .pixel-select-trigger {
   --pixel-frame: none;
   --pixel-field-border: transparent;
   /* Cover the border's inner area with the toolbar fill while fading out. */
   --pixel-surface: var(--surface-fill, var(--panel));
-  padding-inline: 14px;
+  padding-inline: 8px;
   filter: none;
 }
 .versions-directory-select .pixel-select-trigger > .pixel-icon {

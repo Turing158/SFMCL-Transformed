@@ -178,21 +178,7 @@ export function Versions() {
     );
   return (
     <div className="version-management">
-      <PageHeader
-        title="版本管理"
-        action={
-          <div className="modpack-source-actions">
-            <Button onClick={() => setImportPack(true)}>
-              <Download size={17} />
-              导入整合包
-            </Button>
-            <Button primary onClick={() => app.openResources("minecraft")}>
-              <Plus size={17} />
-              安装新版本
-            </Button>
-          </div>
-        }
-      />
+      <PageHeader title="版本管理" />
       <div className="toolbar panel has-surface versions-directory-toolbar">
         <PixelFrame />
         <FolderOpen size={20} aria-hidden="true" />
@@ -295,6 +281,15 @@ export function Versions() {
           >
             <PixelFrame />
             <RefreshCw size={17} />
+          </button>
+          <button
+            className="icon-button has-surface"
+            aria-label="导入整合包"
+            data-tooltip="导入整合包"
+            onClick={() => setImportPack(true)}
+          >
+            <PixelFrame />
+            <Download size={17} />
           </button>
         </div>
       </div>

@@ -274,7 +274,12 @@ try {
     page.getByRole("heading", { name: "安装 Minecraft 1.20.1", exact: true }),
   ).toBeVisible();
   await nav("版本管理");
-  await page.getByRole("button", { name: "安装新版本", exact: true }).click();
+  await expect(
+    page.getByRole("button", { name: "安装新版本", exact: true }),
+  ).toHaveCount(0);
+  await nav("资源中心");
+  await backToList();
+  await page.getByRole("tab", { name: "Minecraft", exact: true }).click();
   await expect(installer).toBeVisible();
   await expect(
     page.getByRole("heading", { name: "资源中心", exact: true }),
@@ -285,7 +290,7 @@ try {
       .locator("button, strong"),
   ).toHaveText(["Minecraft资源"]);
   checks.push(
-    "Minecraft has its own default tab; existing install links navigate here, search works, failures retain configuration, and install submits the selected directory before opening downloads",
+    "Minecraft has its own default tab; version management omits the install shortcut, search works, failures retain configuration, and install submits the selected directory before opening downloads",
   );
 
   for (const theme of ["light", "dark"]) {

@@ -451,9 +451,7 @@ export function HomeContent({
             }}
           >
             <Check size={16} aria-hidden="true" />
-            <span className="home-content-action-label" aria-hidden="true">
-              <span>完成编辑</span>
-            </span>
+            <span aria-hidden="true">完成编辑</span>
           </Button>
           <Button
             className="compact notice-add home-content-action"
@@ -462,11 +460,11 @@ export function HomeContent({
             onClick={() => setAdding(true)}
           >
             <Plus size={16} aria-hidden="true" />
-            <span className="home-content-action-label" aria-hidden="true">
-              <span>添加组件</span>
-            </span>
+            <span aria-hidden="true">添加组件</span>
           </Button>
           <NoticeRefreshButton
+            className="home-content-action"
+            showLabel
             loading={notices.loading}
             onRefresh={notices.refresh}
           />
