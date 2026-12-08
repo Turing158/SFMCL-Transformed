@@ -310,8 +310,6 @@ export function ModpackUpdatePage({ version }: { version: Version }) {
     <div className="modpack-update-page">
       <PageHeader
         title="更新整合包"
-        eyebrow="MODPACK UPDATE"
-        icon={<RefreshCw />}
         headingRef={heading}
       />
       <ErrorBanner message={error} />

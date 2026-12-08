@@ -1,5 +1,4 @@
 import { useLayoutEffect, useRef, type ReactNode } from "react";
-import { Box, Download, Globe, Layers, Package, Sun } from "lucide-react";
 import { PixelFrame } from "../components";
 import { PageTitle } from "../PageHeader";
 import type { ResourceTab } from "../navigation";
@@ -20,32 +19,17 @@ export function ResourceSubpage({
   afterBody?: ReactNode;
 }) {
   const heading = useRef<HTMLHeadingElement>(null);
-  const Icon = {
-    minecraft: Download,
-    mod: Box,
-    shader: Sun,
-    resourcepack: Layers,
-    datapack: Package,
-    modpack: Package,
-    world: Globe,
-  }[tab];
   useLayoutEffect(() => {
     heading.current?.focus({ preventScroll: true });
   }, []);
   return (
     <section className="resource-subpage" aria-label={title}>
-      <header className="resource-subpage-header">
-        <PageTitle
-          icon={<Icon />}
-          title={title}
-          titleContent={titleContent}
-          eyebrow={
-            tab === "minecraft" ? "MINECRAFT INSTALLATION" : "RESOURCE DETAILS"
-          }
-          headingRef={heading}
-        />
-        {action}
-      </header>
+      <PageTitle
+        title={title}
+        titleContent={titleContent}
+        headingRef={heading}
+      />
+      {action && <header className="resource-subpage-header">{action}</header>}
       <div
         className={`resource-subpage-body has-surface ${tab === "minecraft" ? "minecraft-config" : ""}`}
       >

@@ -465,7 +465,7 @@ try {
           .map((a) => a.finished),
       ),
     );
-    const header = await page.locator("main.page .page-heading").boundingBox();
+    const header = await settingsTabs.boundingBox();
     for (const [name, direction] of [
       ["全局设置", 1],
       ["关于", 1],
@@ -474,7 +474,7 @@ try {
       await settingsTabs.getByRole("tab", { name, exact: true }).click();
       await sampleTab(direction, "#settings-panel");
       expect(
-        await page.locator("main.page .page-heading").boundingBox(),
+        await settingsTabs.boundingBox(),
       ).toEqual(header);
     }
     await settingsTabs.getByRole("tab", { name: "关于", exact: true }).click();

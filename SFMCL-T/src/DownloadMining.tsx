@@ -30,10 +30,9 @@ export function DownloadMining({ downloads }: { downloads: Download[] }) {
   }, [active]);
   return (
     <div className="download-mining" data-state={state} data-essential-motion>
-      <div className="download-mine-copy">
-        <strong role="status">{label}</strong>
-        <small>{detail}</small>
-      </div>
+      <span className="sr-only" role="status">
+        {label}，{detail}
+      </span>
       <div className="download-mine-viewport" aria-hidden="true">
         <div
           ref={scene}

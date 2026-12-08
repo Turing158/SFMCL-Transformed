@@ -2,6 +2,7 @@ import { chromium, expect } from "@playwright/test";
 import { mkdir, writeFile } from "node:fs/promises";
 import { pixelAppFixture } from "./fixtures/pixel-app.mjs";
 import { runtimePath } from "./lib/paths.mjs";
+import { enterHomeLayoutEditing } from "./lib/home-layout.mjs";
 
 const evidence = runtimePath("evidence/home-content");
 await mkdir(evidence, { recursive: true });
@@ -58,7 +59,7 @@ const url = process.env.SFMCL_T_UI_URL || "http://127.0.0.1:1420/";
 const home = page.locator('main[data-page="home"]');
 const rows = home.locator(".home-widget-row");
 const toolbar = home.locator(".home-content-actions");
-const editLayout = toolbar.getByRole("button", { name: "编辑布局", exact: true });
+const editLayout = () => enterHomeLayoutEditing(page);
 const finishEditing = toolbar.getByRole("button", {
   name: "完成编辑",
   exact: true,
@@ -112,16 +113,19 @@ try {
   await expect(page.locator("html")).not.toHaveAttribute("data-startup");
   await expect(rows).toHaveCount(3);
   await expect(home.locator(".notice-toggle")).toHaveCount(3);
-  await expect(toolbar.getByRole("button")).toHaveCount(1);
-  await expect(editLayout.locator(".lucide-columns2")).toBeVisible();
+  await expect(toolbar.getByRole("button")).toHaveCount(0);
+  await expect(home.locator(".home-edit-toolbar")).toHaveCSS("height", "0px");
+  await expect(
+    home.getByRole("button", { name: "编辑布局", exact: true }),
+  ).toHaveCount(0);
   const firstNews = home.locator(".notice-toggle").first();
   await firstNews.click();
   await expect(firstNews).toHaveAttribute("aria-expanded", "true");
   await page.evaluate(() => {
     window.__originalNews = document.querySelector(".notice-card");
   });
-  await editLayout.focus();
-  await page.keyboard.press("Enter");
+  await home.locator(".notices").focus();
+  await page.keyboard.press("F2");
   await expect(finishEditing).toBeFocused();
   await expect(addComponent).toBeVisible();
   await expect(refreshNotices).toBeVisible();
@@ -223,10 +227,11 @@ try {
     for (let i = 0; i < 2; i++)
       await addCustom(type, `${type === "info" ? "冒险清单" : "自定义公告"}`);
   await finishEditing.click();
-  await expect(toolbar.getByRole("button")).toHaveCount(1);
-  await expect(editLayout).toBeFocused();
+  await expect(toolbar.getByRole("button")).toHaveCount(0);
+  await expect(home.locator(".home-edit-toolbar")).toHaveCSS("height", "0px");
+  await expect(home.locator(".notices")).toBeFocused();
   checks.push(
-    "普通模式仅显示双栏布局按钮，键盘进入编辑后显示添加组件与刷新公告，关闭组件库后继续编辑，完成编辑后恢复单按钮。",
+    "普通模式操作区完全收起，F2 或长按空白进入编辑后显示完成、添加组件与刷新公告；关闭组件库后继续编辑，完成后收起并恢复内容区焦点。",
   );
   await expect(rows).toHaveCount(10);
   await expect(typeRow("info")).toHaveCount(2);
@@ -251,7 +256,7 @@ try {
     "opacity",
     "1",
   );
-  await editLayout.click();
+  await editLayout();
   await refreshNotices.click();
   await expect(firstNews).toHaveAttribute("aria-expanded", "true");
   expect(
@@ -399,7 +404,7 @@ try {
     .locator(".sidebar")
     .getByRole("button", { name: "开始游戏", exact: true })
     .click();
-  await editLayout.click();
+  await editLayout();
   await typeRow("version")
     .getByRole("button", { name: "管理版本", exact: true })
     .click({ force: true });
@@ -428,7 +433,7 @@ try {
   await page.evaluate(() => {
     window.__homeContentTest.fail = true;
   });
-  await editLayout.click();
+  await editLayout();
   await openLibrary("info");
   await library
     .getByRole("button", { name: "添加到首页", exact: true })
@@ -487,7 +492,7 @@ try {
 
   await page.reload();
   await expect(rows).toHaveCount(11);
-  await editLayout.click();
+  await editLayout();
 
   for (const type of ["info", "announcement"]) {
     const beforeCustomHide = await stored();
@@ -566,7 +571,7 @@ try {
   );
   await finishEditing.click();
   await page.screenshot({ path: `${evidence}/implemented-home.png` });
-  await editLayout.click();
+  await editLayout();
   await page.screenshot({ path: `${evidence}/independent-news-editing.png` });
   await finishEditing.click();
   // The floating dock can cover a row that Playwright considers in view.
@@ -622,7 +627,7 @@ try {
     ]);
   await expect(typeRow("info")).toContainText("原笔记正文");
   await expect(typeRow("info")).toContainText("原备注");
-  await editLayout.click();
+  await editLayout();
   await openLibrary("notices");
   await library
     .getByRole("button", { name: "恢复资讯：原新闻 2", exact: true })
@@ -643,14 +648,18 @@ try {
   );
   await page.reload();
   await expect(home.getByRole("alert")).toContainText("读取首页组件失败");
-  await expect(editLayout).toBeDisabled();
+  await home.locator(".notices").press("F2");
+  await expect(home.locator(".home-widget-list")).toHaveAttribute(
+    "data-home-editing",
+    "false",
+  );
   await expect(addComponent).toHaveCount(0);
   expect(
     await page.evaluate(() => localStorage.getItem("pixel-home-content")),
   ).toBe("damaged config");
   await page.evaluate(() => localStorage.removeItem("pixel-home-content"));
   await home.getByRole("button", { name: "重试", exact: true }).click();
-  await expect(editLayout).toBeEnabled();
+  await editLayout();
   await page.goto(`${url}?clean=on`);
   await expect(home.locator(".home-widget-list")).toHaveCount(0);
   await expect(page.locator(".launch-dock")).toBeVisible();

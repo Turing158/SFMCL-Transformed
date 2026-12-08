@@ -3,6 +3,7 @@ import { mkdir, writeFile } from "node:fs/promises";
 import { pixelAppFixture } from "./fixtures/pixel-app.mjs";
 import { waitForAutoSave } from "./lib/auto-save.mjs";
 import { runtimePath } from "./lib/paths.mjs";
+import { enterHomeLayoutEditing } from "./lib/home-layout.mjs";
 
 const evidence = runtimePath("evidence/home-settings");
 await mkdir(evidence, { recursive: true });
@@ -193,7 +194,7 @@ try {
   expect(order.map((title) => title.match(/布局公告 \d/)[0])).toEqual(
     Array.from({ length: 6 }, (_, i) => `布局公告 ${i + 1}`),
   );
-  await page.getByRole("button", { name: "编辑布局", exact: true }).click();
+  await enterHomeLayoutEditing(page);
   const hide = notices.getByRole("button", {
     name: "隐藏：布局公告 2",
     exact: true,
@@ -262,14 +263,17 @@ try {
   await expect(page.locator("main.page > *")).toHaveCount(1);
   await expect(
     page.getByRole("heading", { name: "你好，Alex", exact: true }),
-  ).toBeVisible();
-  await expect(page.locator("main.page .page-title-mark")).toBeVisible();
+  ).toHaveCount(0);
+  await expect(page.locator("main.page .page-title-mark")).toHaveCount(0);
+  await expect(
+    page.locator(".home-content-clean .page-description"),
+  ).toHaveText("新的世界，等你出发。");
   await expect(page.locator(".launch-dock")).toBeVisible();
   await screenshot("clean-dark");
   await page.reload();
   await expect(
     page.getByRole("heading", { name: "你好，Alex", exact: true }),
-  ).toBeVisible();
+  ).toHaveCount(0);
   await expect(notices).toHaveCount(0);
   await nav("设置");
   await expect(clean).toHaveAttribute("aria-checked", "true");
@@ -280,7 +284,7 @@ try {
   await expect(toggles).toHaveCount(6);
   await expect(list).toHaveAttribute("data-notice-layout", "masonry");
   checks.push(
-    "Clean mode removes all content and actions around the greeting, persists across reload, and restores the saved layout when disabled.",
+    "Clean mode hides widgets and actions, keeps the description and launch dock without the removed greeting, persists across reload, and restores the saved layout when disabled.",
   );
 
   expect(errors).toEqual([]);

@@ -13,7 +13,6 @@ import {
   FileArchive,
   FileJson,
   FolderOpen,
-  Package,
   RefreshCw,
   Save,
   X,
@@ -264,8 +263,6 @@ export function ModpackExportPage({ version }: { version: Version }) {
   return (
     <div className="modpack-export-page">
       <PageHeader
-        icon={<Package />}
-        eyebrow="MODPACK EXPORT"
         title="制作整合包"
         description={version.id}
         headingRef={heading}

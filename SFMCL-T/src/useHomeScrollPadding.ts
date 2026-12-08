@@ -65,11 +65,36 @@ export function useHomeScrollPadding(showContent: boolean) {
     measure();
     const observer = new ResizeObserver(measure);
     observer.observe(home);
+    // A card can finish expanding within an existing masonry grid span without
+    // resizing the whole home. Measure that final frame too, so the dock gap
+    // does not retain the last animation frame's rounded height.
+    const observedCards = new Set<HTMLElement>();
+    const observeCards = () => {
+      const cards = new Set(
+        home.querySelectorAll<HTMLElement>(".home-widget-panel, .notice-card"),
+      );
+      for (const card of observedCards) {
+        if (!cards.has(card)) {
+          observer.unobserve(card);
+          observedCards.delete(card);
+        }
+      }
+      for (const card of cards) {
+        if (!observedCards.has(card)) {
+          observedCards.add(card);
+          observer.observe(card);
+        }
+      }
+    };
+    observeCards();
+    const contentObserver = new MutationObserver(observeCards);
+    contentObserver.observe(home, { childList: true, subtree: true });
     // Padding updates must not trigger another viewport measurement.
     observer.observe(page, { box: "border-box" });
     observer.observe(dock, { box: "border-box" });
     return () => {
       observer.disconnect();
+      contentObserver.disconnect();
       page.style.removeProperty("--home-scroll-padding");
     };
   }, [active, showContent]);

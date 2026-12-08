@@ -138,7 +138,7 @@ const chooseTheme = async (theme, accent) => {
 
 try {
   await page.goto(process.env.SFMCL_T_UI_URL || "http://127.0.0.1:1420/");
-  await expect(page.getByRole("heading", { name: "你好，Alex" })).toBeVisible();
+  await expect(page.locator(".home-content")).toBeVisible();
   await shot("home-light");
   await press("primary", page.locator(".launch-actions .primary"));
   await press(

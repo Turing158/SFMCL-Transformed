@@ -197,9 +197,7 @@ try {
     await page.setViewportSize({ width, height: width === 375 ? 568 : 720 });
     await page.goto(`${url}?dock-test=many`);
     await expect(trigger).toBeVisible();
-    await expect(
-      page.getByRole("heading", { name: "你好，Alex", exact: true }),
-    ).toBeVisible();
+    await expect(page.locator(".home-content")).toBeVisible();
     for (const theme of ["light", "dark"]) {
       await page.evaluate(
         (theme) => (document.documentElement.dataset.theme = theme),

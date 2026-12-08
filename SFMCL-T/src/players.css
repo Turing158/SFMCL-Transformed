@@ -1,7 +1,6 @@
 /* Layouts share the app theme; switching scenes only changes their arrangement. */
 .players-page {
   --players-stage: var(--soft);
-  --players-dot: color-mix(in srgb, var(--accent) 12%, transparent);
   --players-font: PlayerPixel, "Microsoft YaHei", monospace;
   color: var(--ink);
   background: var(--bg);
@@ -30,7 +29,7 @@
 }
 .players-heading {
   flex-shrink: 0;
-  justify-content: space-between;
+  justify-content: flex-end;
   gap: 16px;
   margin-bottom: clamp(10px, 3cqh, 28px);
 }
@@ -188,8 +187,7 @@
   container: player-stage / size;
   overflow: clip;
 }
-/* The scenery and skin share a scale so the feet stay on the platform. */
-.players-scenery img,
+/* Keep the character scale independent of the full-bleed terrain screenshot. */
 .players-figure {
   --players-scene-height: min(363px, 100cqh, 112cqw);
 }
@@ -198,39 +196,43 @@
   inset: 0;
   overflow: hidden;
   clip-path: var(--corner-feature-top-inset-2);
-  background:
-    radial-gradient(var(--players-dot) 1px, transparent 1px) 0 0 / 12px 12px,
-    var(--players-stage);
+  background: var(--players-stage);
 }
 .players-scenery img {
   position: absolute;
-  width: auto;
-  max-width: none;
-  height: var(--players-scene-height);
-  bottom: 0;
-  left: 50%;
-  transform: translateX(-50%);
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: center 72%;
+}
+.players-scenery:has(img)::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(
+    #0006,
+    transparent 24%,
+    transparent 72%,
+    #0006
+  );
+  pointer-events: none;
 }
 :root[data-theme="dark"] .players-scenery img {
-  filter: brightness(0.63) saturate(0.72);
+  filter: brightness(0.78) saturate(0.9);
 }
 .players-stage-top {
   position: relative;
   z-index: 2;
   display: flex;
   align-items: center;
-  justify-content: space-between;
+  justify-content: flex-start;
   gap: 8px;
   padding: clamp(8px, 4cqi, 16px);
   pointer-events: none;
 }
 .players-stage-top .players-model {
   pointer-events: auto;
-}
-.players-stage-label {
-  color: var(--muted);
-  font: 700 10px var(--players-font);
-  letter-spacing: 1px;
 }
 .players-page :is(.players-model, .players-facing) {
   min-height: var(--button-small-height);
@@ -264,14 +266,6 @@
   height: 100%;
   image-rendering: pixelated;
   filter: drop-shadow(7px 7px 0 color-mix(in srgb, var(--ink) 9%, transparent));
-}
-.players-stage-corner {
-  position: absolute;
-  bottom: 16px;
-  left: 18px;
-  font: 700 8px var(--players-font);
-  letter-spacing: 1px;
-  color: var(--muted);
 }
 .players-page .players-facing {
   position: absolute;
@@ -836,24 +830,17 @@ body[data-player-dragging="true"] * {
   grid-template-columns: minmax(0, 1.45fr) minmax(290px, 1fr);
   grid-template-rows: minmax(0, 1fr);
 }
-.players-page[data-view="gallery"] :is(.players-scenery img, .players-figure) {
+.players-page[data-view="gallery"] .players-figure {
   --players-scene-height: min(350px, 107.36cqh, 58.333cqw);
 }
 .players-page[data-view="gallery"] .players-scenery {
   clip-path: var(--corner-feature-left-inset-2);
 }
-.players-page[data-view="gallery"] .players-scenery img {
-  bottom: calc(var(--players-scene-height) * -5 / 350);
-}
-.players-scenery:is([data-background="none"], [data-custom-background]) {
-  background: var(--players-stage);
+.players-scenery[data-custom-background]::after {
+  content: none;
 }
 .players-page .players-scenery[data-custom-background] img {
-  inset: 0;
-  width: 100%;
-  height: 100%;
-  object-fit: cover;
-  transform: none;
+  object-position: center;
   filter: none;
 }
 .players-page[data-view="gallery"] .players-figure {
@@ -930,16 +917,6 @@ body[data-player-dragging="true"] * {
   .players-heading {
     gap: 12px;
   }
-  .players-title {
-    gap: 10px;
-  }
-  .players-title h1 {
-    font-size: 22px;
-  }
-  .players-title .page-title-edition {
-    font-size: 8px;
-    letter-spacing: 1px;
-  }
   .players-workspace {
     grid-template-columns: minmax(0, 1fr);
     grid-template-rows: minmax(0, min(52cqh, 280px)) minmax(0, 1fr);
@@ -1006,13 +983,6 @@ body[data-player-dragging="true"] * {
   }
 }
 @container player-stage (max-width: 220px) {
-  .players-stage-label,
-  .players-stage-corner {
-    display: none;
-  }
-  .players-stage-top {
-    justify-content: flex-end;
-  }
   .players-page .players-facing {
     bottom: 8px;
     right: 8px;
@@ -1023,9 +993,6 @@ body[data-player-dragging="true"] * {
   }
 }
 @container players (max-width: 350px) {
-  .players-title .page-title-mark {
-    display: none;
-  }
   .players-heading > .button {
     padding-inline: 9px;
   }

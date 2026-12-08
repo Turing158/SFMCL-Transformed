@@ -137,17 +137,12 @@ try {
   ).toHaveCount(1);
   for (const width of [375, 850]) {
     await page.setViewportSize({ width, height: 600 });
-    const [titleBox, buttonBox, detailsBox, updateBox] = await Promise.all([
-      header.locator(".page-title").boundingBox(),
+    const [buttonBox, detailsBox, updateBox] = await Promise.all([
       checkUpdate.boundingBox(),
       detailsCard.boundingBox(),
       updateCard.boundingBox(),
     ]);
-    expect(buttonBox.x).toBeGreaterThan(titleBox.x + titleBox.width);
-    expect(buttonBox.y + buttonBox.height / 2).toBeCloseTo(
-      titleBox.y + titleBox.height / 2,
-      0,
-    );
+    await expect(header.locator(".page-title")).toHaveCount(0);
     expect(buttonBox.x + buttonBox.width).toBeCloseTo(
       detailsBox.x + detailsBox.width,
     );

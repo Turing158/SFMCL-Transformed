@@ -136,7 +136,7 @@ const verifyCatalogReturn = async (tab, trigger) => {
   );
   await expect(page.locator(".resource-subpage")).toBeVisible();
   await expect(page.getByRole("dialog")).toHaveCount(0);
-  await expect(page.locator(".resource-subpage-header h1")).toBeFocused();
+  await expect(page.locator(".resource-subpage > h1")).toBeFocused();
   expect(
     await page.locator(".page").evaluate((element) => element.scrollTop),
   ).toBe(0);

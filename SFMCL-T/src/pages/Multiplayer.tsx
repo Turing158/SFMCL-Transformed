@@ -370,9 +370,7 @@ export function Multiplayer() {
   return (
     <div className="multiplayer-page">
       <PageHeader
-        icon={<Network />}
         title="联机"
-        eyebrow="PLAY TOGETHER"
         action={
           <div
             className="multiplayer-service-switch"

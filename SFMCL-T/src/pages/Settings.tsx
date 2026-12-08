@@ -1,7 +1,7 @@
 import { useSessionState } from "../windowSession";
 import { Input, Select, Switch } from "../controls";
 import { useEffect, useLayoutEffect } from "react";
-import { Check, FolderOpen, Settings2 } from "lucide-react";
+import { Check, FolderOpen } from "lucide-react";
 import { BackgroundSettings } from "../BackgroundSettings";
 import { PageHeader } from "../PageHeader";
 import { useApp } from "../store";
@@ -87,7 +87,7 @@ export function SettingsPage() {
   );
   return (
     <div className="settings-page" data-tab={tab} data-saving={autoSave.saving}>
-      <PageHeader icon={<Settings2 />} eyebrow="MAKE IT YOURS" title="设置" />
+      <PageHeader title="设置" />
       <TabList
         id="settings"
         className="settings-tabs"

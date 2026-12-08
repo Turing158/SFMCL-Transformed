@@ -258,7 +258,7 @@ export function Players() {
     mode === "3d" && (!loginKind || loginKind === "offline")
       ? app.data.settings.player3dBackgroundType
       : "current";
-  const scene = `/assets/players/${view === "grove" ? "grass" : "gallery"}.svg`;
+  const scene = `/assets/players/${view}.webp`;
   const backgroundPath =
     backgroundType === "local" || backgroundType === "remote"
       ? app.data.settings.player3dBackground
@@ -361,34 +361,19 @@ export function Players() {
         loginKind === "microsoft" || littleSkinActive || undefined
       }
     >
-      <header className="players-heading">
-        <PageTitle
-          className="players-title"
-          icon={<PlayerIcon />}
-          title={
-            loginKind === "offline"
-              ? "离线登录"
-              : loginKind === "microsoft"
-                ? "Microsoft 登录"
-                : thirdPartyLogin
-                  ? yggdrasilTitle
-                  : "角色管理"
-          }
-          eyebrow={
-            loginKind === "offline"
-              ? "OFFLINE LOGIN"
-              : loginKind === "microsoft"
-                ? "MICROSOFT LOGIN"
-                : thirdPartyLogin
-                  ? imported
-                    ? "EXTERNAL LOGIN"
-                    : loginKind === "yggdrasil-oauth"
-                      ? "THIRD-PARTY AUTHORIZATION"
-                      : "YGGDRASIL LOGIN"
-                  : "PLAYER INVENTORY"
-          }
-        />
-        {!loginKind && (
+      <PageTitle
+        title={
+          loginKind === "offline"
+            ? "离线登录"
+            : loginKind === "microsoft"
+              ? "Microsoft 登录"
+              : thirdPartyLogin
+                ? yggdrasilTitle
+                : "角色管理"
+        }
+      />
+      {!loginKind && (
+        <header className="players-heading">
           <div className="players-login-actions">
             <Button
               primary
@@ -417,8 +402,8 @@ export function Players() {
               />
             </Button>
           </div>
-        )}
-      </header>
+        </header>
+      )}
       {loginMenuAnchor && pageActive && !loginKind && !app.busy && (
         <ContextMenu
           ref={loginMenu}
@@ -495,18 +480,6 @@ export function Players() {
                   )}
                 </div>
                 <div className="players-stage-top">
-                  <span className="players-stage-label" aria-hidden="true">
-                    {loginKind === "offline" ? (
-                      "NEW CHARACTER"
-                    ) : (
-                      <>
-                        CHARACTER /{" "}
-                        {String(
-                          selected ? app.data.players.indexOf(selected) + 1 : 0,
-                        ).padStart(2, "0")}
-                      </>
-                    )}
-                  </span>
                   <Button
                     className="players-model"
                     disabled={
@@ -541,9 +514,6 @@ export function Players() {
                   defaultAction={app.data.settings.player3dAction}
                   onReady={onSkinDraw}
                 />
-                <span className="players-stage-corner" aria-hidden="true">
-                  {view === "grove" ? "THE OVERWORLD" : "CREATIVE MODE"}
-                </span>
                 <Button
                   className="players-facing"
                   aria-label={`切换预览朝向，当前${previewModeLabel[mode]}`}

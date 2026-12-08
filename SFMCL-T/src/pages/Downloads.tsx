@@ -24,7 +24,7 @@ import {
   TriangleAlert,
   X,
 } from "lucide-react";
-import { PageHeader } from "../PageHeader";
+import { PageTitle } from "../PageHeader";
 import { DownloadMining } from "../DownloadMining";
 import { AnimatedSwap } from "../AnimatedSwap";
 import { useTabContentTransition } from "../useTabContentTransition";
@@ -124,12 +124,7 @@ export function Downloads() {
   );
   return (
     <div className="downloads-page">
-      <PageHeader
-        icon={<ArrowDownToLine />}
-        eyebrow="EVERY BYTE COUNTS"
-        title="下载中心"
-        action={<DownloadMining downloads={tasks.downloads} />}
-      />
+      <PageTitle title="下载中心" />
       <div className="stat-grid">
         <div className="panel stat has-surface">
           <PixelFrame />
@@ -183,7 +178,7 @@ export function Downloads() {
           </div>
         </>
       )}
-      <div className="section-heading">
+      <div className="section-heading downloads-filter-heading">
         <TabList
           id="downloads"
           label="下载任务筛选"
@@ -205,7 +200,7 @@ export function Downloads() {
             { value: "failed", label: "需要处理", count: failed.length },
           ]}
         />
-        <span>{downloads.length} 个任务</span>
+        <DownloadMining downloads={tasks.downloads} />
       </div>
       <TabPanel ref={tabContent} id="downloads" value={filter}>
         <DownloadList key={filter} downloads={downloads} onFiles={setFileId} />

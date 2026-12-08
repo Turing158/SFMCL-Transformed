@@ -190,9 +190,7 @@
 }
 .multiplayer-page > .page-heading {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) 360px;
-  column-gap: 20px;
-  row-gap: 0;
+  grid-template-columns: minmax(0, 1fr);
 }
 .multiplayer-notice {
   display: flex;
@@ -784,14 +782,6 @@
   }
   .multiplayer-notice > div {
     flex-basis: calc(100% - 36px);
-  }
-}
-@container multiplayer (max-width: 480px) {
-  .multiplayer-page > .page-heading {
-    grid-template-columns: minmax(0, 1fr);
-  }
-  .multiplayer-service-tabs {
-    margin-top: 12px;
   }
 }
 @container multiplayer (max-width: 400px) {

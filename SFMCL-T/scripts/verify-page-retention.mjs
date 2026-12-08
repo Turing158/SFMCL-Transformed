@@ -306,7 +306,7 @@ try {
     .getByRole("dialog")
     .getByRole("button", { name: "查看 Fabric API 资源页面", exact: true })
     .click();
-  await expect(ownedProject.locator(".resource-subpage-header h1")).toHaveText(
+  await expect(ownedProject.locator(".resource-subpage > h1")).toHaveText(
     "Fabric API",
   );
   await expect(path.locator("strong")).toHaveText("Fabric API");

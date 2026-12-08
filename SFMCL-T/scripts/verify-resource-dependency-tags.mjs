@@ -207,13 +207,13 @@ try {
   expect(successCollapse[2].loadingWidth).toBe(0);
   await finishWidth();
   await expect(dialog).toHaveCount(0);
-  await expect(page.locator(".resource-subpage-header h1")).toHaveText(
+  await expect(page.locator(".resource-subpage > h1")).toHaveText(
     "Fabric API",
   );
   const back = page.getByRole("button", { name: "返回上一级", exact: true });
   await expect(back).toHaveAttribute("data-tooltip", "返回Sodium");
   await back.click();
-  await expect(page.locator(".resource-subpage-header h1")).toHaveText(
+  await expect(page.locator(".resource-subpage > h1")).toHaveText(
     "Sodium",
   );
   await openDialog();
@@ -258,7 +258,7 @@ try {
   await tag.focus();
   await tag.press("Enter");
   await expect(dialog).toHaveCount(0);
-  await expect(page.locator(".resource-subpage-header h1")).toHaveText(
+  await expect(page.locator(".resource-subpage > h1")).toHaveText(
     "Fabric API",
   );
   expect(errors).toEqual([]);

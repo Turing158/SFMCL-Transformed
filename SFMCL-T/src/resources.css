@@ -131,12 +131,9 @@
 .resource-subpage-header {
   display: flex;
   align-items: center;
-  justify-content: space-between;
+  justify-content: flex-end;
   gap: 12px;
   min-width: 0;
-}
-.resource-subpage-header h1:focus {
-  outline: none;
 }
 .resource-subpage-body,
 .local-mod-update {
@@ -192,7 +189,7 @@
   --surface-edge: var(--line);
   --surface-fill: var(--panel);
   --surface-depth: 0px;
-  min-height: 46px;
+  min-height: var(--button-height);
   display: flex;
   align-items: center;
   padding: 0 12px 0 38px;
@@ -546,7 +543,7 @@
 }
 .catalog-header {
   display: grid;
-  grid-template-columns: auto minmax(180px, 1fr) 158px;
+  grid-template-columns: minmax(0, 1fr) 158px;
   align-items: center;
   gap: 22px;
   margin-bottom: 20px;
@@ -581,7 +578,7 @@
 .catalog-search .pixel-search {
   flex: 1;
   min-width: 0;
-  min-height: 46px;
+  min-height: var(--button-height);
   border: 0 !important;
   border-image: none !important;
   background: none !important;
@@ -594,7 +591,8 @@
   filter: none;
   transform: none;
 }
-.catalog-search .pixel-search-input {
+.catalog-search .pixel-search input.pixel-search-input {
+  height: var(--button-height);
   font-size: 12px;
 }
 .catalog-shortcut {
@@ -608,7 +606,7 @@
   display: grid;
   place-items: center;
   flex: 0 0 var(--button-height);
-  height: var(--button-height);
+  height: calc(var(--button-height) - 8px);
   margin-left: 10px;
   color: var(--muted);
   border-left: 1px solid var(--line);
@@ -923,6 +921,10 @@
   --surface-fill: var(--panel);
   --surface-depth: 1px;
 }
+.resource-center .catalog-project {
+  --surface-stroke: 2px;
+  --surface-inset-shape: var(--surface-shape-2);
+}
 .catalog-project > .surface-frame::before,
 .catalog-project > .surface-frame::after {
   transition: background-color calc(180ms * var(--interface-motion-scale, 1))
@@ -1078,13 +1080,16 @@
   border-top: 1px solid var(--line);
   margin: 0 2px;
 }
-/* Official versions use two short lines with their type tags in the footer. */
+/* Official version cards keep only their name and release date. */
 .minecraft-install .catalog-projects {
   gap: 8px;
 }
 .minecraft-install .catalog-projects.grid {
   grid-template-columns: repeat(auto-fill, minmax(240px, 1fr));
   gap: 12px;
+}
+.minecraft-install .list .catalog-project {
+  grid-template-columns: minmax(0, 1fr) auto;
 }
 .minecraft-install .catalog-project-info {
   display: flex;
@@ -1122,17 +1127,12 @@
   padding: 8px 14px 8px 0;
   justify-content: flex-end;
 }
-.minecraft-install .catalog-tags {
+.minecraft-install .minecraft-release-date {
   margin: 0;
-  gap: 4px;
-}
-.minecraft-install .catalog-tags .badge {
-  min-height: 18px;
-  padding: 1px 6px;
-}
-.minecraft-install .grid .catalog-project-footer {
-  justify-content: space-between;
-  padding: 7px 12px 9px;
+  color: var(--muted);
+  font-size: 11px;
+  line-height: 18px;
+  white-space: nowrap;
 }
 @keyframes catalog-skeleton-pulse {
   from {
@@ -2277,7 +2277,7 @@
 @container resource-center (max-width: 760px) {
   .catalog-header {
     gap: 14px;
-    grid-template-columns: auto minmax(150px, 1fr) 145px;
+    grid-template-columns: minmax(0, 1fr) 145px;
   }
   .catalog-shortcut {
     display: none;
@@ -2299,7 +2299,6 @@
     display: flex;
     flex-wrap: wrap;
   }
-  .catalog-header > .page-title,
   .catalog-header > .catalog-search {
     flex: 1 1 100%;
   }
@@ -2311,14 +2310,6 @@
 @container resource-center (max-width: 580px) {
   .catalog-header {
     grid-template-columns: minmax(0, 1fr) 145px;
-  }
-  .catalog-search {
-    grid-row: 2;
-    grid-column: 1 / -1;
-  }
-  .catalog-source {
-    grid-row: 1;
-    grid-column: 2;
   }
   .catalog-result-count {
     margin-left: 0;
@@ -2349,10 +2340,6 @@
   }
   .minecraft-install .catalog-projects.grid {
     grid-template-columns: minmax(0, 1fr);
-  }
-  .minecraft-install .list .catalog-project-footer {
-    justify-content: space-between;
-    padding: 0 14px 10px;
   }
   .catalog-filter-fields {
     display: grid;

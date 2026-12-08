@@ -3,6 +3,7 @@ import { existsSync } from "node:fs";
 import { mkdir, writeFile } from "node:fs/promises";
 import { pixelAppFixture } from "./fixtures/pixel-app.mjs";
 import { runtimePath } from "./lib/paths.mjs";
+import { enterHomeLayoutEditing } from "./lib/home-layout.mjs";
 
 const url = process.env.SFMCL_T_UI_URL || "http://127.0.0.1:4180";
 const evidence =
@@ -221,17 +222,20 @@ const clickNoticeAction = async (button) => {
   await hoverNoticeAction(button);
   await button.click();
 };
-const editLayout = () =>
-  page.getByRole("button", { name: "编辑布局", exact: true }).click();
+const editLayout = () => enterHomeLayoutEditing(page);
 const finishEditing = () =>
   page.getByRole("button", { name: "完成编辑", exact: true }).click();
 try {
   await ready();
-  await expect(page.getByRole("heading", { name: "你好，Alex" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "你好，Alex" })).toHaveCount(
+    0,
+  );
   await expect(page.locator(".hero, .shortcut-grid, .home-note")).toHaveCount(
     0,
   );
-  await expect(page.locator("main.page .home-content > *")).toHaveCount(2);
+  await expect(
+    page.locator("main.page .home-content > :not(.sr-only)"),
+  ).toHaveCount(2);
   await expect(dock).toBeVisible();
   const dockBefore = await dock.boundingBox();
   await expect(toggles).toHaveCount(3);

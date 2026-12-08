@@ -140,7 +140,7 @@ try {
   await expect(scenery).toHaveAttribute("data-background", "current");
   await expect(scenery.locator("img")).toHaveAttribute(
     "src",
-    "/assets/players/grass.svg",
+    "/assets/players/grove.webp",
   );
   await players.locator(".players-facing").click();
   await players.locator(".players-facing").click();
@@ -166,14 +166,14 @@ try {
   );
   await expect(scenery.locator("img")).toHaveAttribute(
     "src",
-    "/assets/players/grass.svg",
+    "/assets/players/grove.webp",
   );
   await players
     .getByRole("button", { name: "切换为方块展台", exact: true })
     .click();
   await expect(scenery.locator("img")).toHaveAttribute(
     "src",
-    "/assets/players/gallery.svg",
+    "/assets/players/gallery.webp",
   );
   await page.screenshot({ path: `${evidence}/current-scene.png` });
   check(
@@ -254,7 +254,7 @@ try {
   await ready3d("wave");
   await expect(scenery.locator("img")).toHaveAttribute(
     "src",
-    "/assets/players/gallery.svg",
+    "/assets/players/gallery.webp",
   );
   await expect(scenery).not.toHaveAttribute("data-custom-background");
   await players
@@ -262,7 +262,7 @@ try {
     .click();
   await expect(scenery.locator("img")).toHaveAttribute(
     "src",
-    "/assets/players/grass.svg",
+    "/assets/players/grove.webp",
   );
   expect(
     await page.evaluate(

@@ -6,7 +6,6 @@ import {
   Compass,
   House,
   Network,
-  Play,
   Settings2,
 } from "lucide-react";
 import { PageRouteProvider, useApp, useNotifications } from "./store";
@@ -48,7 +47,6 @@ import { useLauncherQuit } from "./useLauncherQuit";
 import { useSessionState, useWindowSession } from "./windowSession";
 import "./home.css";
 import { HolidayDecorations } from "./holidays/HolidayDecorations";
-import { useHolidayGreeting } from "./holidays/HolidayProvider";
 const navigation = [
   { id: "home", name: pageNames.home, icon: House },
   { id: "versions", name: pageNames.versions, icon: Box },
@@ -249,12 +247,10 @@ export default function App() {
 }
 function Home() {
   const app = useApp();
-  const greeting = useHolidayGreeting();
   const s = app.data.settings;
   const showContent = !s.homeCleanMode;
   const notices = useNotices(showContent);
   const content = useHomeScrollPadding(showContent);
-  const player = app.data.players.find((p) => p.uuid === s.activePlayer);
   return (
     <div
       ref={content}
@@ -262,12 +258,8 @@ function Home() {
     >
       {!showContent && (
         <PageHeader
-          icon={<Play />}
-          eyebrow="LET'S PLAY"
-          title={
-            player ? `${greeting}，${player.name}` : "准备好，开启新的冒险"
-          }
-          description={!showContent ? "新的世界，等你出发。" : undefined}
+          title="开始游戏"
+          description="新的世界，等你出发。"
         />
       )}
       {showContent && <HomeContent notices={notices} />}

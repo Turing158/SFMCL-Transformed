@@ -2,7 +2,6 @@ import { useSessionState } from "../windowSession";
 import { SearchField, Select } from "../controls";
 import { useEffect, useId } from "react";
 import {
-  Box,
   Download,
   Check,
   FolderOpen,
@@ -180,8 +179,6 @@ export function Versions() {
   return (
     <div className="version-management">
       <PageHeader
-        icon={<Box />}
-        eyebrow="YOUR WORLDS"
         title="版本管理"
         action={
           <div className="modpack-source-actions">

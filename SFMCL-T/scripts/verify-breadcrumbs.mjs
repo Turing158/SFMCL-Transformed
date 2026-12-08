@@ -393,10 +393,10 @@ try {
     await expect(page.getByRole("dialog")).toHaveCount(0);
     await expect(resourceTabs).toBeHidden();
     await expect(page.locator(".resource-catalog")).toBeHidden();
-    await expect(page.locator(".resource-subpage-header h1")).toHaveText(
+    await expect(page.locator(".resource-subpage > h1")).toHaveText(
       heading,
     );
-    await expect(page.locator(".resource-subpage-header h1")).toBeFocused();
+    await expect(page.locator(".resource-subpage > h1")).toBeFocused();
     await expect(backButton).toBeInViewport();
     await expect(backButton).toHaveAttribute("data-tooltip", `返回${tab}资源`);
     await expect(
@@ -435,7 +435,7 @@ try {
           });
         });
         await expect.poll(bootstraps).toBeGreaterThan(beforeRefresh);
-        await expect(page.locator(".resource-subpage-header h1")).toHaveText(
+        await expect(page.locator(".resource-subpage > h1")).toHaveText(
           heading,
         );
         expect(await motionCount()).toBe(beforeInternalTab);
@@ -607,7 +607,7 @@ try {
     await expect(path.locator("strong")).toHaveText("1.21.4 Sodium");
     await expect(
       page.locator(
-        '[data-page="versions"][data-view="resources"] .resource-subpage-header h1',
+        '[data-page="versions"][data-view="resources"] .resource-subpage > h1',
       ),
     ).toHaveText("Sodium");
     await openDownloads();
@@ -640,7 +640,7 @@ try {
       } else {
         await expect(
           page.locator(
-            '[data-page="versions"][data-view="resources"] .resource-subpage-header h1',
+            '[data-page="versions"][data-view="resources"] .resource-subpage > h1',
           ),
         ).toHaveText("Sodium");
         await expect(page.locator(".local-resource-page")).toBeHidden();

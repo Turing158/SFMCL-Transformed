@@ -2,6 +2,7 @@ import { chromium, expect } from "@playwright/test";
 import { mkdir, writeFile } from "node:fs/promises";
 import { pixelAppFixture } from "./fixtures/pixel-app.mjs";
 import { runtimePath } from "./lib/paths.mjs";
+import { enterHomeLayoutEditing } from "./lib/home-layout.mjs";
 
 const evidence = runtimePath("evidence/home-reorder");
 await mkdir(evidence, { recursive: true });
@@ -89,7 +90,7 @@ const createPage = async (touch = false) => {
 const list = (page) => page.locator(".notice-home-list");
 const overlay = (page) => page.locator(".home-widget-drag-overlay");
 const editLayout = async (page) => {
-  await page.getByRole("button", { name: "编辑布局", exact: true }).click();
+  await enterHomeLayoutEditing(page);
   await expect(list(page)).toHaveAttribute("data-notice-sortable", "true");
 };
 const row = (page, id) =>
@@ -158,13 +159,18 @@ try {
   const toBrowsing = await point(row(page, 3).locator(".notice-toggle"));
   await page.mouse.move(fromBrowsing.x, fromBrowsing.y);
   await page.mouse.down();
-  await page.waitForTimeout(470);
+  await page.waitForTimeout(550);
   await page.mouse.move(toBrowsing.x, toBrowsing.y, { steps: 4 });
   await expect(list(page).locator("[data-notice-placeholder]")).toHaveCount(0);
   await page.mouse.up();
+  await expect(list(page)).toHaveAttribute("data-home-editing", "true");
+  await expect(row(page, 1).locator(".notice-toggle")).toHaveAttribute(
+    "aria-expanded",
+    "false",
+  );
   expect(await order(page)).toEqual(defaultOrder);
   checks.push(
-    "A click expands the card in browsing mode. A long press followed by dragging leaves the layout unchanged.",
+    "A click expands the card in browsing mode. A long press enters editing without reordering or opening the held card on release.",
   );
 
   for (const layout of ["single", "parallel", "masonry"]) {
@@ -179,9 +185,9 @@ try {
     const before = await order(page);
     const dimensions = await size(row(page, 0).locator(".notice-card"));
     await hold(page, 0);
-    expect(await size(row(page, 0).locator(".notice-drag-placeholder"))).toEqual(
-      dimensions,
-    );
+    expect(
+      await size(row(page, 0).locator(".notice-drag-placeholder")),
+    ).toEqual(dimensions);
     const destination = await point(row(page, 3).locator(".notice-toggle"));
     await page.mouse.move(destination.x, destination.y);
     await expect

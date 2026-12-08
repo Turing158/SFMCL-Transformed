@@ -123,7 +123,7 @@ try {
       animations: "disabled",
     });
     const title = await page
-      .locator(".resource-subpage-header h1")
+      .locator(".resource-subpage > h1")
       .textContent();
     await dialog.getByRole("button", { name: "取消", exact: true }).click();
     const payload = { kind: "datapack", title, directory, file: selected.file };

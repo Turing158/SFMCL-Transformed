@@ -126,7 +126,7 @@ try {
   await expect(
     page.getByRole("navigation", { name: "页面路径" }),
   ).toContainText("钠（Sodium）");
-  await expect(page.locator(".resource-subpage-header")).toContainText(
+  await expect(page.locator(".resource-subpage > h1")).toContainText(
     "钠（Sodium）",
   );
   await chooseFile();
@@ -154,7 +154,7 @@ try {
       exact: true,
     })
     .click();
-  await expect(page.locator(".resource-subpage-header")).toContainText(
+  await expect(page.locator(".resource-subpage > h1")).toContainText(
     "格雷科技：新视野（GT: New Horizons）",
   );
   await expect(page.locator(".project-heading")).toContainText(
@@ -216,7 +216,7 @@ try {
     })
     .click();
   await expect(
-    page.locator(".local-resource-page .resource-subpage-header"),
+    page.locator(".local-resource-page .resource-subpage > h1"),
   ).toContainText("JEI物品管理器（Just Enough Items）");
   await expect(
     page.getByRole("navigation", { name: "页面路径" }),

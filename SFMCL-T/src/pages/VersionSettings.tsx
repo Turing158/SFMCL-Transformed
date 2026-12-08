@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { RefreshCw, Settings2 } from "lucide-react";
+import { RefreshCw } from "lucide-react";
 import { PageHeader } from "../PageHeader";
 import { Button, PixelFrame } from "../components";
 import {
@@ -54,8 +54,6 @@ export function VersionSettingsPage({ version }: { version: Version }) {
   return (
     <div className="version-settings-page" data-saving={autoSave.saving}>
       <PageHeader
-        icon={<Settings2 />}
-        eyebrow="GAME SETTINGS"
         title="游戏设置"
         description={version.id}
       />

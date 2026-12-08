@@ -720,60 +720,14 @@ pre {
 .page-heading {
   display: flex;
   align-items: center;
-  justify-content: space-between;
+  justify-content: flex-end;
   gap: 20px;
   margin-bottom: 24px;
 }
-.page-heading-copy,
-.page-title-copy {
-  min-width: 0;
-}
-.page-title {
-  display: flex;
-  align-items: center;
-  gap: 14px;
-  min-width: 0;
-}
-.page-title h1 {
-  margin: 0;
-  font-size: 26px;
-  letter-spacing: 1px;
-  line-height: 1.35;
-  overflow-wrap: anywhere;
-}
-.page-title-edition {
-  display: block;
-  margin-top: 4px;
-  font:
-    700 10px PlayerPixel,
-    "Microsoft YaHei",
-    monospace;
-  letter-spacing: 2px;
-  color: var(--muted);
-}
-.page-title-mark.has-surface {
-  --surface-shape: var(--corner-card);
-  --surface-shape-0: var(--corner-card-inset-0);
-  --surface-shape-1: var(--corner-card-inset-1);
-  --surface-shape-2: var(--corner-card-inset-2);
-  --surface-fill: var(--soft);
-  --surface-edge: color-mix(in srgb, var(--accent), var(--panel) 82%);
-  --surface-depth: 0px;
-  color: var(--accent);
-  display: grid;
-  place-items: center;
-  width: 44px;
-  height: 44px;
-  flex: 0 0 44px;
-}
-.page-title-mark > svg {
-  width: 25px;
-  height: 25px;
-  stroke-width: 1.5;
-}
 .page-heading .page-description {
+  min-width: 0;
   font-size: 12px;
-  margin: 7px 0 0 58px;
+  margin: 0 auto 0 0;
   overflow-wrap: anywhere;
 }
 .eyebrow {
@@ -2326,19 +2280,8 @@ button.resource-row:hover {
     flex-wrap: wrap;
     gap: 15px;
   }
-  .page-title {
-    gap: 10px;
-  }
-  .page-title h1 {
-    font-size: 22px;
-  }
-  .page-title-edition {
-    font-size: 10px;
-    letter-spacing: 1px;
-  }
   .page-heading .page-description {
     font-size: 11px;
-    margin-left: 54px;
   }
   .launch-card {
     flex-wrap: wrap;

@@ -1,7 +1,7 @@
 import { useSessionChangeEffect, useSessionState } from "../windowSession";
 import { useEffect, useState } from "react";
 import { RefreshCw } from "lucide-react";
-import { Badge, Button, Empty, PixelFrame, TabList } from "../components";
+import { Button, Empty, PixelFrame, TabList } from "../components";
 import { api } from "../api";
 import { useApp } from "../store";
 import { matchesVersionFilter } from "../installOptions";
@@ -144,21 +144,26 @@ export function MinecraftInstall({
                           <div className="catalog-project-title">
                             <h2>{version.id}</h2>
                           </div>
-                          <p>发布于 {version.releaseTime.slice(0, 10)}</p>
+                          {view === "grid" && (
+                            <p>
+                              发布于{" "}
+                              <time dateTime={version.releaseTime}>
+                                {version.releaseTime.slice(0, 10)}
+                              </time>
+                            </p>
+                          )}
                         </div>
                       </button>
-                      <div className="catalog-project-footer">
-                        <div className="catalog-tags">
-                          <Badge>
-                            {versionTypes.find(
-                              (type) =>
-                                type.value !== "all" &&
-                                matchesVersionFilter(version, type.value),
-                            )?.label || version.type}
-                          </Badge>
-                          <Badge>Java 版</Badge>
+                      {view === "list" && (
+                        <div className="catalog-project-footer">
+                          <p className="minecraft-release-date">
+                            发布于{" "}
+                            <time dateTime={version.releaseTime}>
+                              {version.releaseTime.slice(0, 10)}
+                            </time>
+                          </p>
                         </div>
-                      </div>
+                      )}
                     </article>
                   ))}
               </CatalogItems>

@@ -391,7 +391,7 @@ try {
     });
     await expect(back).toHaveAttribute("data-tooltip", "返回Sodium");
     await back.click();
-    await expect(page.locator(".resource-subpage-header h1")).toHaveText(
+    await expect(page.locator(".resource-subpage > h1")).toHaveText(
       "Sodium",
     );
     await expect(
@@ -428,7 +428,7 @@ try {
   await modDependencies
     .getByRole("button", { name: "查看 Searchables 资源页面", exact: true })
     .click();
-  await expect(page.locator(".resource-subpage-header h1")).toHaveText(
+  await expect(page.locator(".resource-subpage > h1")).toHaveText(
     "Searchables",
   );
   await returnToSodium();
@@ -461,10 +461,10 @@ try {
   await openMod.focus();
   await openMod.press("Enter");
   await expect(dialog).toHaveCount(0);
-  await expect(page.locator(".resource-subpage-header h1")).toHaveText(
+  await expect(page.locator(".resource-subpage > h1")).toHaveText(
     "Fabric API",
   );
-  await expect(page.locator(".resource-subpage-header h1")).toBeFocused();
+  await expect(page.locator(".resource-subpage > h1")).toBeFocused();
   await expect(page.getByRole("tab", { name: /^下载/ })).toHaveAttribute(
     "aria-selected",
     "true",
@@ -479,14 +479,14 @@ try {
   await dependencies
     .getByRole("button", { name: "查看 Faithful 资源页面", exact: true })
     .click();
-  await expect(page.locator(".resource-subpage-header h1")).toHaveText(
+  await expect(page.locator(".resource-subpage > h1")).toHaveText(
     "Faithful",
   );
   await expect(
     page.getByRole("button", { name: "返回上一级", exact: true }),
   ).toHaveAttribute("data-tooltip", "返回Fabric API");
   await backToCatalog();
-  await expect(page.locator(".resource-subpage-header h1")).toHaveText(
+  await expect(page.locator(".resource-subpage > h1")).toHaveText(
     "Fabric API",
   );
   await expect(page.getByRole("textbox", { name: "筛选游戏版本" })).toHaveValue(
@@ -503,7 +503,7 @@ try {
       .getByRole("button", { name: `查看 ${name} 资源页面`, exact: true })
       .click();
     await expect(dialog).toHaveCount(0);
-    await expect(page.locator(".resource-subpage-header h1")).toHaveText(name);
+    await expect(page.locator(".resource-subpage > h1")).toHaveText(name);
     await expect(
       page.getByRole("button", { name: "返回上一级", exact: true }),
     ).toHaveAttribute("data-tooltip", "返回Sodium");
@@ -519,7 +519,7 @@ try {
   await dependencies
     .getByRole("button", { name: "查看 Fabric API 资源页面", exact: true })
     .click();
-  await expect(page.locator(".resource-subpage-header h1")).toHaveText(
+  await expect(page.locator(".resource-subpage > h1")).toHaveText(
     "Fabric API",
   );
   await expect

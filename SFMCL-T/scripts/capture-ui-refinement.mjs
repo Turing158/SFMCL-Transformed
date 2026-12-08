@@ -46,7 +46,7 @@ try {
         .getByRole("button", { name: scene.page, exact: true })
         .click();
     }
-    await expect(page.locator(".page-heading:visible h1")).toBeVisible();
+    await expect(page.locator("main.page:visible")).toBeVisible();
     await page.evaluate(async () => {
       await document.fonts.ready;
       await Promise.allSettled(

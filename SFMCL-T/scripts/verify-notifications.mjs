@@ -44,9 +44,7 @@ const settle = async () => {
 const ready = async () => {
   await page.mouse.move(20, 20);
   await page.goto(new URL("scripts/fixtures/notifications.html", url).href);
-  await expect(
-    page.getByRole("heading", { name: "你好，Alex", exact: true }),
-  ).toBeVisible();
+  await expect(page.locator(".home-content")).toBeVisible();
   await page.waitForFunction(() => !!window.__notificationTest);
   const time = new Date("2026-10-17T04:00:00Z");
   await page.clock.install({ time });

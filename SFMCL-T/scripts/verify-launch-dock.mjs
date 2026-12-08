@@ -79,12 +79,7 @@ const count = (operation) =>
 const ready = async (scenario = "") => {
   await page.goto(`${url}?dock-test=${scenario}`);
   await expect(dock).toBeVisible();
-  await expect(
-    page.getByRole("heading", {
-      name: scenario === "no-player" ? "准备好，开启新的冒险" : "你好，Alex",
-      exact: true,
-    }),
-  ).toBeVisible();
+  await expect(page.locator(".home-content")).toBeVisible();
   await page
     .locator("main")
     .evaluate((main) =>
@@ -174,7 +169,7 @@ try {
   await page.keyboard.press("Escape");
   await expect(picker).toBeHidden();
   await change.click();
-  await page.getByRole("heading", { name: "你好，Alex", exact: true }).click();
+  await page.locator(".home-content").click({ position: { x: 4, y: 4 } });
   await expect(picker).toBeHidden();
   checks.push(
     "Search empty state, two-stage Escape and outside-click dismissal",

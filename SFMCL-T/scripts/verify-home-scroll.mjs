@@ -2,6 +2,7 @@ import { chromium, expect } from "@playwright/test";
 import { mkdir, writeFile } from "node:fs/promises";
 import { pixelAppFixture } from "./fixtures/pixel-app.mjs";
 import { runtimePath } from "./lib/paths.mjs";
+import { enterHomeLayoutEditing } from "./lib/home-layout.mjs";
 
 const evidence = runtimePath("evidence/home-scroll");
 const illustratedOnly = process.argv.includes("--illustrated");
@@ -317,9 +318,7 @@ try {
     expect(frame.range).toBe(pollingStart.scroll);
   }
   expect((await pollingCount()) - beforePolls).toBeGreaterThanOrEqual(3);
-  await page
-    .getByRole("button", { name: "编辑布局", exact: true })
-    .evaluate((element) => element.click());
+  await enterHomeLayoutEditing(page);
   const refreshStart = await read();
   await page.locator(".notice-refresh").evaluate((element) => element.click());
   await expect(page.locator(".notices")).toHaveAttribute("aria-busy", "false");
@@ -331,6 +330,10 @@ try {
   await page
     .getByRole("button", { name: "完成编辑", exact: true })
     .evaluate((element) => element.click());
+  await expect(main.locator(".home-edit-toolbar")).toHaveCSS("height", "0px");
+  await page.waitForTimeout(100);
+  const afterEditing = await read();
+  expect(afterEditing.scroll).toBe(pollingStart.scroll);
   await main.evaluate((element) => (element.scrollTop = 0));
   const newsBounds = await main.boundingBox();
   await page.mouse.move(newsBounds.x + 300, newsBounds.y + 150);
@@ -340,7 +343,7 @@ try {
     const frames = await holdPosition(150);
     for (const frame of frames) {
       expect(frame.top).toBeGreaterThanOrEqual(previousTop);
-      expect(frame.range).toBe(pollingStart.scroll);
+      expect(frame.range).toBe(afterEditing.scroll);
       previousTop = frame.top;
     }
   }

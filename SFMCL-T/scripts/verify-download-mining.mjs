@@ -44,6 +44,11 @@ try {
     () => !document.documentElement.hasAttribute("data-startup"),
   );
   await page.locator(".sidebar-task").click();
+  await expect(page.locator(".downloads-page > .page-heading")).toHaveCount(0);
+  await expect(page.locator(".downloads-filter-heading > span")).toHaveCount(0);
+  await expect(
+    page.locator(".downloads-filter-heading > .download-mining"),
+  ).toHaveCount(1);
   await expect(feedback).toHaveAttribute("data-state", "idle");
   await expect(
     scene.locator('.download-mine-block[data-kind="stone"]'),
@@ -266,7 +271,9 @@ try {
   });
   await tasks("running", { unknownSize: true });
   await expect(scene).toHaveAttribute("data-unknown", "true");
-  await expect(feedback.locator("small")).toHaveText("大小未知 · 1 个任务");
+  await expect(feedback.getByRole("status")).toHaveText(
+    "下载中，大小未知 · 1 个任务",
+  );
   await page.getByRole("tab", { name: /已完成/ }).click();
   await expect(feedback).toHaveAttribute("data-state", "running");
   await page.getByRole("button", { name: "开始游戏", exact: true }).click();
@@ -401,13 +408,35 @@ try {
         ),
       ),
     ).toBe(true);
-    const title = await page
-      .locator(".downloads-page .page-title")
+    const header = await page
+      .locator(".downloads-filter-heading")
       .boundingBox();
     const animation = await page
       .locator(".download-mine-viewport")
       .boundingBox();
-    expect(title.x + title.width).toBeLessThanOrEqual(animation.x + 1);
+    const strip = await page
+      .locator(".downloads-filter-heading")
+      .evaluate((element) => {
+        const tabs = element.querySelector(".tab-items");
+        element.scrollLeft = 100;
+        tabs.scrollLeft = 100;
+        return {
+          tabOverflow: tabs.scrollWidth - tabs.clientWidth,
+          scrollLeft: element.scrollLeft,
+          tabScrollLeft: tabs.scrollLeft,
+          overflow: getComputedStyle(element).overflowX,
+        };
+      });
+    expect(strip.scrollLeft).toBe(0);
+    expect(strip.tabScrollLeft).toBe(0);
+    expect(strip.overflow).toBe("clip");
+    expect(strip.tabOverflow).toBeLessThanOrEqual(1);
+    expect(animation.width).toBeCloseTo(178, 2);
+    expect(animation.x).toBeGreaterThanOrEqual(header.x);
+    expect(animation.x + animation.width).toBeCloseTo(
+      header.x + header.width,
+      1,
+    );
     if (width !== 768)
       await page.screenshot({
         path: `${evidence}/${width === 375 ? "mobile" : "desktop"}.png`,

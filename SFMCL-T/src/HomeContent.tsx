@@ -6,12 +6,10 @@ import {
   Box,
   Check,
   ChevronDown,
-  Columns2,
   EyeOff,
   FileText,
   Link,
   NotebookPen,
-  Play,
   Plus,
   UsersRound,
 } from "lucide-react";
@@ -36,12 +34,13 @@ import {
   type Notice,
   type useNotices,
 } from "./Notices";
-import { PageHeader } from "./PageHeader";
+import { PageTitle } from "./PageHeader";
 import { usePageActive } from "./PageActivity";
 import { AnimatedNoticeList } from "./AnimatedNoticeList";
 import { useTabContentTransition } from "./useTabContentTransition";
 import { useApp } from "./store";
 import { useHomeContent } from "./useHomeContent";
+import { useHomeLayoutEditing } from "./useHomeLayoutEditing";
 import { versionIcon } from "./versionIcon";
 import { noticeReorderOptions } from "./useNoticeReorder";
 import {
@@ -54,7 +53,6 @@ import {
   type HomeWidgetType,
 } from "./homeContentConfig";
 import "./home-content.css";
-import { useHolidayGreeting } from "./holidays/HolidayProvider";
 
 const icons: Record<HomeWidgetType, ReactNode> = {
   notice: <FileText size={17} />,
@@ -286,11 +284,15 @@ export function HomeContent({
   notices: ReturnType<typeof useNotices>;
 }) {
   const app = useApp();
-  const greeting = useHolidayGreeting();
   const active = usePageActive();
   const saved = useHomeContent(active);
   const [editing, setEditing] = useSessionState("HomeContent.editing", false);
   const [adding, setAdding] = useSessionState("HomeContent.adding", false);
+  const editSurface = useHomeLayoutEditing({
+    active,
+    canEnter: saved.ready && !saved.saving && !editing && !adding,
+    onEnter: () => setEditing(true),
+  });
   const migrated = useRef("");
   const previousOrder = useMemo(() => {
     try {
@@ -429,55 +431,47 @@ export function HomeContent({
       );
     return <FixedWidget type={widget.type} />;
   };
-  const player = app.data.players.find(
-    (item) => item.uuid === app.data.settings.activePlayer,
-  );
   return (
     <>
-      <PageHeader
-        icon={<Play />}
-        eyebrow="LET'S PLAY"
-        title={player ? `${greeting}，${player.name}` : "准备好，开启新的冒险"}
-        action={
-          <div className="notice-actions home-content-actions">
-            <Button
-              className="compact home-content-action"
-              disabled={!content.ready}
-              aria-label={editing ? "完成编辑" : "编辑布局"}
-              aria-pressed={editing}
-              onClick={() => setEditing((value) => !value)}
-            >
-              {editing ? (
-                <Check size={16} aria-hidden="true" />
-              ) : (
-                <Columns2 size={16} aria-hidden="true" />
-              )}
-              <span className="home-content-action-label" aria-hidden="true">
-                <span>{editing ? "完成编辑" : "编辑布局"}</span>
-              </span>
-            </Button>
-            {editing && (
-              <>
-                <Button
-                  className="compact notice-add home-content-action"
-                  disabled={!content.ready || content.saving}
-                  aria-label="添加组件"
-                  onClick={() => setAdding(true)}
-                >
-                  <Plus size={16} aria-hidden="true" />
-                  <span className="home-content-action-label" aria-hidden="true">
-                    <span>添加组件</span>
-                  </span>
-                </Button>
-                <NoticeRefreshButton
-                  loading={notices.loading}
-                  onRefresh={notices.refresh}
-                />
-              </>
-            )}
-          </div>
-        }
-      />
+      <PageTitle title="开始游戏" />
+      <header
+        className="page-heading home-edit-toolbar"
+        data-home-editing={editing && active}
+        aria-hidden={!editing || !active}
+        inert={!editing || !active}
+      >
+        <div className="notice-actions home-content-actions">
+          <Button
+            className="compact home-content-action"
+            disabled={!content.ready}
+            aria-label="完成编辑"
+            onClick={() => {
+              setEditing(false);
+              editSurface.current?.focus({ preventScroll: true });
+            }}
+          >
+            <Check size={16} aria-hidden="true" />
+            <span className="home-content-action-label" aria-hidden="true">
+              <span>完成编辑</span>
+            </span>
+          </Button>
+          <Button
+            className="compact notice-add home-content-action"
+            disabled={!content.ready || content.saving}
+            aria-label="添加组件"
+            onClick={() => setAdding(true)}
+          >
+            <Plus size={16} aria-hidden="true" />
+            <span className="home-content-action-label" aria-hidden="true">
+              <span>添加组件</span>
+            </span>
+          </Button>
+          <NoticeRefreshButton
+            loading={notices.loading}
+            onRefresh={notices.refresh}
+          />
+        </div>
+      </header>
       {content.error && (
         <div className="inline-error" role="alert">
           {content.error}
@@ -489,8 +483,12 @@ export function HomeContent({
         </div>
       )}
       <section
+        ref={editSurface}
         className="notices"
         aria-label="启动器公告"
+        aria-description="长按空白处或组件进入布局编辑，也可按 F2。"
+        aria-keyshortcuts="F2"
+        tabIndex={0}
         aria-busy={notices.loading}
       >
         {notices.loading && !visible.length && (

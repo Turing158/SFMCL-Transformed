@@ -1,45 +1,31 @@
-.downloads-page > .page-heading {
-  min-height: 68px;
+.downloads-page .section-heading.downloads-filter-heading {
+  position: relative;
+  /* The scene includes its own empty space to the left of the pickaxe. */
+  column-gap: 0;
+  flex-wrap: nowrap;
+  min-height: 64px;
+  overflow: clip;
+}
+.downloads-page .downloads-filter-heading > .tabs {
+  flex: 0 0 auto;
+  width: max-content;
+  max-width: none;
+  z-index: 1;
+}
+.downloads-filter-heading > .tabs > .tab-items {
+  overflow: clip;
+}
+.downloads-filter-heading > .download-mining {
+  position: absolute;
+  top: 50%;
+  right: 0;
+  transform: translateY(-50%);
+  pointer-events: none;
 }
 .download-mining {
   display: flex;
   align-items: center;
-  gap: 8px;
   flex-shrink: 0;
-}
-.download-mine-copy {
-  width: 92px;
-  text-align: right;
-}
-.download-mine-copy strong {
-  display: block;
-  font-size: 11px;
-  font-weight: 600;
-}
-.download-mine-copy strong::before {
-  content: "";
-  display: inline-block;
-  width: 4px;
-  height: 4px;
-  margin-right: 5px;
-  background: var(--muted);
-  vertical-align: middle;
-}
-.download-mining:is([data-state="running"], [data-state="done"])
-  strong::before {
-  background: var(--accent);
-}
-.download-mining[data-state="failed"] strong::before {
-  background: var(--danger);
-}
-.download-mine-copy small {
-  display: block;
-  margin-top: 3px;
-  font-size: 9px;
-  line-height: 1.8;
-  color: var(--muted);
-  white-space: nowrap;
-  font-variant-numeric: tabular-nums;
 }
 .download-mine-viewport {
   width: 178px;
@@ -232,35 +218,4 @@
   height: 19px;
   left: 115px;
   bottom: 10px;
-}
-@media (max-width: 1050px) {
-  .download-mine-copy {
-    position: absolute;
-    width: 1px;
-    height: 1px;
-    overflow: hidden;
-    clip-path: inset(50%);
-    white-space: nowrap;
-  }
-}
-@media (max-width: 650px) {
-  .downloads-page > .page-heading {
-    flex-wrap: nowrap;
-    align-items: center;
-    gap: 4px;
-  }
-  .download-mine-viewport {
-    width: 100px;
-  }
-  .download-mine-scene {
-    transform: scale(0.56);
-    transform-origin: left center;
-  }
-  .downloads-page > .page-heading .page-title-edition {
-    font-size: 8px;
-    letter-spacing: 0.5px;
-  }
-  .downloads-page > .page-heading .page-title {
-    gap: 8px;
-  }
 }

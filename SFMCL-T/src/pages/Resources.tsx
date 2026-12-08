@@ -4,7 +4,6 @@ import {
   ArrowRight,
   Box,
   ChevronDown,
-  Compass,
   Download,
   Gamepad2,
   Layers,
@@ -297,11 +296,7 @@ export function Resources() {
   return (
     <section ref={root} className="resource-center" aria-label="资源中心">
       <header className="catalog-header" hidden={!!detail}>
-        <PageTitle
-          icon={<Compass />}
-          title="资源中心"
-          eyebrow="RESOURCE CENTER"
-        />
+        <PageTitle title="资源中心" />
         <form
           hidden={!!detail}
           ref={searchForm}
