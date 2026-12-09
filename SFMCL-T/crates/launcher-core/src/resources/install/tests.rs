@@ -53,6 +53,7 @@ fn candidate(project: &str, version: &str, required: Vec<Dependency>) -> Candida
             url: "https://example.com/mod.jar".into(),
             size: None,
             sha1: Some("a".repeat(40)),
+            sha256: None,
             sha512: None,
         },
         required,

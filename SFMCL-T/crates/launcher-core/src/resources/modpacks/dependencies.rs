@@ -119,6 +119,7 @@ mod tests {
             path: format!("mods/{id}.jar"),
             size: Some(id + 1),
             sha1: Some("a".repeat(40)),
+            sha256: None,
             sha512: None,
         }
     }

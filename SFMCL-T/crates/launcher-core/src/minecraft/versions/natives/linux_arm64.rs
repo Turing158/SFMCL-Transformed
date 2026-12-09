@@ -155,6 +155,7 @@ pub(crate) fn library(native: &Value, binding: &Value) -> Option<Library> {
             path: format!("libraries/{path}"),
             size: Some(entry.arm64_size),
             sha1: Some(entry.arm64_sha1.into()),
+            sha256: None,
             sha512: None,
         },
         native: false,

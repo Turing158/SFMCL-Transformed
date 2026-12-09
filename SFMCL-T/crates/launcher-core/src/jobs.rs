@@ -1,7 +1,17 @@
 use crate::downloads::{now, DownloadRetention, Status, Step};
+use anyhow::{ensure, Context};
 use serde::{Deserialize, Serialize};
-use std::sync::{Arc, Mutex};
+use std::{
+    path::{Path, PathBuf},
+    sync::{Arc, Mutex, OnceLock},
+};
 use tokio_util::sync::CancellationToken;
+
+const CLEARED_RECORD: &str = "cleared";
+
+pub(crate) fn history_cleared(directory: &Path) -> bool {
+    directory.join(CLEARED_RECORD).is_file()
+}
 
 #[derive(Clone, Copy)]
 pub enum JobKind {
@@ -51,6 +61,10 @@ pub struct JobSnapshot {
     pub error: Option<String>,
     pub log: Vec<String>,
     pub created_at: u64,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub non_cancellable: bool,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub(crate) clearable: bool,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub mod_update_path: Option<std::path::PathBuf>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -69,10 +83,14 @@ pub struct JobSnapshot {
 pub struct Job {
     kind: JobKind,
     snapshot: Mutex<JobSnapshot>,
+    history_directory: OnceLock<PathBuf>,
     pub cancel: CancellationToken,
     pub command_cancel: CancellationToken,
 }
 impl Job {
+    pub(crate) fn set_history_directory(&self, directory: &Path) {
+        self.history_directory.get_or_init(|| directory.to_owned());
+    }
     pub(crate) fn set_mod_update_path(&self, path: std::path::PathBuf) {
         self.update(|snapshot| snapshot.mod_update_path = Some(path));
     }
@@ -116,7 +134,10 @@ impl Job {
     }
     pub fn cancel_requested(&self) {
         use crate::minecraft::commands::CommandStatus;
-        let snapshot = self.snapshot();
+        let snapshot = self.snapshot.lock().unwrap_or_else(|e| e.into_inner());
+        if snapshot.non_cancellable {
+            return;
+        }
         if snapshot
             .command_runs
             .as_ref()
@@ -129,6 +150,15 @@ impl Job {
     }
     pub fn set_crash_report(&self, report: crate::minecraft::crash::CrashReport) {
         self.update(|snapshot| snapshot.crash_report = Some(report));
+    }
+    /// Serialize cancellation against entering the irreversible installation step.
+    pub fn begin_commit(&self) -> anyhow::Result<()> {
+        let mut snapshot = self.snapshot.lock().unwrap_or_else(|e| e.into_inner());
+        if self.cancel.is_cancelled() {
+            anyhow::bail!("更新已取消");
+        }
+        snapshot.non_cancellable = true;
+        Ok(())
     }
     pub fn cancellation_message(&self) -> &'static str {
         match self.kind {
@@ -214,6 +244,7 @@ impl Job {
     }
     pub fn finish(&self, result: &anyhow::Result<()>) {
         self.update(|s| {
+            s.non_cancellable = false;
             use crate::minecraft::commands::CommandStatus;
             if let Some(runs) = &mut s.command_runs {
                 for run in [&mut runs.pre_launch, &mut runs.post_exit] {
@@ -281,6 +312,7 @@ impl Job {
                     }
                 }
             }
+            s.clearable = true;
         });
     }
 }
@@ -289,6 +321,20 @@ pub struct Jobs {
     jobs: Mutex<Vec<Arc<Job>>>,
 }
 impl Jobs {
+    pub(crate) fn restore_update(&self, snapshot: JobSnapshot, directory: PathBuf) -> Arc<Job> {
+        let job = Arc::new(Job {
+            kind: JobKind::Other,
+            cancel: CancellationToken::new(),
+            command_cancel: CancellationToken::new(),
+            snapshot: Mutex::new(snapshot),
+            history_directory: OnceLock::from(directory),
+        });
+        self.jobs
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .push(job.clone());
+        job
+    }
     pub fn get(&self, id: &str) -> anyhow::Result<Arc<Job>> {
         self.jobs
             .lock()
@@ -308,6 +354,7 @@ impl Jobs {
             cancel: CancellationToken::new(),
             command_cancel: CancellationToken::new(),
             snapshot: Mutex::new(snapshot),
+            history_directory: OnceLock::new(),
         });
         jobs.push(job.clone());
         job
@@ -317,6 +364,7 @@ impl Jobs {
             kind,
             cancel: CancellationToken::new(),
             command_cancel: CancellationToken::new(),
+            history_directory: OnceLock::new(),
             snapshot: Mutex::new(JobSnapshot {
                 id: uuid::Uuid::new_v4().to_string(),
                 title,
@@ -326,6 +374,8 @@ impl Jobs {
                 error: None,
                 log: vec![],
                 created_at: now(),
+                non_cancellable: false,
+                clearable: false,
                 mod_update_path: None,
                 datapack_world: None,
                 launch: None,
@@ -382,6 +432,26 @@ impl Jobs {
             .find(|j| j.snapshot().id == id)
             .ok_or_else(|| anyhow::anyhow!("任务不存在"))?;
         job.cancel_requested();
+        Ok(())
+    }
+    pub fn clear(&self, id: &str) -> anyhow::Result<()> {
+        let mut jobs = self.jobs.lock().unwrap_or_else(|e| e.into_inner());
+        let Some(index) = jobs.iter().position(|job| job.snapshot().id == id) else {
+            return Ok(());
+        };
+        let job = &jobs[index];
+        let snapshot = job.snapshot.lock().unwrap_or_else(|e| e.into_inner());
+        ensure!(
+            snapshot.clearable && snapshot.status.terminal() && !snapshot.non_cancellable,
+            "请先结束任务再清理记录"
+        );
+        if let Some(directory) = job.history_directory.get() {
+            // The saved result can contain diagnostics needed outside the task list.
+            crate::paths::atomic_write(&directory.join(CLEARED_RECORD), b"")
+                .context("无法清理任务记录")?;
+        }
+        drop(snapshot);
+        jobs.remove(index);
         Ok(())
     }
     pub fn cancel_all(&self) {
@@ -466,5 +536,32 @@ async fn download_with_retention(
             _ = job.cancel.cancelled() => { manager.cancel(&id).await?; anyhow::bail!(job.cancellation_message()); },
             _ = tokio::time::sleep(std::time::Duration::from_millis(150)) => {}
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn only_finished_jobs_can_be_cleared() {
+        let jobs = Jobs::default();
+        let job = jobs.create(JobKind::Other, "更新".into(), &["下载"]);
+        let id = job.snapshot().id;
+        assert!(jobs.clear(&id).is_err());
+
+        job.download("batch".into(), Status::Failed);
+        assert!(!job.snapshot().clearable);
+        assert!(jobs.clear(&id).is_err());
+        assert!(!job.cancel.is_cancelled());
+
+        jobs.cancel(&id).unwrap();
+        assert!(job.cancel.is_cancelled());
+        job.finish(&Err(anyhow::anyhow!("下载已取消")));
+        assert_eq!(job.snapshot().status, Status::Cancelled);
+        assert!(job.snapshot().clearable);
+        jobs.clear(&id).unwrap();
+        jobs.clear(&id).unwrap();
+        assert!(jobs.snapshots().is_empty());
     }
 }

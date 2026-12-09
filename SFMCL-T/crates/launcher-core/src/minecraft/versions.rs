@@ -529,6 +529,7 @@ pub fn spec(value: &Value, path: String, url: String) -> DownloadSpec {
             .as_str()
             .filter(|s| !s.is_empty())
             .map(str::to_owned),
+        sha256: None,
         sha512: value["sha512"].as_str().map(str::to_owned),
     }
 }

@@ -262,6 +262,7 @@ mod tests {
                 path: "pack.mrpack".into(),
                 size: None,
                 sha1: None,
+                sha256: None,
                 sha512: None,
             },
         }

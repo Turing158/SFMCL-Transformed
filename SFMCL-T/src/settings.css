@@ -318,6 +318,35 @@
   transition-duration: calc(90ms * var(--interface-motion-scale, 1));
 }
 
+.about-update-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.auto-update-button[aria-pressed="true"] {
+  --surface-edge: var(--accent);
+  --surface-fill: var(--soft);
+  color: var(--accent);
+}
+.auto-update-icon {
+  flex-shrink: 0;
+}
+.auto-update-arrows {
+  transform-origin: 12px 12px;
+  transition: transform calc(280ms * var(--interface-motion-scale, 1))
+    cubic-bezier(0.22, 0.8, 0.25, 1);
+}
+.auto-update-button[aria-pressed="true"] .auto-update-arrows {
+  transform: rotate(180deg);
+}
+.auto-update-mark {
+  d: path("M8 8 L12 12 L16 16");
+  transition: d calc(280ms * var(--interface-motion-scale, 1))
+    cubic-bezier(0.22, 0.8, 0.25, 1);
+}
+.auto-update-button[aria-pressed="true"] .auto-update-mark {
+  d: path("M8 12 L11 15 L16 9");
+}
 .update-check-button {
   min-width: 138px;
 }

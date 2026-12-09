@@ -26,11 +26,13 @@ await page.addInitScript(() => {
           error ? reject(error) : resolve(result);
       });
     }
-    if (command === "plugin:opener|open_url") {
+    if (command === "request" && args.operation === "updates.install") {
       if (test.openError) throw new Error(test.openError);
-      test.opened.push(args.url);
-      return;
+      test.opened.push(args.payload.version);
+      window.__pixelTest.tasks.jobs = [{ id: "launcher-update", title: `更新启动器 v${args.payload.version}`, status: "running", currentStep: 1, log: [], steps: ["获取更新", "下载更新", "校验文件", "安装启动器"].map((name, i) => ({ name, status: i === 0 ? "completed" : i === 1 ? "running" : "queued", detail: "" })) }];
+      return "launcher-update";
     }
+    if (command === "plugin:opener|open_url") throw new Error("更新不应打开浏览器");
     return base(command, args);
   };
 });
@@ -201,12 +203,15 @@ try {
   await button.click();
   await expect
     .poll(() => page.evaluate(() => window.__updateTest.opened))
-    .toEqual([available.htmlUrl]);
+    .toEqual([available.latestVersion]);
+  await expect(page.locator(".job-card")).toContainText("安装启动器");
+  await page.getByRole("navigation", { name: "主导航" }).getByRole("button", { name: "设置", exact: true }).click();
+  await page.getByRole("tab", { name: "关于", exact: true }).click();
   await page.evaluate(() => {
-    window.__updateTest.openError = "测试浏览器打开失败";
+    window.__updateTest.openError = "测试任务创建失败";
   });
   await button.click();
-  await expect(button).toHaveAccessibleName("打开失败，重试");
+  await expect(button).toHaveAccessibleName("更新失败，重试");
   await expectSwapMotion();
   await expect(button).toHaveClass(/danger/);
   await expect(button).toBeEnabled();
@@ -218,11 +223,11 @@ try {
   await expect
     .poll(() => page.evaluate(() => window.__updateTest.opened.length))
     .toBe(2);
-  await expect(button).toHaveAccessibleName("下载更新 v1.1.0");
+  await expect(page.locator(".job-card")).toContainText("更新启动器 v1.1.0");
   expect(await page.evaluate(() => window.__updateTest.calls)).toBe(6);
   expect(errors).toEqual([]);
   console.log(
-    "Update button checks passed: readable result before hovered retry, full state animations, single control, hover/focus labels without layout shift, keyboard retry, states, duplicate clicks, tab retention, release link, and open failure.",
+    "Update button checks passed: state animations, hover/focus, duplicate clicks, task creation, navigation, and failure/retry without opening a browser.",
   );
   console.log(`Screenshots: ${evidence}`);
 } finally {

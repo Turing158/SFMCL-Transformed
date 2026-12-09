@@ -10,7 +10,7 @@ StarFall Minecraft Launcher-Transformed · 基于 Rust、Tauri 2 和 React 的 M
 
 <p>
   <img src="https://img.shields.io/badge/平台-Windows%20x64%20%2F%20x86-0078D4?style=flat-square" alt="Windows x64 / x86" />
-  <img src="https://img.shields.io/badge/版本-1.1.0-4C8BF5?style=flat-square" alt="版本 1.1.0" />
+  <img src="https://img.shields.io/badge/版本-1.1.1-4C8BF5?style=flat-square" alt="版本 1.1.1" />
   <img src="https://img.shields.io/badge/核心-Rust-DEA584?style=flat-square" alt="Rust 核心" />
   <img src="https://img.shields.io/badge/界面-Tauri%202%20%2B%20React-24C8D8?style=flat-square" alt="Tauri 2 + React" />
   <a href="LICENSE"><img src="https://img.shields.io/badge/许可-MIT-2EA043?style=flat-square" alt="MIT License" /></a>
@@ -99,6 +99,8 @@ Linux 和 macOS 的开发版本也已接入后台宿主。同一配置档重新�
 Java 扫描会检查 `JAVA_HOME`、`PATH` 和已配置的路径。Windows 还检查注册表和厂商安装目录。Linux 会检查 `/usr/lib/jvm`、`/usr/local/lib/jvm` 和 `/usr/java`，并解析 alternatives 链接。macOS 会查询 `/usr/libexec/java_home`，同时查找用户和系统的 `Library/Java/JavaVirtualMachines`。扫描与手动添加后的列表立即保存，删除已选项会恢复自动选择。
 
 「设置 → 启动器设置 → 下载 → 下载源策略」可选择「速度优先（推荐）」「官网优先」或「镜像优先」，修改后自动保存。速度优先会自动测速，在官网和镜像中选择当前较快的可用源；官网优先会先尝试官方源。Minecraft 本体、加载器和社区资源均使用所选策略，失败或校验不通过时切换备用源。已加入 BMCLAPI、Forge 官方仓库、NeoForge 官方仓库与 CDN、Fabric 镜像、MC Mirror、MCIM 和腾讯 Maven 镜像；文件哈希校验保持不变，详见 [下载源说明](docs/download-sources.md)。
+
+启动器更新包、联机组件和整合包中的 GitHub 公开文件统一优先尝试五个 GitHub 加速源。启动器按测速结果换源，全部加速源下载失败或校验未通过后才请求官方地址。
 
 ## 整合包与社区资源
 

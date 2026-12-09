@@ -15,7 +15,7 @@ pub const TENCENT_MAVEN: &str = "https://mirrors.cloud.tencent.com/nexus/reposit
 pub const NEOFORGE_CDN: &str = "https://neoforged.forgecdn.net";
 pub const MC_MIRROR: &str = "https://us-west-01.mc-mirror.com";
 
-/// Shared by EasyTier and cloudflared; listed at https://easytier.cn/guide/download.html.
+/// Shared GitHub accelerators listed at https://easytier.cn/guide/download.html.
 pub const GITHUB_ACCELERATORS: [&str; 5] = [
     "https://ghfast.top/",
     "https://v6.gh-proxy.org/",
@@ -24,77 +24,116 @@ pub const GITHUB_ACCELERATORS: [&str; 5] = [
     "https://edgeone.gh-proxy.org/",
 ];
 
-fn multiplayer_component(url: &str) -> Option<Url> {
-    let url = Url::parse(url).ok()?;
-    if url.scheme() != "https"
-        || url.port_or_known_default() != Some(443)
-        || !url.username().is_empty()
-        || url.password().is_some()
-        || url.query().is_some()
-        || url.fragment().is_some()
-    {
-        return None;
-    }
-    let official = if url.host_str() == Some("github.com") {
-        url
-    } else if GITHUB_ACCELERATORS
-        .iter()
-        .any(|root| Url::parse(root).is_ok_and(|root| root.host_str() == url.host_str()))
-    {
-        Url::parse(url.path().strip_prefix('/')?).ok()?
-    } else {
-        return None;
-    };
-    if official.scheme() != "https"
-        || official.host_str() != Some("github.com")
-        || official.port_or_known_default() != Some(443)
-        || !official.username().is_empty()
-        || official.password().is_some()
-    {
-        return None;
-    }
-    let valid = if let Some(release) = official
-        .path()
-        .strip_prefix("/EasyTier/EasyTier/releases/download/v")
-    {
-        let (version, filename) = release.split_once('/')?;
-        semver::Version::parse(version).ok()?;
-        [
-            ("windows", "x86_64"),
-            ("windows", "i686"),
-            ("linux", "x86_64"),
-            ("linux", "aarch64"),
-            ("macos", "x86_64"),
-            ("macos", "aarch64"),
-        ]
-        .iter()
-        .any(|(platform, arch)| filename == format!("easytier-{platform}-{arch}-v{version}.zip"))
-    } else if let Some(filename) = official
-        .path()
-        .strip_prefix("/burningtnt/Terracotta/releases/download/v0.4.2/")
-    {
-        ["windows", "linux", "macos"].iter().any(|platform| {
-            ["x86_64", "arm64"]
-                .iter()
-                .any(|arch| filename == format!("terracotta-0.4.2-{platform}-{arch}-pkg.tar.gz"))
-        })
-    } else if let Some(release) = official
-        .path()
-        .strip_prefix("/cloudflare/cloudflared/releases/download/")
-    {
-        let (version, filename) = release.split_once('/')?;
-        semver::Version::parse(version).ok()?;
-        matches!(
-            filename,
-            "cloudflared-windows-amd64.exe"
-                | "cloudflared-windows-386.exe"
-                | "cloudflared-darwin-amd64.tgz"
-                | "cloudflared-darwin-arm64.tgz"
+pub(crate) fn is_github_accelerator(url: &str) -> bool {
+    GITHUB_ACCELERATORS.iter().any(|root| url.starts_with(root))
+}
+
+fn github_file_host(url: &Url) -> bool {
+    matches!(
+        url.host_str(),
+        Some(
+            "github.com"
+                | "raw.github.com"
+                | "gist.github.com"
+                | "codeload.github.com"
+                | "raw.githubusercontent.com"
+                | "gist.githubusercontent.com"
+                | "media.githubusercontent.com"
+                | "objects.githubusercontent.com"
+                | "release-assets.githubusercontent.com"
+                | "user-images.githubusercontent.com"
+                | "avatars.githubusercontent.com"
         )
+    )
+}
+
+fn public_https(url: &Url) -> bool {
+    url.scheme() == "https"
+        && url.port_or_known_default() == Some(443)
+        && url.username().is_empty()
+        && url.password().is_none()
+        && url.query_pairs().all(|(key, value)| {
+            matches!(
+                (key.as_ref(), value.as_ref()),
+                ("raw" | "download", "1" | "true")
+            )
+        })
+}
+
+/// Recognize public file URLs, including older queues that stored an accelerator
+/// URL. Only forward public download options, never signed or authenticated URLs.
+fn github_download_url(original: &str) -> Option<Url> {
+    let url = Url::parse(original).ok()?;
+    if !public_https(&url) {
+        return None;
+    }
+    let mut official = if is_github_accelerator(url.as_str()) {
+        let mut upstream = Url::parse(url.path().strip_prefix('/')?).ok()?;
+        upstream.set_query(url.query());
+        upstream
     } else {
-        false
+        url
     };
-    valid.then_some(official)
+    if !github_file_host(&official) || !public_https(&official) {
+        return None;
+    }
+    let path = official.path().strip_prefix('/')?;
+    let is_download = match official.host_str() {
+        Some("github.com") => {
+            let mut parts = path.splitn(3, '/');
+            let owner = parts.next()?;
+            let repo = parts.next()?;
+            let resource = parts.next()?;
+            let download_path = [
+                "releases/download/",
+                "releases/latest/download/",
+                "archive/",
+                "raw/",
+                "zipball/",
+                "tarball/",
+            ]
+            .into_iter()
+            .any(|prefix| {
+                resource
+                    .strip_prefix(prefix)
+                    .is_some_and(|file| !file.is_empty())
+            });
+            let raw_blob = resource.starts_with("blob/")
+                && official.query_pairs().any(|(key, _)| key == "raw");
+            let attachment = owner == "user-attachments" && matches!(repo, "files" | "assets");
+            !owner.is_empty()
+                && !repo.is_empty()
+                && !resource.is_empty()
+                && (download_path || raw_blob || attachment)
+        }
+        Some("gist.github.com") => path.split('/').nth(2) == Some("raw"),
+        _ => !path.is_empty(),
+    };
+    official.set_fragment(None);
+    is_download.then_some(official)
+}
+
+fn github_accelerators(official: &Url) -> impl Iterator<Item = String> + '_ {
+    GITHUB_ACCELERATORS
+        .iter()
+        .map(move |root| format!("{root}{official}"))
+}
+
+pub(crate) fn download_redirects() -> reqwest::redirect::Policy {
+    let default = reqwest::redirect::Policy::default();
+    reqwest::redirect::Policy::custom(move |attempt| {
+        // Keep the official servers out of both probes and transfers while
+        // trying accelerators, even if a mirror redirects back upstream.
+        if github_file_host(attempt.url())
+            && attempt
+                .previous()
+                .iter()
+                .any(|url| is_github_accelerator(url.as_str()))
+        {
+            return attempt.error("GitHub 加速源跳转到了官方地址");
+        }
+        default.redirect(attempt)
+    })
 }
 
 fn mapped(url: &Url, root: &str, path: &str) -> String {
@@ -106,17 +145,13 @@ fn mapped(url: &Url, root: &str, path: &str) -> String {
     result
 }
 
-/// Ordered as official first, then mirrors. Only documented equivalent routes
-/// are rewritten; arbitrary URLs and CurseForge's mediafilez CDN stay intact.
+/// GitHub accelerators precede the official address. Other source families keep
+/// their existing ordering and settings.
 pub fn candidates(original: &str) -> Vec<String> {
-    if let Some(official) = multiplayer_component(original) {
-        let mut urls = vec![official.to_string()];
-        urls.extend(
-            GITHUB_ACCELERATORS
-                .iter()
-                .map(|root| format!("{root}{official}")),
-        );
-        return urls;
+    if let Some(official) = github_download_url(original) {
+        return github_accelerators(&official)
+            .chain(std::iter::once(official.to_string()))
+            .collect();
     }
     let Ok(url) = Url::parse(original) else {
         return vec![original.into()];
@@ -302,15 +337,16 @@ fn provider(url: &str) -> String {
         .take(segments)
         .collect::<Vec<_>>()
         .join("/");
-    let path = if let Some(official) = multiplayer_component(url.as_str()) {
+    let path = if let Some(official) = github_download_url(url.as_str()) {
         // Each GitHub project gets its own measurements and failure history.
         // Sharing addresses must not reuse EasyTier measurements for cloudflared.
-        official
+        let project = official
             .path()
             .split('/')
             .take(3)
             .collect::<Vec<_>>()
-            .join("/")
+            .join("/");
+        format!("/{}{project}", official.host_str().unwrap())
     } else if matches!(url.host_str(), Some("bmclapi2.bangbang93.com")) {
         path
     } else if url.host_str() == Some("mod.mcimirror.top") {
@@ -481,12 +517,25 @@ impl SourceSelector {
         request: impl Fn(&str) -> Result<RequestBuilder> + Sync,
         group: &str,
     ) -> Result<Vec<String>> {
-        let mut urls = urls.to_vec();
+        let mut preferred = Vec::new();
+        let mut github_fallbacks = Vec::new();
         let mut seen = std::collections::HashSet::new();
-        urls.retain(|url| seen.insert(url.clone()));
-        // Multiplayer component downloads always use measured speed, independently
-        // of the Minecraft download preference, including retries/resumes.
-        let mode = if urls.iter().any(|url| multiplayer_component(url).is_some()) {
+        for url in urls {
+            if let Some(official) = github_download_url(url) {
+                let key = official.to_string();
+                if seen.insert(key.clone()) {
+                    preferred.extend(github_accelerators(&official));
+                    github_fallbacks.push(key);
+                }
+            } else if seen.insert(url.clone()) {
+                preferred.push(url.clone());
+            }
+        }
+        let mut urls = preferred;
+        // Probe GitHub accelerators independently of the Minecraft setting.
+        // Keep GitHub itself out of the probes and behind every accelerator.
+        let github = !github_fallbacks.is_empty();
+        let mode = if github {
             MinecraftDownloadSource::Auto
         } else {
             self.mode()
@@ -549,11 +598,13 @@ impl SourceSelector {
         let results = tokio::select! { biased; _ = cancel.cancelled() => bail!("操作已取消"), results = probes => results };
         measurements.extend(results);
         urls.sort_by_key(|url| {
-            measurements
+            let score = measurements
                 .get(&provider(url))
                 .and_then(|value| value.score)
-                .unwrap_or(u64::MAX)
+                .unwrap_or(u64::MAX);
+            (github && !is_github_accelerator(url), score)
         });
+        urls.extend(github_fallbacks);
         Ok(urls)
     }
     pub async fn failed(&self, url: &str) {

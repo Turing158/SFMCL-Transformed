@@ -321,6 +321,7 @@ impl Community {
                                 url: actual["url"].as_str().unwrap_or("").into(),
                                 size: actual["size"].as_u64(),
                                 sha1: actual["hashes"]["sha1"].as_str().map(str::to_owned),
+                                sha256: None,
                                 sha512: actual["hashes"]["sha512"].as_str().map(str::to_owned),
                             };
                             matches.insert(file.path.clone(), candidate);

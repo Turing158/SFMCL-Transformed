@@ -36,6 +36,7 @@ multiplayer-nodes.json.*
 # Local diagnostic tools
 /SFMCL-T/crates/launcher-core/examples/*
 !/SFMCL-T/crates/launcher-core/examples/benchmark_segmented_downloads.rs
+!/SFMCL-T/crates/launcher-core/examples/update_fixture.rs
 /SFMCL-T/scripts/probe-services.mjs
 AGENTS.md
 RELEASE.md

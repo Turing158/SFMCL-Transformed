@@ -40,6 +40,7 @@ mod tests {
             path: path.into(),
             size: Some(2048),
             sha1: None,
+            sha256: None,
             sha512: None,
         }
     }

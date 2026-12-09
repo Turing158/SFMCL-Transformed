@@ -476,7 +476,18 @@ export function SettingsPage() {
             </section>
           </div>
         )}
-        {tab === "about" && <About updateCheck={updateCheck} />}
+        {tab === "about" && (
+          <About
+            updateCheck={updateCheck}
+            autoUpdate={draft.autoUpdate ?? false}
+            onAutoUpdateToggle={() =>
+              setDraft((current) => ({
+                ...current,
+                autoUpdate: !current.autoUpdate,
+              }))
+            }
+          />
+        )}
       </TabPanel>
     </div>
   );

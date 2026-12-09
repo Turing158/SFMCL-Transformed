@@ -36,6 +36,8 @@ use sfmcl_t_core::{
 };
 
 pub struct Runtime {
+    pub request_gate: tokio::sync::RwLock<()>,
+    pub updater: crate::launcher_update::Updater,
     pub settings: Arc<ConfigStore>,
     pub accounts: Arc<Accounts>,
     pub downloads: Arc<DownloadManager>,
@@ -109,6 +111,7 @@ impl Runtime {
             .sources()
             .set_mode(settings.get().minecraft_download_source);
         let jobs = Arc::new(Jobs::default());
+        sfmcl_t_core::updates::install::recover(&directory, &jobs);
         #[cfg(any(windows, target_os = "linux", target_os = "macos"))]
         for game in sfmcl_t_core::minecraft::detached::recover(&directory, &settings.get(), &jobs)?
         {
@@ -137,6 +140,8 @@ impl Runtime {
             jobs.clone(),
         );
         Ok(Self {
+            request_gate: Default::default(),
+            updater: Default::default(),
             settings,
             accounts,
             downloads,
@@ -238,6 +243,11 @@ pub async fn request(
 }
 async fn dispatch(app: tauri::AppHandle, r: Arc<Runtime>, op: &str, p: Value) -> Result<Value> {
     use tauri::Manager;
+    let request_runtime = r.clone();
+    let _request = request_runtime.request_gate.read().await;
+    if r.updater.installing() && !matches!(op, "tasks" | "downloads.files") {
+        bail!("正在安装启动器更新，即将自动重新打开");
+    }
     if app
         .try_state::<crate::local_data::DataManager>()
         .is_some_and(|manager| manager.executing())
@@ -842,6 +852,11 @@ async fn dispatch(app: tauri::AppHandle, r: Arc<Runtime>, op: &str, p: Value) ->
             r.jobs.cancel(text(&p, "id")?)?;
             Ok(json!(true))
         }
+        "jobs.clear" => {
+            let id = text(&p, "id")?.to_owned();
+            tokio::task::spawn_blocking(move || r.jobs.clear(&id)).await??;
+            Ok(json!(true))
+        }
         "resources.local" => {
             let root = r.resource_root(&p)?;
             let kind = text(&p, "kind")?.to_owned();
@@ -1332,6 +1347,11 @@ async fn dispatch(app: tauri::AppHandle, r: Arc<Runtime>, op: &str, p: Value) ->
         "updates" => Ok(json!(
             sfmcl_t_core::updates::check(&r.installer.client, env!("CARGO_PKG_VERSION")).await?
         )),
+        "updates.install" => Ok(json!(crate::launcher_update::start(
+            app,
+            r,
+            text(&p, "version")?.to_owned()
+        )?)),
         _ => bail!("未知命令：{op}"),
     }
 }

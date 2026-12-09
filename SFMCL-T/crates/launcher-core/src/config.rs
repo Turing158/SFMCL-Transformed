@@ -51,6 +51,7 @@ pub struct Settings {
     pub theme: String,
     pub accent: String,
     pub interface_motion: String,
+    pub auto_update: bool,
     pub background_type: String,
     pub background: String,
     pub background_overlay_opacity: u8,
@@ -164,6 +165,7 @@ impl Default for Settings {
             theme: "light".into(),
             accent: "forest".into(),
             interface_motion: "on".into(),
+            auto_update: false,
             background_type: "none".into(),
             background: String::new(),
             background_overlay_opacity: 65,
@@ -480,12 +482,18 @@ mod tests {
             let mut settings = store.get();
             settings.interface_motion = mode.into();
             store.save(settings).unwrap();
-            assert_eq!(ConfigStore::open(path).unwrap().get().interface_motion, mode);
+            assert_eq!(
+                ConfigStore::open(path).unwrap().get().interface_motion,
+                mode
+            );
         }
         let mut settings = store.get();
         settings.interface_motion = "unexpected".into();
         assert!(store.save(settings).is_err());
-        assert_eq!(ConfigStore::open(path).unwrap().get().interface_motion, "on");
+        assert_eq!(
+            ConfigStore::open(path).unwrap().get().interface_motion,
+            "on"
+        );
     }
 
     #[test]

@@ -352,6 +352,7 @@ async fn download_installer(
         url,
         size: None,
         sha1: installer_hash,
+        sha256: None,
         sha512: None,
     };
     jobs::download(
@@ -898,6 +899,7 @@ async fn run_processors(
                                 url: String::new(),
                                 size: None,
                                 sha1: Some(hash),
+                                sha256: None,
                                 sha512: None,
                             },
                             &job.cancel,
@@ -1168,6 +1170,7 @@ mod tests {
             url: "https://example.com/fabric-api.jar".into(),
             size: None,
             sha1: None,
+            sha256: None,
             sha512: None,
         });
         assert!(validate_selection(&request).is_err());

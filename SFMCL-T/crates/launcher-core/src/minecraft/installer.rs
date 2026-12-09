@@ -393,6 +393,7 @@ impl Installer {
                     )),
                     size: object["size"].as_u64(),
                     sha1: Some(hash.into()),
+                    sha256: None,
                     sha512: None,
                 });
             }

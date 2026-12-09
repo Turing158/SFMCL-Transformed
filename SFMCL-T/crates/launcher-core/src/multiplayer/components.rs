@@ -278,7 +278,7 @@ pub async fn prepare(
         return install_archive(root, &archive, &release);
     }
     let filename = release.filename();
-    job.log("EasyTier 组件自动测速，在官方直连及加速源中选择较快的可用来源".into());
+    job.log("EasyTier 组件优先使用 GitHub 加速源，全部失败后回退到官方地址".into());
     let spec = DownloadSpec {
         url: format!(
             "https://github.com/EasyTier/EasyTier/releases/download/v{VERSION}/{filename}"
@@ -286,6 +286,7 @@ pub async fn prepare(
         path: filename,
         size: Some(release.size),
         sha1: None,
+        sha256: None,
         sha512: None,
     };
     download_archive(root, &release, spec, downloads, job, cancel).await

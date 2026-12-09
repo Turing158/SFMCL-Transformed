@@ -4,6 +4,8 @@ use semver::Version;
 use serde::{Deserialize, Serialize};
 use std::time::Duration;
 
+pub mod install;
+
 pub const RELEASES_URL: &str =
     "https://api.github.com/repos/Turing158/SFMCL-Transformed/releases?per_page=1";
 
@@ -32,6 +34,102 @@ pub enum UpdateCheck {
 struct Release {
     tag_name: String,
     html_url: String,
+    #[serde(default)]
+    assets: Vec<Asset>,
+}
+
+#[derive(Clone, Debug, Deserialize)]
+pub struct Asset {
+    pub name: String,
+    pub browser_download_url: String,
+    pub size: u64,
+    pub digest: Option<String>,
+}
+
+#[derive(Clone, Copy)]
+pub enum Package {
+    WindowsInstaller,
+    WindowsSingle,
+    Deb,
+    Dmg,
+}
+
+impl Package {
+    fn asset_name(self, version: &Version, arch: &str) -> Result<String> {
+        let platform_suffix = match (self, arch) {
+            (Self::WindowsInstaller, "x64" | "x86") => format!("{arch}_installer.exe"),
+            (Self::WindowsSingle, "x64" | "x86") => format!("{arch}.exe"),
+            (Self::Deb, "x64" | "arm64") => format!("linux_{arch}.deb"),
+            (Self::Dmg, "x64" | "arm64") => format!("macos_{arch}.dmg"),
+            _ => bail!("暂不支持此架构的自动更新"),
+        };
+        Ok(format!(
+            "{}_v{version}_{platform_suffix}",
+            crate::brand::PRODUCT_NAME
+        ))
+    }
+}
+
+/// Resolve again on the backend; the UI never supplies an executable URL.
+pub async fn resolve_asset(
+    client: &Client,
+    version: &str,
+    package: Package,
+    arch: &str,
+) -> Result<Asset> {
+    let releases = fetch_releases(client, RELEASES_URL).await?;
+    let release = releases.first().context("尚无发布版本")?;
+    let version = parse_version(version)?;
+    if parse_version(&release.tag_name)? != version {
+        bail!("发布版本已变化，请重新检测更新");
+    }
+    if !version
+        .cmp_precedence(&parse_version(env!("CARGO_PKG_VERSION"))?)
+        .is_gt()
+    {
+        bail!("该版本无需更新");
+    }
+    select_asset(release, package, arch)
+}
+
+fn select_asset(release: &Release, package: Package, arch: &str) -> Result<Asset> {
+    let name = package.asset_name(&parse_version(&release.tag_name)?, arch)?;
+    let matches: Vec<_> = release
+        .assets
+        .iter()
+        .filter(|asset| asset.name == name)
+        .collect();
+    if matches.len() != 1 {
+        bail!("发布中缺少唯一匹配的更新文件：{name}");
+    }
+    let asset = matches[0];
+    let url = reqwest::Url::parse(&asset.browser_download_url)?;
+    if url.scheme() != "https"
+        || url.host_str() != Some("github.com")
+        || !url
+            .path()
+            .starts_with("/Turing158/SFMCL-Transformed/releases/download/")
+        || !url.username().is_empty()
+        || url.password().is_some()
+        || url.port().is_some()
+        || asset.size == 0
+    {
+        bail!("发布文件的来源或大小无效");
+    }
+    asset.sha256()?;
+    Ok(asset.clone())
+}
+
+impl Asset {
+    pub fn sha256(&self) -> Result<String> {
+        let hash = self
+            .digest
+            .as_deref()
+            .and_then(|value| value.strip_prefix("sha256:"))
+            .filter(|hash| hash.len() == 64 && hash.bytes().all(|byte| byte.is_ascii_hexdigit()))
+            .context("发布文件缺少 GitHub SHA-256 校验信息，请重新上传发布文件")?;
+        Ok(hash.to_ascii_lowercase())
+    }
 }
 
 pub async fn check(client: &Client, current_version: &str) -> Result<UpdateCheck> {
@@ -106,6 +204,7 @@ mod tests {
         Release {
             tag_name: tag.into(),
             html_url: format!("https://github.com/Turing158/SFMCL-Transformed/releases/tag/{tag}"),
+            assets: vec![],
         }
     }
 
@@ -159,6 +258,51 @@ mod tests {
     fn invalid_versions_fail_instead_of_claiming_latest() {
         assert!(compare_release("0.1.0", Some(&release("nightly"))).is_err());
         assert!(compare_release("invalid", None).is_err());
+    }
+
+    #[test]
+    fn selects_exact_edition_architecture_and_requires_trusted_digest() {
+        use Package::*;
+        let version = "v2.0.0-rc.1";
+        let mut value = release(version);
+        let variants = [
+            (WindowsSingle, "x64", "x64.exe"),
+            (WindowsSingle, "x86", "x86.exe"),
+            (WindowsInstaller, "x64", "x64_installer.exe"),
+            (WindowsInstaller, "x86", "x86_installer.exe"),
+            (Deb, "x64", "linux_x64.deb"),
+            (Deb, "arm64", "linux_arm64.deb"),
+            (Dmg, "x64", "macos_x64.dmg"),
+            (Dmg, "arm64", "macos_arm64.dmg"),
+        ];
+        for (_, _, suffix) in variants {
+            let name = format!("SFMCL-T_{version}_{suffix}");
+            value.assets.push(Asset {
+                browser_download_url: format!("https://github.com/Turing158/SFMCL-Transformed/releases/download/{version}/{name}"),
+                name,
+                size: 10,
+                digest: Some(format!("sha256:{}", "ab".repeat(32))),
+            });
+        }
+        for (package, arch, suffix) in variants {
+            assert_eq!(
+                select_asset(&value, package, arch).unwrap().name,
+                format!("SFMCL-T_{version}_{suffix}")
+            );
+        }
+        assert!(select_asset(&value, WindowsInstaller, "arm64").is_err());
+        assert!(select_asset(&value, Deb, "x86").is_err());
+        assert!(select_asset(&value, Dmg, "x86").is_err());
+        let linux = value.assets.remove(4);
+        assert!(select_asset(&value, Deb, "x64").is_err());
+        value.assets[6].digest = None;
+        assert!(select_asset(&value, Dmg, "arm64").is_err());
+        let mut untrusted = linux.clone();
+        untrusted.browser_download_url = "https://example.com/other.deb".into();
+        value.assets.push(untrusted);
+        assert!(select_asset(&value, Deb, "x64").is_err());
+        value.assets.push(linux);
+        assert!(select_asset(&value, Deb, "x64").is_err());
     }
 
     #[tokio::test]

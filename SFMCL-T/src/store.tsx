@@ -67,6 +67,7 @@ const fallback: Settings = {
   theme: "light",
   accent: "forest",
   interfaceMotion: "on",
+  autoUpdate: false,
   backgroundType: "none",
   background: "",
   ...backgroundDefaults,
@@ -152,7 +153,7 @@ export function Provider({ children }: { children: ReactNode }) {
     settings: fallback,
     players: [],
     dataDir: "",
-    version: "1.1.0",
+    version: "1.1.1",
   });
   const [versions, setVersions] = useState<Version[]>([]);
   const [versionsRevision, setVersionsRevision] = useState(0);

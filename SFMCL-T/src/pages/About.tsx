@@ -22,6 +22,7 @@ import {
 import { PixelFrame } from "../components";
 import { useApp } from "../store";
 import { UpdateCheckButton, useUpdateCheck } from "../UpdateCheckButton";
+import { AutoUpdateButton } from "../AutoUpdateButton";
 import "../about.css";
 
 const acknowledgements = [
@@ -134,8 +135,12 @@ const acknowledgements = [
 
 export function About({
   updateCheck,
+  autoUpdate,
+  onAutoUpdateToggle,
 }: {
   updateCheck: ReturnType<typeof useUpdateCheck>;
+  autoUpdate: boolean;
+  onAutoUpdateToggle: () => void;
 }) {
   const app = useApp();
 
@@ -163,7 +168,13 @@ export function About({
             <span className="badge has-surface">
               <PixelFrame />v{app.data.version} · Rust + Tauri
             </span>
-            <UpdateCheckButton {...updateCheck} />
+            <div className="about-update-actions">
+              <UpdateCheckButton {...updateCheck} />
+              <AutoUpdateButton
+                enabled={autoUpdate}
+                onToggle={onAutoUpdateToggle}
+              />
+            </div>
           </div>
         </div>
         <ul className="about-credits" aria-label="特别鸣谢">

@@ -210,7 +210,7 @@ async fn probe(transfer: &Transfer<'_>) -> Result<Probe> {
         return Ok(Probe::Plain(None));
     }
     let validator = validator(&response);
-    if validator.is_none() && transfer.spec.sha1.is_none() && transfer.spec.sha512.is_none() {
+    if validator.is_none() && !transfer.spec.has_hash() {
         return Ok(Probe::Plain(None));
     }
     let metadata = Metadata {
@@ -260,7 +260,7 @@ pub(super) async fn transfer(
     let (part, meta) = temporary_paths(transfer.root, transfer.cache, transfer.id, transfer.spec)?;
     let owned = paths(transfer)?;
     let segmented = tokio::fs::try_exists(&owned[0]).await?;
-    let expected_hash = transfer.spec.sha1.is_some() || transfer.spec.sha512.is_some();
+    let expected_hash = transfer.spec.has_hash();
     // Reuse a complete verified cache before any network traffic. A partial
     // merge has segment metadata and must never become an ordinary prefix.
     if let Some(size) = transfer.spec.size {
@@ -572,6 +572,7 @@ mod tests {
             path: "file.bin".into(),
             size: Some(8 * MIB),
             sha1: None,
+            sha256: None,
             sha512: None,
         };
         let cancel = CancellationToken::new();

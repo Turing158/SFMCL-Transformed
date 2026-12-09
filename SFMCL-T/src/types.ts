@@ -72,6 +72,7 @@ export interface Settings extends GameSettings {
   theme: string;
   accent: string;
   interfaceMotion: InterfaceMotion;
+  autoUpdate: boolean;
   backgroundType: string;
   background: string;
   backgroundOverlayOpacity: number;
@@ -185,6 +186,8 @@ export interface CrashReport {
   acknowledged: boolean;
 }
 export interface Job {
+  nonCancellable?: boolean;
+  clearable?: boolean;
   id: string;
   modUpdatePath?: string;
   datapackWorld?: string;
@@ -240,6 +243,7 @@ export interface DownloadSpec {
   path: string;
   size?: number;
   sha1?: string;
+  sha256?: string;
   sha512?: string;
 }
 export interface DownloadFile {

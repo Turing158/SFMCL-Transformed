@@ -266,6 +266,12 @@ export function pixelAppFixture({
           } else if (job) job.status = "cancelled";
           return null;
         }
+        case "jobs.clear": {
+          const job = tasks.jobs.find((item) => item.id === payload.id);
+          if (job && !job.clearable) throw new Error("请先结束任务再清理记录");
+          tasks.jobs = tasks.jobs.filter((item) => item.id !== payload.id);
+          return true;
+        }
         case "versions.list":
           return versions.map((version) => {
             const config = versionSettings[version.id];

@@ -426,6 +426,7 @@ async fn queued_download_validates_hash_and_never_commits_to_a_recreated_world()
         url: format!("http://{address}/pack.zip"),
         path: "pack.zip".into(),
         sha1: None,
+        sha256: None,
         sha512: Some(hex::encode(sha2::Sha512::digest(&bytes))),
         size: Some(bytes.len() as u64),
     };

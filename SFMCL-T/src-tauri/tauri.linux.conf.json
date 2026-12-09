@@ -8,7 +8,7 @@
     "linux": {
       "deb": {
         "section": "games",
-        "recommends": ["fonts-noto-cjk"]
+        "recommends": ["fonts-noto-cjk", "pkexec | policykit-1"]
       }
     }
   }

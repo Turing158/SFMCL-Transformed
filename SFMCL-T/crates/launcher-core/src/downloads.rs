@@ -7,7 +7,7 @@ use futures_util::{stream, StreamExt};
 use reqwest::{header, Client, StatusCode};
 use serde::{Deserialize, Serialize};
 use sha1::{Digest, Sha1};
-use sha2::Sha512;
+use sha2::{Sha256, Sha512};
 use std::{
     collections::{HashMap, HashSet},
     ffi::OsString,
@@ -32,8 +32,16 @@ pub struct DownloadSpec {
     pub size: Option<u64>,
     #[serde(default)]
     pub sha1: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub sha256: Option<String>,
     #[serde(default)]
     pub sha512: Option<String>,
+}
+
+impl DownloadSpec {
+    fn has_hash(&self) -> bool {
+        self.sha1.is_some() || self.sha256.is_some() || self.sha512.is_some()
+    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -478,7 +486,7 @@ impl DownloadManager {
                 .position(|file| file.spec.path == path)
                 .context("下载任务中没有此文件")?;
             let spec = &snapshot.files[index].spec;
-            if spec.sha1.is_none() && spec.sha512.is_none() {
+            if !spec.has_hash() {
                 bail!("此文件缺少用于确认原始版本的哈希");
             }
             if let Some(task) = batch.task.lock().await.take() {
@@ -645,10 +653,7 @@ impl DownloadManager {
                     }
                     let candidates = manager.sources.candidates(&spec.url);
                     let group = format!("{batch_id}:{index}");
-                    let ordered = match manager.sources.order_for(&manager.client, &candidates, &cancel, &group).await {
-                        Ok(urls) => urls,
-                        Err(_) => vec![spec.url.clone()],
-                    };
+                    let ordered = manager.sources.order_for(&manager.client, &candidates, &cancel, &group).await?;
                     let mut outcome = Err(anyhow!("下载未执行"));
                     let attempts = ordered.len().max(3);
                     for attempt in 0..attempts {
@@ -910,7 +915,7 @@ async fn reuse_local_file(
         let target = safe_join(&root, &spec.path)?;
         // Keep temporary-path validation and cleanup even when no transfer runs.
         let (part, meta) = temporary_paths(&root, cache.as_deref(), &id, &spec)?;
-        if spec.sha1.is_none() && spec.sha512.is_none() {
+        if !spec.has_hash() {
             return Ok(None);
         }
         let bytes = match verify_file_blocking(&target, &spec, &cancel) {
@@ -962,7 +967,7 @@ async fn transfer_plain(
     let target = safe_join(root, &spec.path)?;
     // Validate launcher-owned temporary paths as well as the final target.
     let (part, meta) = temporary_paths(root, cache, id, spec)?;
-    let expected_hash = spec.sha1.is_some() || spec.sha512.is_some();
+    let expected_hash = spec.has_hash();
     tokio::fs::create_dir_all(target.parent().context("无效下载目录")?).await?;
     tokio::fs::create_dir_all(part.parent().context("无效缓存目录")?).await?;
     let previous: Option<PartialMetadata> = tokio::fs::read(&meta)
@@ -1013,6 +1018,22 @@ async fn transfer_plain(
     }
     let response = response.error_for_status()?;
     segmented::identity(&response)?;
+    if !expected_hash
+        && crate::download_sources::is_github_accelerator(&spec.url)
+        && response
+            .headers()
+            .get(header::CONTENT_TYPE)
+            .and_then(|value| value.to_str().ok())
+            .and_then(|value| value.split(';').next())
+            .is_some_and(|value| value.trim().eq_ignore_ascii_case("text/html"))
+        && !target.extension().is_some_and(|extension| {
+            ["htm", "html", "xhtml"]
+                .iter()
+                .any(|extension_name| extension.eq_ignore_ascii_case(extension_name))
+        })
+    {
+        bail!("GitHub 加速源返回了网页，未提供下载文件");
+    }
     let total = if response.status() == StatusCode::PARTIAL_CONTENT {
         let header = response
             .headers()
@@ -1154,7 +1175,7 @@ pub(crate) fn verify_file_blocking(
     if spec.size.is_some_and(|expected| expected != size) {
         bail!("文件长度校验失败");
     }
-    if spec.sha1.is_none() && spec.sha512.is_none() {
+    if !spec.has_hash() {
         if spec.path.ends_with("-installer.jar") {
             zip::ZipArchive::new(std::fs::File::open(path)?)
                 .context("安装器不是有效的 JAR 文件")?;
@@ -1163,6 +1184,7 @@ pub(crate) fn verify_file_blocking(
         return Ok(size);
     }
     let mut sha1 = Sha1::new();
+    let mut sha256 = Sha256::new();
     let mut sha512 = Sha512::new();
     // Batch large reads without allocating a full MiB for each tiny asset.
     let mut buffer = vec![0; size.clamp(1, 1024 * 1024) as usize];
@@ -1175,6 +1197,9 @@ pub(crate) fn verify_file_blocking(
         if spec.sha1.is_some() {
             sha1.update(&buffer[..count]);
         }
+        if spec.sha256.is_some() {
+            sha256.update(&buffer[..count]);
+        }
         if spec.sha512.is_some() {
             sha512.update(&buffer[..count]);
         }
@@ -1186,6 +1211,13 @@ pub(crate) fn verify_file_blocking(
         .is_some_and(|expected| !expected.eq_ignore_ascii_case(&hex::encode(sha1.finalize())))
     {
         bail!("SHA-1 校验失败，已丢弃损坏文件");
+    }
+    if spec
+        .sha256
+        .as_ref()
+        .is_some_and(|expected| !expected.eq_ignore_ascii_case(&hex::encode(sha256.finalize())))
+    {
+        bail!("SHA-256 校验失败，已丢弃损坏文件");
     }
     if spec
         .sha512
@@ -1211,6 +1243,7 @@ mod cache_tests {
             path: "game.jar".into(),
             size: Some(payload.len() as u64),
             sha1: Some(hex::encode(Sha1::digest(payload))),
+            sha256: None,
             sha512: None,
         };
         std::fs::write(temp.path().join(&spec.path), payload).unwrap();
@@ -1267,6 +1300,7 @@ mod cache_tests {
                         path: format!("assets/objects/{:02x}/{i:040x}", i % 256),
                         size: Some(8),
                         sha1: None,
+                        sha256: None,
                         sha512: None,
                     },
                     status: Status::Completed,
@@ -1379,6 +1413,7 @@ mod cache_tests {
             path: "game.jar".into(),
             size: None,
             sha1: None,
+            sha256: None,
             sha512: None,
         };
         let target = directory.path().join(&spec.path);

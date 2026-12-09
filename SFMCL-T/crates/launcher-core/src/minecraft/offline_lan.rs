@@ -62,6 +62,7 @@ pub(super) async fn prepare(
                 url: installer.settings.get().minecraft_download_source.url(url),
                 path: path.clone(),
                 sha1: Some(hash.into()),
+                sha256: None,
                 sha512: None,
                 size: metadata["size"].as_u64(),
             }],

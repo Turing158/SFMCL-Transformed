@@ -120,6 +120,7 @@ mod tests {
                     path: ".tmcl/install/owned/installer.jar".into(),
                     size: None,
                     sha1: None,
+                    sha256: None,
                     sha512: None,
                 },
                 status: Status::Paused,

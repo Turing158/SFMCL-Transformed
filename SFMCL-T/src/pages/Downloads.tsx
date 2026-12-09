@@ -29,7 +29,7 @@ import { DownloadMining } from "../DownloadMining";
 import { AnimatedSwap } from "../AnimatedSwap";
 import { useTabContentTransition } from "../useTabContentTransition";
 import { useApp } from "../store";
-import { useTasks, useDownloadActions } from "../tasks";
+import { useTasks, useTaskActions } from "../tasks";
 import { api, bytes, confirmAction, pick, statusLabel } from "../api";
 import {
   Badge,
@@ -384,6 +384,13 @@ function JobCard({
   onAnalyze: () => void;
 }) {
   const app = useApp();
+  const { isClearing, clearTask } = useTaskActions();
+  const clearing = isClearing("jobs", job.id);
+  const canCancel =
+    !job.clearable &&
+    !job.nonCancellable &&
+    job.status !== "completed" &&
+    job.status !== "cancelled";
   const presentation = getJobPresentation(job);
   const [open, setOpen] = useState(job.status !== "completed");
   const id = useId();
@@ -440,7 +447,7 @@ function JobCard({
             <PixelFrame />
             <FileText size={17} />
           </button>
-          {job.status !== "completed" && job.status !== "cancelled" && (
+          {canCancel && (
             <button
               className="icon-button has-surface"
               aria-label={`${job.commandRuns?.postExit.status === "running" ? "停止命令" : "取消"} ${job.title}`}
@@ -455,6 +462,20 @@ function JobCard({
             >
               <PixelFrame />
               <X size={17} />
+            </button>
+          )}
+          {job.clearable && (
+            <button
+              type="button"
+              className="icon-button has-surface"
+              aria-label={`清理 ${job.title}`}
+              data-tooltip="清理任务记录"
+              disabled={clearing}
+              aria-busy={clearing}
+              onClick={() => void clearTask("jobs", job.id)}
+            >
+              <PixelFrame />
+              <Trash2 size={17} />
             </button>
           )}
         </div>
@@ -480,7 +501,7 @@ function JobCard({
               退出后命令：{job.commandRuns.postExit.error}
             </p>
           )}
-          {job.status === "failed" && job.downloadId && (
+          {job.status === "failed" && job.downloadId && !job.clearable && (
             <p className="helper">
               文件下载失败。重试下方下载任务后，操作将自动继续。
             </p>
@@ -498,7 +519,7 @@ function DownloadCard({
   onFiles: () => void;
 }) {
   const app = useApp();
-  const { clearingDownloads, clearDownload } = useDownloadActions();
+  const { isClearing, clearTask } = useTaskActions();
   const progress =
     d.status === "completed"
       ? 1
@@ -509,7 +530,7 @@ function DownloadCard({
           : 0;
   const control = (action: string) =>
     void app.run(() => api("downloads.control", { id: d.id, action }));
-  const clearing = clearingDownloads.has(d.id);
+  const clearing = isClearing("downloads", d.id);
   return (
     <article className="panel download-card has-surface">
       <PixelFrame />
@@ -578,7 +599,7 @@ function DownloadCard({
               aria-label={`清理 ${d.title}`}
               disabled={clearing}
               aria-busy={clearing}
-              onClick={() => void clearDownload(d.id)}
+              onClick={() => void clearTask("downloads", d.id)}
             >
               <PixelFrame />
               <Trash2 size={17} />

@@ -43,6 +43,7 @@ fn shared_publication_keeps_verified_libraries_and_repairs_mismatches() {
             path: relative.into(),
             size: Some(contents.len() as u64),
             sha1: Some(hex::encode(Sha1::digest(contents))),
+            sha256: None,
             sha512: None,
         },
     )]);

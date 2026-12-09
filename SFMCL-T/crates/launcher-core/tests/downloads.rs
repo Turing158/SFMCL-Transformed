@@ -132,6 +132,7 @@ impl TestServer {
             path: name.into(),
             size: Some(self.state.payload.len() as u64),
             sha1: Some(hex::encode(Sha1::digest(&self.state.payload))),
+            sha256: None,
             sha512: None,
         }
     }
@@ -1137,6 +1138,7 @@ async fn local_verification_checks_size_hashes_and_cancellation() {
         path: "large.jar".into(),
         size: Some(payload.len() as u64),
         sha1: Some(hex::encode(Sha1::digest(&payload)).to_uppercase()),
+        sha256: None,
         sha512: Some(hex::encode(sha2::Sha512::digest(&payload)).to_uppercase()),
     };
     let cancel = CancellationToken::new();
@@ -1189,6 +1191,7 @@ fn cancelled_verification_waits_for_its_queued_worker() {
             path: "queued.jar".into(),
             size: Some(payload.len() as u64),
             sha1: Some(hex::encode(Sha1::digest(payload))),
+            sha256: None,
             sha512: None,
         };
         // Hold the only blocking worker so cancellation cannot race a fast disk.
@@ -1239,6 +1242,7 @@ async fn benchmark_local_verification() {
                     path: format!("{name}-{index}.bin"),
                     size: Some(size as u64),
                     sha1: Some(hash.clone()),
+                    sha256: None,
                     sha512: None,
                 },
             ));

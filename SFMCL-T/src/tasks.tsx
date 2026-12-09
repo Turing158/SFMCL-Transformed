@@ -16,9 +16,9 @@ import type { Tasks } from "./types";
 const TasksContext = createContext<ReturnType<typeof createTaskStore> | null>(
   null,
 );
-const DownloadActionsContext = createContext<{
-  clearingDownloads: ReadonlySet<string>;
-  clearDownload: (id: string) => Promise<void>;
+const TaskActionsContext = createContext<{
+  isClearing: (collection: keyof Tasks, id: string) => boolean;
+  clearTask: (collection: keyof Tasks, id: string) => Promise<void>;
 } | null>(null);
 
 export function TaskProvider({
@@ -35,27 +35,30 @@ export function TaskProvider({
   const [store] = useState(createTaskStore);
   const generation = useRef(0);
   const pendingClears = useRef(new Set<string>());
-  const [clearingDownloads, setClearingDownloads] = useState<
-    ReadonlySet<string>
-  >(new Set());
-  const clearDownload = useCallback(
-    async (id: string) => {
-      if (pendingClears.current.has(id)) return;
-      pendingClears.current.add(id);
-      setClearingDownloads(new Set(pendingClears.current));
+  const [clearing, setClearing] = useState<ReadonlySet<string>>(new Set());
+  const clearTask = useCallback(
+    async (collection: keyof Tasks, id: string) => {
+      const key = `${collection}:${id}`;
+      if (pendingClears.current.has(key)) return;
+      pendingClears.current.add(key);
+      setClearing(new Set(pendingClears.current));
       try {
-        await api("downloads.control", { id, action: "clear" });
+        if (collection === "jobs") {
+          await api("jobs.clear", { id });
+        } else {
+          await api("downloads.control", { id, action: "clear" });
+        }
         generation.current++;
         const current = store.getSnapshot();
         store.update({
           ...current,
-          downloads: current.downloads.filter((item) => item.id !== id),
+          [collection]: current[collection].filter((item) => item.id !== id),
         });
       } catch (error) {
         reportError(String(error));
       } finally {
-        pendingClears.current.delete(id);
-        setClearingDownloads(new Set(pendingClears.current));
+        pendingClears.current.delete(key);
+        setClearing(new Set(pendingClears.current));
       }
     },
     [store, reportError],
@@ -94,14 +97,18 @@ export function TaskProvider({
   }, [initialized, store, refresh, reportError]);
 
   const actions = useMemo(
-    () => ({ clearingDownloads, clearDownload }),
-    [clearingDownloads, clearDownload],
+    () => ({
+      isClearing: (collection: keyof Tasks, id: string) =>
+        clearing.has(`${collection}:${id}`),
+      clearTask,
+    }),
+    [clearing, clearTask],
   );
   return (
     <TasksContext.Provider value={store}>
-      <DownloadActionsContext.Provider value={actions}>
+      <TaskActionsContext.Provider value={actions}>
         {children}
-      </DownloadActionsContext.Provider>
+      </TaskActionsContext.Provider>
     </TasksContext.Provider>
   );
 }
@@ -127,8 +134,8 @@ export function useTasks() {
   return useTaskSelector(allTasks);
 }
 
-export function useDownloadActions() {
-  const actions = useContext(DownloadActionsContext);
+export function useTaskActions() {
+  const actions = useContext(TaskActionsContext);
   if (!actions) throw new Error("Task provider missing");
   return actions;
 }

@@ -14,6 +14,7 @@ import App from "./App";
 import { OnboardingProvider } from "./Onboarding";
 import { ConfirmationDialogHost } from "./ConfirmationDialog";
 import { CrashAnalysisDialogHost } from "./CrashAnalysisDialog";
+import { StartupUpdateDialogHost } from "./StartupUpdateDialog";
 import { Provider } from "./store";
 import { StartupBoundary, StartupErrorBoundary } from "./StartupBoundary";
 import { TooltipHost } from "./Tooltip";
@@ -42,6 +43,7 @@ ReactDOM.createRoot(document.getElementById("root")!).render(
           </HolidayProvider>
           <ConfirmationDialogHost />
           <CrashAnalysisDialogHost />
+          <StartupUpdateDialogHost />
           <TooltipHost />
         </StartupBoundary>
       </Provider>

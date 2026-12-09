@@ -92,6 +92,7 @@ fn candidate(file: &HashedFile, path: &str, project: &str, id: &str) -> Candidat
             url: "https://cdn.modrinth.com/data/project/versions/version/mod.jar".into(),
             size: Some(file.file.size),
             sha1: Some(file.sha1.clone()),
+            sha256: None,
             sha512: Some(file.sha512.clone()),
         },
     }

@@ -1,4 +1,4 @@
-// Exercise the four Windows v1.1.0 release executables against standalone Terracotta.
+// Exercise the four Windows v1.1.1 release executables against standalone Terracotta.
 // Stage each SFMCL-T.exe in x64-installer, x64-single, x86-installer, or x86-single.
 // Keep the installer resources beside their executables and extract the official
 // Terracotta archive into host/terracotta. Staging also holds disposable profiles.
@@ -147,7 +147,7 @@ async function verifyEdition([label, machine, name], host) {
         return false;
       }));
       const initial = await request('bootstrap');
-      assert.equal(initial.version, '1.1.0');
+      assert.equal(initial.version, '1.1.1');
       assert.equal(await realpath(initial.dataDir), await realpath(data));
       if (label.endsWith('single')) assert.equal(await realpath(initial.settings.activeDir), path.dirname(exe));
 

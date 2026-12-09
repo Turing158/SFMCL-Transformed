@@ -360,12 +360,13 @@ pub async fn prepare(
             version: VERSION.into(),
         });
     }
-    job.log("Cloudflare Tunnel 组件自动测速，使用与 EasyTier 共用的官方直连及加速源".into());
+    job.log("Cloudflare Tunnel 组件优先使用 GitHub 加速源，全部失败后回退到官方地址".into());
     let spec = DownloadSpec {
         url: release.url(),
         path: release.filename(),
         size: Some(release.download_size()),
         sha1: None,
+        sha256: None,
         sha512: None,
     };
     let executable =
@@ -878,6 +879,7 @@ mod tests {
             path: "component.exe".into(),
             size: Some(release.size),
             sha1: None,
+            sha256: None,
             sha512: None,
         };
         let outcome = tokio::time::timeout(

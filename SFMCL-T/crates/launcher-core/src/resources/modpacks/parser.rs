@@ -210,6 +210,7 @@ fn modrinth(value: &Value, root: &Path) -> Result<Pack> {
                     path,
                     size: Some(size),
                     sha1,
+                    sha256: None,
                     sha512,
                 },
                 mirrors,
@@ -361,6 +362,7 @@ fn mcbbs(value: &Value, root: &Path, cancel: &CancellationToken) -> Result<Pack>
                         path: path.clone(),
                         size: None,
                         sha1: Some(sha1),
+                        sha256: None,
                         sha512: None,
                     };
                     pack.files.push(PackFile {

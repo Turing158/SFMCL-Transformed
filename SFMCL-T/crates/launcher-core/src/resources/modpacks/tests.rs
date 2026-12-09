@@ -501,6 +501,7 @@ async fn failure_and_cancellation_leave_no_visible_instance() {
             path: "pack.zip".into(),
             size: None,
             sha1: None,
+            sha256: None,
             sha512: None,
         }),
         include_optional: false,
@@ -638,6 +639,7 @@ async fn online_archive_download_installs_the_detected_client_format() {
                     path: "download.mrpack".into(),
                     size: Some(size),
                     sha1: Some(sha1),
+                    sha256: None,
                     sha512: None,
                 }),
                 include_optional: false,
@@ -692,6 +694,7 @@ async fn mirrors_fallback_and_manual_file_hash_validation_continue_workflow() {
         path: path.into(),
         size: Some(body.len() as u64),
         sha1: Some(hex::encode(sha1::Sha1::digest(&body))),
+        sha256: None,
         sha512: None,
     };
     let mirrors = HashMap::from([(path.to_owned(), vec![bad.clone(), good])]);

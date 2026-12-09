@@ -281,7 +281,7 @@ async fn picks_fastest_source_caches_probes_and_shares_concurrent_measurements()
 }
 
 #[test]
-fn multiplayer_components_share_only_equivalent_github_release_sources() {
+fn github_files_share_accelerators_and_keep_the_official_address_last() {
     for official in [
         "https://github.com/EasyTier/EasyTier/releases/download/v2.6.4/easytier-windows-x86_64-v2.6.4.zip",
         "https://github.com/EasyTier/EasyTier/releases/download/v2.6.4/easytier-windows-i686-v2.6.4.zip",
@@ -297,30 +297,31 @@ fn multiplayer_components_share_only_equivalent_github_release_sources() {
         "https://github.com/burningtnt/Terracotta/releases/download/v0.4.2/terracotta-0.4.2-macos-arm64-pkg.tar.gz",
         "https://github.com/burningtnt/Terracotta/releases/download/v0.4.2/terracotta-0.4.2-linux-x86_64-pkg.tar.gz",
         "https://github.com/burningtnt/Terracotta/releases/download/v0.4.2/terracotta-0.4.2-linux-arm64-pkg.tar.gz",
+        "https://github.com/Turing158/SFMCL-Transformed/releases/download/v1.1.2/SFMCL-T_v1.1.2_x64.exe",
+        "https://github.com/owner/repo/releases/latest/download/Example%20Mod.jar",
+        "https://github.com/owner/repo/archive/refs/tags/v1.zip",
+        "https://github.com/owner/repo/blob/main/config.json?raw=true",
+        "https://raw.githubusercontent.com/owner/repo/main/config.json",
+        "https://codeload.github.com/owner/repo/tar.gz/refs/tags/v1",
     ] {
         let official = official.to_string();
-        let expected: Vec<_> = std::iter::once(official.clone())
-            .chain(
-                GITHUB_ACCELERATORS
-                    .iter()
-                    .map(|root| format!("{root}{official}")),
-            )
+        let expected: Vec<_> = GITHUB_ACCELERATORS
+            .iter()
+            .map(|root| format!("{root}{official}"))
+            .chain(std::iter::once(official.clone()))
             .collect();
         assert_eq!(candidates(&official), expected);
-        for mirror in expected.iter().skip(1) {
+        for mirror in &expected[..GITHUB_ACCELERATORS.len()] {
             assert_eq!(candidates(mirror), expected);
         }
     }
     for url in [
-        "https://github.com/cloudflare/other/releases/download/2026.10.7/cloudflared-windows-amd64.exe",
-        "https://github.com/cloudflare/cloudflared/releases/download/latest/cloudflared-windows-amd64.exe",
-        "https://github.com/cloudflare/cloudflared/releases/download/2026.10.7/cloudflared-linux-amd64",
-        "https://github.com/cloudflare/cloudflared/releases/download/2026.10.7/cloudflared-darwin-arm64.exe",
-        "https://github.com/burningtnt/Terracotta/releases/download/v0.4.2/terracotta-0.4.2-macos-arm64.pkg",
-        "https://github.com/burningtnt/Terracotta/releases/download/v0.4.1/terracotta-0.4.1-macos-arm64-pkg.tar.gz",
-        "https://github.com/Other/EasyTier/releases/download/v2.6.4/easytier-windows-x86_64-v2.6.4.zip",
-        "https://github.com/EasyTier/EasyTier/releases/download/v2.6.4/easytier-windows-x86_64-v2.7.0.zip",
-        "https://github.com/EasyTier/EasyTier/releases/download/v2.6.4/easytier-linux-i686-v2.6.4.zip",
+        "https://api.github.com/repos/owner/repo/releases/latest",
+        "https://github.com/owner/repo/blob/main/README.md",
+        "https://github.com/owner/repo/releases/tag/v1",
+        "https://github.com.example.org/owner/repo/releases/download/v1/app.exe",
+        "https://raw.githubusercontent.com/owner/repo/main/config.json?token=private",
+        "https://release-assets.githubusercontent.com/github-production-release-asset/file?sig=private",
         "https://ghfast.top/https://example.org/easytier-windows-x86_64-v2.6.4.zip",
         "https://ghfast.top.example.org/https://github.com/EasyTier/EasyTier/releases/download/v2.6.4/easytier-windows-x86_64-v2.6.4.zip",
         "https://user:secret@github.com/EasyTier/EasyTier/releases/download/v2.6.4/easytier-windows-x86_64-v2.6.4.zip",
@@ -332,15 +333,15 @@ fn multiplayer_components_share_only_equivalent_github_release_sources() {
 }
 
 #[tokio::test]
-async fn multiplayer_components_measure_all_sources_regardless_of_minecraft_preference() {
+async fn github_accelerators_are_measured_without_probing_the_official_address() {
     let mut servers = Vec::new();
-    for delay in [160, 100, 5, 80, 60, 120] {
+    for delay in [160, 100, 5, 80, 60] {
         servers.push(Server::start(&vec![42; 65536], delay).await);
     }
     let client = reqwest::Client::new();
     for official in [
         "https://github.com/EasyTier/EasyTier/releases/download/v2.6.4/easytier-windows-x86_64-v2.6.4.zip",
-        "https://github.com/cloudflare/cloudflared/releases/download/2026.10.7/cloudflared-windows-amd64.exe",
+        "https://github.com/Turing158/SFMCL-Transformed/releases/download/v1.1.2/SFMCL-T_v1.1.2_x64.exe",
     ] {
         let urls = candidates(official);
         for mode in [
@@ -350,15 +351,22 @@ async fn multiplayer_components_measure_all_sources_regardless_of_minecraft_pref
         ] {
             let sources = SourceSelector::default();
             sources.set_mode(mode);
+            let input = if mode == MinecraftDownloadSource::Official {
+                vec![official.into()]
+            } else {
+                urls.clone()
+            };
             let ordered = sources
-                .order_with(&urls, &CancellationToken::new(), |url| {
+                .order_with(&input, &CancellationToken::new(), |url| {
+                    assert_ne!(url, official, "official fallback must never be probed");
                     let index = urls.iter().position(|candidate| candidate == url).unwrap();
                     Ok(client.get(servers[index].file("component.zip")))
                 })
                 .await
                 .unwrap();
             assert_eq!(ordered[0], urls[2]);
-            assert_eq!(ordered.len(), 6);
+            assert_eq!(ordered.len(), GITHUB_ACCELERATORS.len() + 1);
+            assert_eq!(ordered.last().unwrap(), official);
         }
     }
     for server in &servers {
@@ -406,7 +414,7 @@ async fn shared_component_sources_measure_and_record_failures_separately() {
         .unwrap();
     let measured = ordered;
     assert_eq!(fast.probes.load(Ordering::SeqCst), 2);
-    assert_eq!(slow.probes.load(Ordering::SeqCst), 10);
+    assert_eq!(slow.probes.load(Ordering::SeqCst), 8);
     sources.failed(&easytier[preferred]).await;
     let ordered = sources
         .order_with(&cloudflared, &cancel, |_| {
@@ -488,6 +496,7 @@ async fn corrupted_download_switches_sources_and_keeps_hash_validation() {
                 path: "client.bin".into(),
                 size: Some(7),
                 sha1: Some(hex::encode(Sha1::digest(b"correct"))),
+                sha256: None,
                 sha512: None,
             }],
         )
@@ -500,6 +509,58 @@ async fn corrupted_download_switches_sources_and_keeps_hash_validation() {
         std::fs::read(temp.path().join("game/client.bin")).unwrap(),
         b"correct"
     );
+}
+
+#[tokio::test]
+async fn sha256_rejects_corrupt_update_sources_before_the_official_fallback() {
+    let bad = Server::start(b"corrupt", 0).await;
+    let good = Server::start(b"correct", 0).await;
+    let official = Server::start(b"correct", 0).await;
+    let temp = tempfile::tempdir().unwrap();
+    let manager = DownloadManager::open(&temp.path().join("state"), 1).unwrap();
+    let sources = manager.sources();
+    sources.set_mode(MinecraftDownloadSource::Official);
+    let url = official.file("update.exe");
+    let mirror_count = GITHUB_ACCELERATORS.len();
+
+    for use_mirror in [true, false] {
+        let mut urls: Vec<_> = (0..mirror_count)
+            .map(|index| bad.file(&format!("source-{index}/update.exe")))
+            .collect();
+        let attempts = if use_mirror {
+            urls[1] = good.file("update.exe");
+            2
+        } else {
+            (mirror_count + 1) as u32
+        };
+        urls.push(url.clone());
+        sources.register(&url, urls);
+        let root = temp.path().join(format!("update-{use_mirror}"));
+        let id = manager
+            .enqueue(
+                "launcher update".into(),
+                root.clone(),
+                vec![DownloadSpec {
+                    url: url.clone(),
+                    path: "update.exe".into(),
+                    size: Some(7),
+                    sha1: None,
+                    sha256: Some(hex::encode(sha2::Sha256::digest(b"correct"))),
+                    sha512: None,
+                }],
+            )
+            .await
+            .unwrap();
+        let snapshot = manager.wait(&id, &CancellationToken::new()).await.unwrap();
+        assert_eq!(snapshot.files[0].attempts, attempts);
+        assert_eq!(
+            official.requests.load(Ordering::SeqCst),
+            usize::from(!use_mirror)
+        );
+        assert_eq!(std::fs::read(root.join("update.exe")).unwrap(), b"correct");
+    }
+    assert_eq!(bad.requests.load(Ordering::SeqCst), mirror_count + 1);
+    assert_eq!(good.requests.load(Ordering::SeqCst), 1);
 }
 
 #[tokio::test]
@@ -533,6 +594,7 @@ async fn invalid_unhashed_installer_falls_back_to_a_valid_jar() {
                 path: "Forge-installer.jar".into(),
                 size: None,
                 sha1: None,
+                sha256: None,
                 sha512: None,
             }],
         )
@@ -662,6 +724,7 @@ async fn live_mc_mirror_vanilla_files_pass_official_hashes() {
             url: format!("{MC_MIRROR}/assets/objects/{}/{hash}", &hash[..2]),
             size: object["size"].as_u64(),
             sha1: Some(hash.into()),
+            sha256: None,
             sha512: None,
         },
     ];
@@ -779,6 +842,7 @@ async fn live_catalogs_and_hashed_minecraft_files_use_available_sources() {
             url: artifact["url"].as_str().unwrap().into(),
             size: artifact["size"].as_u64(),
             sha1: artifact["sha1"].as_str().map(str::to_owned),
+            sha256: None,
             sha512: None,
         },
         DownloadSpec {
@@ -789,6 +853,7 @@ async fn live_catalogs_and_hashed_minecraft_files_use_available_sources() {
             ),
             size: object["size"].as_u64(),
             sha1: Some(hash.into()),
+            sha256: None,
             sha512: None,
         },
     ];

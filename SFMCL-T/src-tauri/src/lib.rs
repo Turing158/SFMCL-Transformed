@@ -6,6 +6,7 @@ mod drag_drop;
 mod drag_drop_linux;
 mod file_dialog;
 mod launch_window;
+mod launcher_update;
 mod local_data;
 #[cfg(windows)]
 mod window_frame;
@@ -203,6 +204,10 @@ fn with_bundled_webview2(mut context: tauri::Context<tauri::Wry>) -> tauri::Cont
 }
 
 pub fn run() {
+    #[cfg(any(windows, target_os = "linux", target_os = "macos"))]
+    if sfmcl_t_core::updates::install::native::run_helper() {
+        return;
+    }
     #[cfg(target_os = "macos")]
     if sfmcl_t_core::multiplayer::run_multiplayer_supervisor() {
         return;

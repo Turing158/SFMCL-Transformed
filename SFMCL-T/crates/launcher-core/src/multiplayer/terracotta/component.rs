@@ -274,6 +274,7 @@ impl Release {
             path: filename,
             size: Some(self.size),
             sha1: None,
+            sha256: None,
             sha512: Some(self.sha512.into()),
         };
         download_component(

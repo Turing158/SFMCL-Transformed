@@ -1,0 +1,100 @@
+.modal.startup-update-dialog {
+  width: min(380px, calc(100vw - 32px));
+}
+
+.startup-update-dialog > .modal-body {
+  padding: 0;
+}
+
+.startup-update-content {
+  display: grid;
+  justify-items: center;
+  gap: 12px;
+  padding: 25px 24px;
+  text-align: center;
+}
+
+.startup-update-icon {
+  display: grid;
+  place-items: center;
+  width: 52px;
+  height: 52px;
+  clip-path: var(--corner-control);
+  background: var(--soft);
+  color: var(--accent);
+}
+
+.startup-update-title {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 9px;
+  min-width: 0;
+  max-width: 100%;
+}
+
+.startup-update-version {
+  min-width: 0;
+  margin: 0;
+  font:
+    700 28px ui-monospace,
+    monospace;
+  letter-spacing: -0.05em;
+  overflow-wrap: anywhere;
+}
+
+.startup-update-badge {
+  padding: 4px 8px;
+  background: var(--soft);
+  color: var(--accent);
+  font-size: 11px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.startup-update-current {
+  max-width: 100%;
+  margin: 0;
+  color: var(--muted);
+  font-size: 12px;
+  overflow-wrap: anywhere;
+}
+
+.startup-update-highlights {
+  display: flex;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 10px 17px;
+  padding-top: 7px;
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.startup-update-highlights span {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.startup-update-highlights svg {
+  flex-shrink: 0;
+  color: var(--accent);
+}
+
+.startup-update-error {
+  padding: 0 22px;
+}
+
+.startup-update-actions {
+  display: flex;
+  justify-content: flex-end;
+  flex-wrap: wrap;
+  gap: 9px;
+  border-top: 1px solid var(--line);
+  padding: 16px 22px 19px;
+}
+
+.startup-update-actions .button {
+  padding: 8px 13px;
+}

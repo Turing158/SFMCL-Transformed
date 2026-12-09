@@ -105,6 +105,7 @@ fn repeated_native_extraction_reuses_in_use_files_and_repairs_corruption() {
             url: "https://example.org/native.jar".into(),
             path: "native.jar".into(),
             sha1: None,
+            sha256: None,
             sha512: None,
             size: None,
         },

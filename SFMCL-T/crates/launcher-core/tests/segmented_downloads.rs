@@ -229,6 +229,7 @@ impl Server {
             path: name.into(),
             size: Some(self.state.size as u64),
             sha1: Some(hex::encode(hash.finalize())),
+            sha256: None,
             sha512: None,
         }
     }

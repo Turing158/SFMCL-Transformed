@@ -5,7 +5,7 @@ use super::process::{ExitEvent, LaunchEvent, LaunchEvents};
 use crate::{
     config::Settings,
     downloads::Status,
-    jobs::{Job, JobSnapshot, Jobs},
+    jobs::{history_cleared, Job, JobSnapshot, Jobs},
     paths::{atomic_write, safe_join},
 };
 use anyhow::{bail, ensure, Context, Result};
@@ -417,6 +417,7 @@ pub async fn run_game(
         directories.mode(0o700);
     }
     directories.create(&session)?;
+    job.set_history_directory(&session);
     let mut pending = PendingLaunch {
         session: session.clone(),
         committed: false,
@@ -562,7 +563,7 @@ pub fn recover(data: &Path, settings: &Settings, jobs: &Arc<Jobs>) -> Result<Vec
             continue;
         }
         let session = entry.path();
-        let Ok(state) = read_state(&session) else {
+        let Ok(mut state) = read_state(&session) else {
             continue;
         };
         let Some(context) = &state.snapshot.launch else {
@@ -578,23 +579,28 @@ pub fn recover(data: &Path, settings: &Settings, jobs: &Arc<Jobs>) -> Result<Vec
         {
             continue;
         }
-        if state.snapshot.status.terminal() {
-            if state.snapshot.command_runs.as_ref().is_some_and(|runs| {
-                runs.post_exit.status != super::commands::CommandStatus::Skipped
-            }) {
-                jobs.restore_launch(state.snapshot);
+        let finished = state.snapshot.status.terminal();
+        if finished {
+            if history_cleared(&session)
+                || !state.snapshot.command_runs.as_ref().is_some_and(|runs| {
+                    runs.post_exit.status != super::commands::CommandStatus::Skipped
+                })
+            {
+                continue;
             }
-            continue;
-        }
-        if !state.host.alive() {
+            state.snapshot.clearable = true;
+        } else if !state.host.alive() {
             continue;
         }
         let job = jobs.restore_launch(state.snapshot);
-        recovered.push(RecoveredGame {
-            session,
-            host: state.host,
-            job,
-        });
+        job.set_history_directory(&session);
+        if !finished {
+            recovered.push(RecoveredGame {
+                session,
+                host: state.host,
+                job,
+            });
+        }
     }
     Ok(recovered)
 }
@@ -1198,6 +1204,14 @@ class RecoveryProbe {
                 super::super::commands::CommandStatus::Completed
             );
         }
+        let reopened = Arc::new(Jobs::default());
+        recover(fixture.temp.path(), &fixture.settings, &reopened).unwrap();
+        reopened.clear(&job.snapshot().id).unwrap();
+        assert!(reopened.snapshots().is_empty());
+        let reopened = Arc::new(Jobs::default());
+        recover(fixture.temp.path(), &fixture.settings, &reopened).unwrap();
+        assert!(reopened.snapshots().is_empty());
+        assert!(session.join("state.json").is_file());
         assert_eq!(fs::read_to_string(path).unwrap().lines().count(), 1);
     }
 

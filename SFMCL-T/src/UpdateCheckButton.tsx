@@ -7,11 +7,13 @@ import {
   PackageSearch,
   RefreshCw,
 } from "lucide-react";
-import { api, external } from "./api";
+import { api } from "./api";
+import { startLauncherUpdate } from "./launcherUpdate";
+import { useApp } from "./store";
 import { AnimatedSwap } from "./AnimatedSwap";
 import { Button } from "./components";
 
-type UpdateCheck =
+export type UpdateCheck =
   | { status: "unpublished"; currentVersion: string }
   | { status: "latest"; currentVersion: string; latestVersion: string }
   | {
@@ -26,6 +28,7 @@ type UpdateState =
   | { status: "failed"; message: string };
 
 export function useUpdateCheck() {
+  const { notify, setPage } = useApp();
   const [state, setState] = useState<UpdateState>({ status: "idle" });
   const [opening, setOpening] = useState(false);
   const [openError, setOpenError] = useState("");
@@ -45,22 +48,24 @@ export function useUpdateCheck() {
     }
   };
 
-  const openRelease = async () => {
+  const installUpdate = async () => {
     if (state.status !== "available" || pending.current) return;
     pending.current = true;
     setOpening(true);
     setOpenError("");
     try {
-      await external(state.htmlUrl);
+      await startLauncherUpdate(state.latestVersion);
+      notify("已加入更新任务，安装完成后将自动重新打开启动器");
+      setPage("downloads");
     } catch (error) {
-      setOpenError(`无法打开发布页，请重试：${String(error)}`);
+      setOpenError(`无法创建更新任务，请重试：${String(error)}`);
     } finally {
       pending.current = false;
       setOpening(false);
     }
   };
 
-  return { state, opening, openError, checkForUpdates, openRelease };
+  return { state, opening, openError, checkForUpdates, installUpdate };
 }
 
 export function UpdateCheckButton({
@@ -68,7 +73,7 @@ export function UpdateCheckButton({
   opening,
   openError,
   checkForUpdates,
-  openRelease,
+  installUpdate,
 }: ReturnType<typeof useUpdateCheck>) {
   const checking = state.status === "checking";
   const available = state.status === "available";
@@ -87,9 +92,9 @@ export function UpdateCheckButton({
   const showRetry =
     recheck && settledState === state && (hovered || focusVisible);
   const label = opening
-    ? "正在打开…"
+    ? "正在加入任务…"
     : openError
-      ? "打开失败，重试"
+      ? "更新失败，重试"
       : {
           idle: "检测更新",
           checking: "检测中…",
@@ -144,7 +149,7 @@ export function UpdateCheckButton({
             setFocusVisible(event.currentTarget.matches(":focus-visible"))
           }
           onBlur={() => setFocusVisible(false)}
-          onClick={() => void (available ? openRelease() : checkForUpdates())}
+          onClick={() => void (available ? installUpdate() : checkForUpdates())}
         >
           <AnimatedSwap value={displayLabel} className="update-check-content">
             <span className="update-check-label">

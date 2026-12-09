@@ -21,6 +21,7 @@ pub fn http_client() -> anyhow::Result<reqwest::Client> {
 
 pub(crate) fn http_client_builder() -> reqwest::ClientBuilder {
     reqwest::Client::builder()
+        .redirect(download_sources::download_redirects())
         .user_agent(concat!(
             "SFMCL-T/",
             env!("CARGO_PKG_VERSION"),

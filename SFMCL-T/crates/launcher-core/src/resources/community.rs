@@ -902,6 +902,7 @@ fn modrinth_file(v: &Value) -> Result<ResourceFile> {
         path: f["filename"].as_str().unwrap_or("").into(),
         size: f["size"].as_u64(),
         sha1: f["hashes"]["sha1"].as_str().map(str::to_owned),
+        sha256: None,
         sha512: f["hashes"]["sha512"].as_str().map(str::to_owned),
     });
     Ok(ResourceFile {
@@ -940,6 +941,7 @@ fn curseforge_file(v: &Value, project_id: &str) -> Result<ResourceFile> {
             path: v["fileName"].as_str().unwrap_or("").into(),
             size: v["fileLength"].as_u64(),
             sha1,
+            sha256: None,
             sha512: None,
         });
     let versions = strings(&v["gameVersions"]);
