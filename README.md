@@ -9,7 +9,7 @@
 StarFall Minecraft Launcher-Transformed · 基于 Rust、Tauri 2 和 React 的 Minecraft Java 版启动器
 
 <p>
-  <img src="https://img.shields.io/badge/平台-Windows%20x64%20%2F%20x86-0078D4?style=flat-square" alt="Windows x64 / x86" />
+  <img src="https://img.shields.io/badge/%E8%B7%A8%E5%B9%B3%E5%8F%B0-Windows%20%7C%20Linux%20%7C%20macOS-0078D4?style=flat-square" alt="跨平台 Windows | Linux | macOS" />
   <img src="https://img.shields.io/badge/版本-1.1.1-4C8BF5?style=flat-square" alt="版本 1.1.1" />
   <img src="https://img.shields.io/badge/核心-Rust-DEA584?style=flat-square" alt="Rust 核心" />
   <img src="https://img.shields.io/badge/界面-Tauri%202%20%2B%20React-24C8D8?style=flat-square" alt="Tauri 2 + React" />
