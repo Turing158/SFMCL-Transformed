@@ -4,16 +4,26 @@ set -euo pipefail
 launcher=(cargo run --locked -p sfmcl-t --)
 if [[ -n ${SFMCL_TEST_LAUNCHER:-} ]]; then launcher=("$SFMCL_TEST_LAUNCHER"); fi
 
+core_test() {
+    local filter=$1
+    shift
+    if [[ -n ${mac_test_binary:-} ]]; then
+        "$mac_test_binary" "$filter" "$@"
+    else
+        cargo test --locked -p sfmcl-t-core --lib "$filter" -- "$@"
+    fi
+}
+
 check_channel_fixtures() {
-    cargo test --locked -p sfmcl-t-core --lib vault::channels::tests::reads_runner_channel_fixtures -- --ignored --exact
+    core_test vault::channels::tests::reads_runner_channel_fixtures --ignored --exact
 }
 
 # Use one disposable login store for the CLI, account refresh and backup tests.
 exercise() {
-    cargo test --locked -p sfmcl-t-core --lib vault::native::tests::system_keyring_round_trip -- --ignored --exact
-    cargo test --locked -p sfmcl-t-core --lib accounts::yggdrasil::tests:: -- --include-ignored
-    cargo test --locked -p sfmcl-t-core --lib local_data::tests:: -- --include-ignored
-    cargo test --locked -p sfmcl-t-core --lib config::tests::unix_cache_respects_existing_and_independent_profiles -- --exact
+    core_test vault::native::tests::system_keyring_round_trip --ignored --exact
+    core_test accounts::yggdrasil::tests:: --include-ignored
+    core_test local_data::tests:: --include-ignored
+    core_test config::tests::unix_cache_respects_existing_and_independent_profiles --exact
     printf 'fixture-client\n' > "$TMPDIR/littleskin.txt"
     printf 'fixture-key\n' > "$TMPDIR/curseforge.txt"
     printf '{"api_url":"https://rooms.invalid","shared_node_urls":[]}\n' > "$TMPDIR/rooms.json"
@@ -90,10 +100,18 @@ case "$(uname -s)" in
         XDG_RUNTIME_DIR="$TMPDIR/reopen" dbus-run-session -- bash "$0" dbus-reopen
         ;;
     Darwin)
+        # Build before unlocking the temporary keychain. Intel test executables
+        # can be unsigned, so give the disposable copy a stable Keychain identity.
+        compiled=$(cargo test --locked -p sfmcl-t-core --lib --no-run --message-format=json |
+            jq -ers '[.[] | select(.reason == "compiler-artifact" and .profile.test and .executable != null) | .executable] | if length == 1 then .[0] else error("expected one core test executable") end')
+        mac_test_binary="$TMPDIR/keychain-tests"
+        cp "$compiled" "$mac_test_binary"
+        codesign --force --sign - --identifier com.sfmcl-t.keychain-tests "$mac_test_binary"
         previous=$(security default-keychain -d user | sed -E 's/^[[:space:]]*"//;s/"$//')
         test -n "$previous"
         security create-keychain -p "$keyring_password" "$TMPDIR/fixture.keychain-db"
         keychain="$TMPDIR/fixture.keychain-db"
+        security set-keychain-settings -lut 3600 "$keychain"
         security default-keychain -d user -s "$keychain"
         security unlock-keychain -p "$keyring_password" "$keychain"
         exercise

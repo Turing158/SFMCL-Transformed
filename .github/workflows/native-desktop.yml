@@ -177,9 +177,18 @@ jobs:
           cargo test --locked -p sfmcl-t-core --lib \
             multiplayer::tunnel::tests::installed_macos_cloudflared_reports_its_version \
             -- --ignored --exact --nocapture 2>&1 | tee "$evidence/cloudflared.log"
-          cargo test --locked -p sfmcl-t-core --lib \
-            multiplayer::integration_tests::terracotta_native::real_terracotta_ \
-            -- --ignored --test-threads=1 --nocapture 2>&1 | tee "$evidence/terracotta.log"
+          (
+            # The Minecraft fixture advertises with TTL 0. Hosted Intel Macs
+            # may have no usable multicast route on their external interface.
+            if ! route -n get 224.0.2.60 | grep -Eq 'interface: +lo0$'; then
+              sudo route -n add -host 224.0.2.60 -interface lo0
+              trap 'sudo route -n delete -host 224.0.2.60 -interface lo0' EXIT
+            fi
+            route -n get 224.0.2.60
+            RUST_BACKTRACE=1 cargo test --locked -p sfmcl-t-core --lib \
+              multiplayer::integration_tests::terracotta_native::real_terracotta_ \
+              -- --ignored --test-threads=1 --nocapture
+          ) 2>&1 | tee "$evidence/terracotta.log"
           if [[ "$RUN_MACOS_PUBLIC_TUNNEL" == true ]]; then
             cargo test --locked -p sfmcl-t-core --lib \
               multiplayer::integration_tests::real_cloudflare_invitation_and_lifecycle \
