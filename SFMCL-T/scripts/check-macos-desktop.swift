@@ -47,14 +47,17 @@ func attribute(_ element: AXUIElement, _ name: String) -> CFTypeRef? {
     return value
 }
 
-func find(_ root: AXUIElement, matching: (AXUIElement) -> Bool) -> AXUIElement? {
-    // Search the application's windows, including WKWebView content and modal sheets.
-    var stack = attribute(root, kAXWindowsAttribute) as? [AXUIElement] ?? []
+func find(in roots: [AXUIElement], matching: (AXUIElement) -> Bool) -> AXUIElement? {
+    var stack = roots
     while let element = stack.popLast() {
         if matching(element) { return element }
         stack.append(contentsOf: attribute(element, kAXChildrenAttribute) as? [AXUIElement] ?? [])
     }
     return nil
+}
+
+func find(_ app: AXUIElement, matching: (AXUIElement) -> Bool) -> AXUIElement? {
+    find(in: attribute(app, kAXWindowsAttribute) as? [AXUIElement] ?? [], matching: matching)
 }
 
 func press(_ element: AXUIElement, _ label: String) throws {
@@ -85,9 +88,14 @@ func panelCancelButton(_ app: AXUIElement) -> AXUIElement? {
     guard let panel = find(app, matching: { element in
         attribute(element, kAXRoleAttribute) as? String == kAXSheetRole ||
             attribute(element, kAXSubroleAttribute) as? String == kAXDialogSubrole
-    }), let cancel = attribute(panel, kAXCancelButtonAttribute),
-        CFGetTypeID(cancel) == AXUIElementGetTypeID() else { return nil }
-    return (cancel as! AXUIElement)
+    }) else { return nil }
+    if let cancel = attribute(panel, kAXCancelButtonAttribute),
+       CFGetTypeID(cancel) == AXUIElementGetTypeID() { return (cancel as! AXUIElement) }
+    // The system Open sheet can expose Cancel only as a child AXButton.
+    return find(in: [panel]) { element in
+        attribute(element, kAXRoleAttribute) as? String == kAXButtonRole &&
+            ["Cancel", "取消"].contains(attribute(element, kAXTitleAttribute) as? String ?? "")
+    }
 }
 
 func onboardingVersion(_ profile: URL) -> Int? {
