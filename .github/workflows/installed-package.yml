@@ -10,7 +10,7 @@ on:
         required: true
       check:
         type: choice
-        options: [distribution, credentials, game, update]
+        options: [distribution, credentials, game, game-software, update]
         required: true
       package_run:
         description: Native desktop run that produced the package
@@ -101,13 +101,16 @@ jobs:
           export SFMCL_TEST_LAUNCHER="$RUNNER_TEMP/Applications/SFMCL-T.app/Contents/MacOS/SFMCL-T"
           bash scripts/check-native-credentials.sh 2>&1 | tee "$RUNNER_TEMP/evidence/keychain.log"
       - uses: actions/setup-java@v4
-        if: inputs.check == 'game'
+        if: inputs.check == 'game' || inputs.check == 'game-software'
         with:
           distribution: temurin
           java-version: '21'
           architecture: ${{ endsWith(inputs.target, '-arm64') && 'aarch64' || 'x64' }}
+      - name: Prepare the optional GLFW library for Apple's software renderer
+        if: inputs.check == 'game-software'
+        run: bash SFMCL-T/scripts/check-macos-software-glfw.sh
       - name: Install Minecraft, enter a world and recover the game
-        if: inputs.check == 'game'
+        if: inputs.check == 'game' || inputs.check == 'game-software'
         run: |
           system_profiler SPDisplaysDataType | awk '/Chipset Model|Display Type|Resolution|Metal Support|Metal Family/' > "$RUNNER_TEMP/evidence/graphics.txt"
           xcrun clang -DGL_SILENCE_DEPRECATION -framework OpenGL SFMCL-T/scripts/check-macos-opengl.c -o "$RUNNER_TEMP/opengl-info"

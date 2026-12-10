@@ -275,6 +275,11 @@ func checkWorld(bundle: URL, evidence: URL, terrain: URL) throws {
     try closeWindow(installer)
     var saved = try readObject(settings)
     saved["activeVersion"] = version
+    let softwareGLFW = ProcessInfo.processInfo.environment["SFMCL_TEST_SOFTWARE_GLFW"]
+    if let library = softwareGLFW {
+        saved["jvmArgsEnabled"] = true
+        saved["jvmArgs"] = "\"-Dorg.lwjgl.glfw.libname=\(library)\""
+    }
     try saveObject(saved, to: settings)
     // World selection belongs to the instance, including when Java and memory follow global settings.
     let options = instance.appendingPathComponent(".tmcl")
@@ -392,10 +397,22 @@ func checkWorld(bundle: URL, evidence: URL, terrain: URL) throws {
     let before = try readObject(stateFile)
     guard let game = before["game"] as? NSDictionary, let host = before["host"] as? NSDictionary,
           let gamePid = game["pid"] as? Int32, let hostPid = host["pid"] as? Int32 else { throw CheckFailed("Missing game identities") }
+    if let library = softwareGLFW {
+        let check = Process()
+        check.executableURL = URL(fileURLWithPath: "/usr/sbin/lsof")
+        check.arguments = ["-a", "-p", String(gamePid), library]
+        check.standardOutput = FileHandle.nullDevice
+        try check.run()
+        check.waitUntilExit()
+        guard check.terminationStatus == 0 else { throw CheckFailed("The game did not load the software-renderer GLFW library") }
+    }
     try saveObject(["stage": "world joined", "version": version, "clientSHA1": clientHash,
                     "gamePid": gamePid, "hostPid": hostPid], to: evidence.appendingPathComponent("game-world.json"))
     if files.fileExists(atPath: save.appendingPathComponent("icon.png").path) {
         try files.copyItem(at: save.appendingPathComponent("icon.png"), to: evidence.appendingPathComponent("world.png"))
+    }
+    if let window = gameWindows(gamePid).first(where: { $0[kCGWindowOwnerPID as String] as? Int32 == gamePid }) {
+        try screenshot(window, to: evidence.appendingPathComponent("world-window.png"))
     }
     try closeWindow(first)
     guard kill(gamePid, 0) == 0, kill(hostPid, 0) == 0 else { throw CheckFailed("Game exited with the launcher") }
@@ -408,6 +425,7 @@ func checkWorld(bundle: URL, evidence: URL, terrain: URL) throws {
     _ = try wait("recovered game and host to exit", timeout: 60) { kill(gamePid, 0) != 0 && kill(hostPid, 0) != 0 ? true : nil }
     try closeWindow(second)
     try saveObject(["version": version, "clientSHA1": clientHash, "world": world, "player": player,
+                    "glfw": softwareGLFW == nil ? "Mojang bundled" : "GLFW 3.4 with Apple Software Renderer",
                     "firstLauncher": first.processIdentifier, "secondLauncher": second.processIdentifier,
                     "gamePid": gamePid, "hostPid": hostPid, "sameGameAndHost": true, "cancelled": true],
                    to: evidence.appendingPathComponent("game-world.json"))
