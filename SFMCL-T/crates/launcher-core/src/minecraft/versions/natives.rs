@@ -203,7 +203,12 @@ pub(super) fn module(name: &str) -> &str {
         .map_or(name, |(end, _)| &name[..end])
 }
 pub(super) fn classifier(name: &str) -> Option<(&'static str, Option<&str>)> {
-    split_classifier(name.split('@').next()?.split(':').nth(3)?)
+    let coordinate = name.split('@').next()?;
+    // Mojang's patched FreeType JAR contains only the macos/x64 Mach-O library.
+    if coordinate == "org.lwjgl:lwjgl-freetype:3.3.3:natives-macos-patch" {
+        return Some(("osx", Some("x64")));
+    }
+    split_classifier(coordinate.split(':').nth(3)?)
 }
 pub(super) fn split_classifier(name: &str) -> Option<(&'static str, Option<&str>)> {
     let name = name.strip_prefix("natives-")?;

@@ -229,6 +229,34 @@ fn stock_1_21_1_selects_eight_verified_arm64_modules_without_changing_x64() {
 }
 
 #[test]
+fn mojang_patched_freetype_selects_only_the_native_for_the_mac_jvm() {
+    let mut version = json!({"libraries": [
+        {"name": "org.lwjgl:lwjgl-freetype:3.3.3"},
+        {"name": "org.lwjgl:lwjgl-freetype:3.3.3:natives-macos-arm64", "rules": [{"action":"allow","os":{"name":"osx"}}]},
+        {"name": "org.lwjgl:lwjgl-freetype:3.3.3:natives-macos-patch", "rules": [{"action":"allow","os":{"name":"osx"}}]}
+    ]});
+    for _ in 0..2 {
+        for (arch, classifier) in [
+            ("x64", "natives-macos-patch"),
+            ("arm64", "natives-macos-arm64"),
+        ] {
+            let libs = platform("osx", arch).libraries(&version).unwrap();
+            libs.check_compatible().unwrap();
+            assert_eq!(libs.files.len(), 2);
+            assert!(libs
+                .files
+                .iter()
+                .any(|lib| lib.file.path.ends_with("/lwjgl-freetype-3.3.3.jar")));
+            assert!(libs
+                .files
+                .iter()
+                .any(|lib| lib.file.path.ends_with(&format!("-{classifier}.jar"))));
+        }
+        version["libraries"].as_array_mut().unwrap().reverse();
+    }
+}
+
+#[test]
 fn legacy_classifiers_use_jvm_bitness_and_declared_architecture_variants() {
     let choices = json!({"natives-linux":{}, "natives-linux-arm64":{}});
     let arm = platform("linux", "arm64");
