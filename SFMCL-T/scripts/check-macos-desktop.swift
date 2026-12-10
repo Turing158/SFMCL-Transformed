@@ -121,6 +121,27 @@ func names(_ element: AXUIElement) -> [String] {
         .compactMap { attribute(element, $0) as? String }
 }
 
+// Export short messages from this offline test profile, omitting launch arguments and tokens.
+func diagnosticLines(_ lines: [String], limit: Int = 20) -> [String] {
+    lines.flatMap { $0.components(separatedBy: .newlines) }.compactMap { line -> String? in
+        let text = line.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !text.isEmpty, text.range(of: #"(?i)(--|classpath|access.?token|refresh.?token|authorization|bearer |password|client.?secret)"#,
+                                         options: .regularExpression) == nil else { return nil }
+        return String(text.prefix(400))
+    }.suffix(limit).map { $0 }
+}
+
+func accessibleText(_ element: AXUIElement) -> [String] {
+    var pending = [element], seen = Set<String>(), result = [String]()
+    while let next = pending.popLast(), result.count < 100 {
+        for text in diagnosticLines(names(next) + [attribute(next, kAXHelpAttribute) as? String ?? ""]) where seen.insert(text).inserted {
+            result.append(text)
+        }
+        pending.append(contentsOf: (attribute(next, kAXChildrenAttribute) as? [AXUIElement] ?? []).reversed())
+    }
+    return result
+}
+
 func closeWindow(_ app: NSRunningApplication) throws {
     try press(button("关闭窗口", in: AXUIElementCreateApplication(app.processIdentifier)), "关闭窗口")
     _ = try wait("launcher exit") { app.isTerminated ? true : nil }
@@ -250,22 +271,65 @@ func checkWorld(bundle: URL, evidence: URL, terrain: URL) throws {
     defer { if !first.isTerminated { first.forceTerminate() } }
     let view = AXUIElementCreateApplication(first.processIdentifier)
     let dock = try wait("game launch region") { find(view) { names($0).contains("游戏启动区") } }
-    let play = try wait("launch selected game") { find(in: [dock]) { attribute($0, kAXRoleAttribute) as? String == kAXButtonRole && names($0).contains("开始游戏") } }
-    try press(play, "开始游戏")
+    var launchStates = [[String]]()
+    let crash = profile.appendingPathComponent("crash-analysis")
+    func children(_ folder: URL) -> [URL] {
+        (try? files.contentsOfDirectory(at: folder, includingPropertiesForKeys: nil)) ?? []
+    }
+    func snapshotDetails(_ snapshot: [String: Any]) -> [String] {
+        let report = snapshot["crashReport"] as? [String: Any] ?? [:]
+        let messages = ["category", "title", "description"].compactMap { report[$0] as? String }
+        return diagnosticLines((snapshot["log"] as? [String] ?? []) + messages +
+                               ["status", "error"].compactMap { snapshot[$0] as? String })
+    }
+    let logs = [instance, root].map { $0.appendingPathComponent("logs/latest.log") }
     defer {
-        let log = instance.appendingPathComponent("logs/latest.log")
-        if let bytes = try? Data(contentsOf: log) {
-            let markers = String(decoding: bytes, as: UTF8.self).components(separatedBy: .newlines).filter {
-                $0.contains("joined the game") || $0.contains("logged in with entity id") || $0.contains("Starting integrated minecraft server")
-            }
+        let entries = logs.compactMap { try? String(contentsOf: $0, encoding: .utf8) }.flatMap { $0.components(separatedBy: .newlines) }
+        let markers = entries.filter { $0.contains("joined the game") || $0.contains("logged in with entity id") || $0.contains("Starting integrated minecraft server") }
+        if !markers.isEmpty {
             try? markers.joined(separator: "\n").write(to: evidence.appendingPathComponent("world.log"), atomically: true, encoding: .utf8)
         }
+        if !completed {
+            let states = children(sessions).compactMap { try? readObject($0.appendingPathComponent("state.json")) }
+            let reports = children(crash).compactMap { try? readObject($0.appendingPathComponent("report.json")) }
+            let reportLog = children(crash).compactMap { try? String(contentsOf: $0.appendingPathComponent("evidence.log"), encoding: .utf8) }
+            let window = attribute(view, kAXWindowsAttribute) as? [AXUIElement] ?? []
+            try? saveObject(["launchDock": launchStates, "visibleText": window.flatMap(accessibleText),
+                             "sessionCount": states.count, "sessions": states.compactMap { $0["snapshot"] as? [String: Any] }.map(snapshotDetails),
+                             "crashReports": reports.map(snapshotDetails), "crashLog": diagnosticLines(reportLog),
+                             "gameLogTail": diagnosticLines(entries), "javaExecutable": files.isExecutableFile(atPath: java + "/bin/java")],
+                            to: evidence.appendingPathComponent("game-diagnostics.json"))
+            if let visible = try? visibleWindow(first) {
+                try? screenshot(visible, to: evidence.appendingPathComponent("launcher-failure.png"))
+            }
+        }
     }
+    let play = try wait("enabled launch button for the selected game") {
+        find(in: [dock]) { attribute($0, kAXRoleAttribute) as? String == kAXButtonRole && names($0).contains("开始游戏")
+            && (attribute($0, kAXEnabledAttribute) as? NSNumber)?.boolValue == true }
+    }
+    launchStates.append(accessibleText(dock))
+    try press(play, "开始游戏")
+    let pressedAt = Date()
+    var nextCheck = Date.distantPast
     let stateFile = try wait("player joining the integrated server", timeout: 600) { () throws -> URL? in
-        for folder in (try? files.contentsOfDirectory(at: sessions, includingPropertiesForKeys: nil)) ?? [] {
+        guard Date() >= nextCheck else { return nil }
+        nextCheck = Date().addingTimeInterval(1)
+        let current = accessibleText(dock)
+        if launchStates.last != current { launchStates.append(current) }
+        if current.contains("重试启动") || current.contains("重试下载") { throw CheckFailed("Launch failed: \(current.joined(separator: " · "))") }
+        if children(crash).contains(where: { files.fileExists(atPath: $0.appendingPathComponent("report.json").path) }) {
+            throw CheckFailed("Launcher recorded a crash report")
+        }
+        let folders = children(sessions)
+        if launchStates.count == 1 && folders.isEmpty && Date().timeIntervalSince(pressedAt) > 30 {
+            throw CheckFailed("Launch button produced no change in launcher state")
+        }
+        for folder in folders {
             let file = folder.appendingPathComponent("state.json")
             guard let state = try? readObject(file) else { continue }
-            if let snap = state["snapshot"] as? [String: Any], snap["status"] as? String == "failed" { throw CheckFailed("Game failed: \(String(describing: snap["error"]))") }
+            if let snap = state["snapshot"] as? [String: Any], let status = snap["status"] as? String,
+               ["failed", "completed", "cancelled"].contains(status) { throw CheckFailed("Game stopped before joining the world: \(status)") }
             if let log = state["log_path"] as? String, let text = try? String(contentsOfFile: log, encoding: .utf8),
                text.contains("\(player) joined the game") && text.contains("logged in with entity id") { return file }
         }

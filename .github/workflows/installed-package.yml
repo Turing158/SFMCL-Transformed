@@ -109,6 +109,7 @@ jobs:
       - name: Install Minecraft, enter a world and recover the game
         if: inputs.check == 'game'
         run: |
+          system_profiler SPDisplaysDataType | awk '/Chipset Model|Display Type|Resolution|Metal Support|Metal Family/' > "$RUNNER_TEMP/evidence/graphics.txt"
           node --input-type=module -e "import {writeFileSync} from 'node:fs'; import {flatWorld} from './SFMCL-T/scripts/fixtures/flat-world.mjs'; writeFileSync(process.argv[1], flatWorld('SFMCL-Flat', '1.21.1'))" "$RUNNER_TEMP/world.dat"
           xcrun swift SFMCL-T/scripts/check-macos-desktop.swift "$RUNNER_TEMP/Applications/SFMCL-T.app" \
             "$RUNNER_TEMP/evidence" --game-world "$RUNNER_TEMP/world.dat"
