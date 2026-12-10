@@ -1,14 +1,15 @@
 // Run with xcrun swift from a logged-in desktop session.
 import AppKit
 import ApplicationServices
+import CryptoKit
 
 struct CheckFailed: Error, CustomStringConvertible {
     let description: String
     init(_ message: String) { description = message }
 }
 
-func wait<T>(_ label: String, until read: () throws -> T?) throws -> T {
-    let deadline = ProcessInfo.processInfo.systemUptime + 35
+func wait<T>(_ label: String, timeout: TimeInterval = 35, until read: () throws -> T?) throws -> T {
+    let deadline = ProcessInfo.processInfo.systemUptime + timeout
     repeat {
         if let value = try read() { return value }
         RunLoop.current.run(until: Date(timeIntervalSinceNow: 0.2))
@@ -104,15 +105,191 @@ func onboardingVersion(_ profile: URL) -> Int? {
     return json["onboardingVersion"] as? Int
 }
 
+func readObject(_ file: URL) throws -> [String: Any] {
+    guard let value = try JSONSerialization.jsonObject(with: Data(contentsOf: file)) as? [String: Any] else {
+        throw CheckFailed("Invalid JSON object in \(file.lastPathComponent)")
+    }
+    return value
+}
+
+func saveObject(_ value: [String: Any], to file: URL) throws {
+    try JSONSerialization.data(withJSONObject: value, options: [.prettyPrinted, .sortedKeys]).write(to: file, options: .atomic)
+}
+
+func names(_ element: AXUIElement) -> [String] {
+    [kAXTitleAttribute, kAXDescriptionAttribute, kAXValueAttribute, kAXPlaceholderValueAttribute]
+        .compactMap { attribute(element, $0) as? String }
+}
+
+func closeWindow(_ app: NSRunningApplication) throws {
+    try press(button("关闭窗口", in: AXUIElementCreateApplication(app.processIdentifier)), "关闭窗口")
+    _ = try wait("launcher exit") { app.isTerminated ? true : nil }
+}
+
+func installedVersion(_ bundle: URL) throws -> String {
+    let plist = try PropertyListSerialization.propertyList(from: Data(contentsOf: bundle.appendingPathComponent("Contents/Info.plist")),
+                                                           format: nil) as? [String: Any]
+    guard let version = plist?["CFBundleShortVersionString"] as? String else { throw CheckFailed("Missing bundle version") }
+    return version
+}
+
+func checkUpdate(bundle: URL, evidence: URL, candidate: URL) throws {
+    guard let directory = ProcessInfo.processInfo.environment["SFMCL_T_DATA_DIR"] else { throw CheckFailed("Missing test profile") }
+    let profile = URL(fileURLWithPath: directory)
+    let version = try installedVersion(candidate)
+    let executable = "Contents/MacOS/SFMCL-T"
+    func digest(_ app: URL) throws -> SHA256.Digest {
+        SHA256.hash(data: try Data(contentsOf: app.appendingPathComponent(executable), options: .mappedIfSafe))
+    }
+    let expected = try digest(candidate)
+    guard try installedVersion(bundle) == "0.0.0", try digest(bundle) != expected else { throw CheckFailed("Invalid older fixture") }
+    let first = try launch(bundle, profile: profile)
+    defer { if !first.isTerminated { first.forceTerminate() } }
+    try press(button("立即更新", in: AXUIElementCreateApplication(first.processIdentifier)), "立即更新")
+    let updates = profile.appendingPathComponent("launcher-updates")
+    let job = try wait("update helper result", timeout: 180) { () throws -> URL? in
+        for folder in (try? FileManager.default.contentsOfDirectory(at: updates, includingPropertiesForKeys: nil)) ?? [] {
+            if let result = try? readObject(folder.appendingPathComponent("result.json")) {
+                guard result["error"] is NSNull else { throw CheckFailed("Update failed: \(String(describing: result["error"]))") }
+                return folder
+            }
+        }
+        return nil
+    }
+    guard first.isTerminated, try installedVersion(bundle) == version, try digest(bundle) == expected else {
+        throw CheckFailed("The installed application does not match the release")
+    }
+    let app = try wait("automatic restart at the original path") {
+        NSRunningApplication.runningApplications(withBundleIdentifier: "com.sfmcl-t.minecraft-launcher").first {
+            $0.processIdentifier != first.processIdentifier && !$0.isTerminated && $0.bundleURL?.resolvingSymlinksInPath().path == bundle.path
+        }
+    }
+    defer { if !app.isTerminated { app.forceTerminate() } }
+    let window = try wait("restarted window") { try visibleWindow(app) }
+    let ax = AXUIElementCreateApplication(app.processIdentifier)
+    let downloads = try wait("downloads sidebar button") {
+        find(ax) { attribute($0, kAXRoleAttribute) as? String == kAXButtonRole && names($0).contains { $0.hasPrefix("下载中心") } }
+    }
+    try press(downloads, "下载中心")
+    _ = try button("更新启动器 v\(version)", in: ax)
+    guard try readObject(profile.appendingPathComponent("settings.json"))["theme"] as? String == "dark" else {
+        throw CheckFailed("Update changed the saved theme")
+    }
+    try screenshot(window, to: evidence.appendingPathComponent("updated.png"))
+    try closeWindow(app)
+    try saveObject(["version": version, "job": job.lastPathComponent, "oldPid": first.processIdentifier,
+                    "restartedPid": app.processIdentifier, "recoveredJob": true, "status": "completed"],
+                   to: evidence.appendingPathComponent("update.json"))
+}
+
+func checkWorld(bundle: URL, evidence: URL, terrain: URL) throws {
+    let files = FileManager.default
+    let work = files.temporaryDirectory.resolvingSymlinksInPath().appendingPathComponent("sfmcl-world-\(UUID())")
+    let profile = work.appendingPathComponent("profile"), root = work.appendingPathComponent("游戏/.minecraft")
+    let version = "1.21.1", player = "WorldTester", world = "SFMCL-Flat"
+    let instance = root.appendingPathComponent("versions/\(version)")
+    let settings = profile.appendingPathComponent("settings.json"), sessions = profile.appendingPathComponent("game-processes")
+    try files.createDirectory(at: profile, withIntermediateDirectories: true)
+    defer {
+        for folder in (try? files.contentsOfDirectory(at: sessions, includingPropertiesForKeys: nil)) ?? [] {
+            _ = files.createFile(atPath: folder.appendingPathComponent("cancel").path, contents: nil)
+        }
+        // The hosted runner discards its temporary directory after all child processes exit.
+    }
+    try files.createDirectory(at: root, withIntermediateDirectories: true)
+    guard let java = ProcessInfo.processInfo.environment["JAVA_HOME"] else { throw CheckFailed("JAVA_HOME is required") }
+    let uuid = "283f95f1b2ed3011acb920354d52f5be"
+    try saveObject(["onboardingVersion": 1, "autoUpdate": false, "gameDirs": [["path": root.path, "name": "Acceptance"]],
+                    "activeDir": root.path, "activePlayer": uuid, "javaPath": java + "/bin/java", "isolation": true,
+                    "autoMemory": false, "memoryMb": 1536, "width": 854, "height": 480,
+                    "minecraftDownloadSource": "official"], to: settings)
+    let players = [["name": player, "uuid": uuid, "online": false, "skin": ""] as [String: Any]]
+    try JSONSerialization.data(withJSONObject: players).write(to: profile.appendingPathComponent("players.json"))
+    let installer = try launch(bundle, profile: profile)
+    defer { if !installer.isTerminated { installer.forceTerminate() } }
+    let ax = AXUIElementCreateApplication(installer.processIdentifier)
+    try press(button("资源中心", in: ax), "资源中心")
+    let search = try wait("Minecraft version search field") { find(ax) { names($0).contains("搜索可安装版本") && attribute($0, kAXRoleAttribute) as? String == kAXTextFieldRole } }
+    AXUIElementSetAttributeValue(search, kAXFocusedAttribute as CFString, kCFBooleanTrue)
+    installer.activate(options: [.activateAllWindows])
+    let characters = Array(version.utf16)
+    for down in [true, false] {
+        let event = CGEvent(keyboardEventSource: nil, virtualKey: 0, keyDown: down)
+        event?.keyboardSetUnicodeString(stringLength: characters.count, unicodeString: characters)
+        event?.postToPid(installer.processIdentifier)
+    }
+    try press(button("查看 Minecraft \(version) 安装配置", in: ax), "open install options")
+    try press(button("开始安装", in: ax), "开始安装")
+    let client = instance.appendingPathComponent("\(version).jar")
+    _ = try wait("finished Minecraft installation", timeout: 1200) {
+        guard files.fileExists(atPath: client.path), files.fileExists(atPath: instance.appendingPathComponent("\(version).json").path) else { return nil as Bool? }
+        return find(ax) { names($0).contains("清理 安装 \(version)") } == nil ? nil : true
+    }
+    let clientHash = Insecure.SHA1.hash(data: try Data(contentsOf: client, options: .mappedIfSafe)).map { String(format: "%02x", $0) }.joined()
+    guard clientHash == "30c73b1c5da787909b2f73340419fdf13b9def88" else { throw CheckFailed("Unexpected Minecraft client") }
+    try closeWindow(installer)
+    var saved = try readObject(settings)
+    saved["activeVersion"] = version
+    saved["quickPlayEnabled"] = true
+    saved["quickPlayWorld"] = world
+    try saveObject(saved, to: settings)
+    let save = instance.appendingPathComponent("saves/\(world)")
+    try files.createDirectory(at: save, withIntermediateDirectories: true)
+    try files.copyItem(at: terrain, to: save.appendingPathComponent("level.dat"))
+    try "version:3955\nlang:en_us\nrenderDistance:2\nsimulationDistance:5\nmaxFps:15\ngraphicsMode:0\ntutorialStep:none\nonboardAccessibility:false\n".write(to: instance.appendingPathComponent("options.txt"), atomically: true, encoding: .utf8)
+    let first = try launch(bundle, profile: profile)
+    defer { if !first.isTerminated { first.forceTerminate() } }
+    let view = AXUIElementCreateApplication(first.processIdentifier)
+    let dock = try wait("game launch region") { find(view) { names($0).contains("游戏启动区") } }
+    let play = try wait("launch selected game") { find(in: [dock]) { attribute($0, kAXRoleAttribute) as? String == kAXButtonRole && names($0).contains("开始游戏") } }
+    try press(play, "开始游戏")
+    let stateFile = try wait("player joining the integrated server", timeout: 600) { () throws -> URL? in
+        for folder in (try? files.contentsOfDirectory(at: sessions, includingPropertiesForKeys: nil)) ?? [] {
+            let file = folder.appendingPathComponent("state.json")
+            guard let state = try? readObject(file) else { continue }
+            if let snap = state["snapshot"] as? [String: Any], snap["status"] as? String == "failed" { throw CheckFailed("Game failed: \(String(describing: snap["error"]))") }
+            if let log = state["log_path"] as? String, let text = try? String(contentsOfFile: log, encoding: .utf8),
+               text.contains("\(player) joined the game") && text.contains("logged in with entity id") { return file }
+        }
+        return nil
+    }
+    let before = try readObject(stateFile)
+    guard let game = before["game"] as? NSDictionary, let host = before["host"] as? NSDictionary,
+          let gamePid = game["pid"] as? Int32, let hostPid = host["pid"] as? Int32 else { throw CheckFailed("Missing game identities") }
+    try closeWindow(first)
+    guard kill(gamePid, 0) == 0, kill(hostPid, 0) == 0 else { throw CheckFailed("Game exited with the launcher") }
+    let second = try launch(bundle, profile: profile)
+    defer { if !second.isTerminated { second.forceTerminate() } }
+    let stop = try button("结束游戏", in: AXUIElementCreateApplication(second.processIdentifier))
+    let after = try readObject(stateFile)
+    guard game.isEqual(after["game"]), host.isEqual(after["host"]), kill(gamePid, 0) == 0, kill(hostPid, 0) == 0 else { throw CheckFailed("Recovered different game processes") }
+    try press(stop, "结束游戏")
+    _ = try wait("recovered game and host to exit", timeout: 60) { kill(gamePid, 0) != 0 && kill(hostPid, 0) != 0 ? true : nil }
+    try closeWindow(second)
+    try saveObject(["version": version, "clientSHA1": clientHash, "world": world, "player": player,
+                    "firstLauncher": first.processIdentifier, "secondLauncher": second.processIdentifier,
+                    "gamePid": gamePid, "hostPid": hostPid, "sameGameAndHost": true, "cancelled": true],
+                   to: evidence.appendingPathComponent("game-world.json"))
+    try files.removeItem(at: work)
+}
+
 func check() throws {
     let args = Array(CommandLine.arguments.dropFirst())
-    guard args.count == 2 || (args.count == 3 && args[2] == "--require-accessibility") else {
-        throw CheckFailed("Usage: check-macos-desktop.swift <installed.app> <evidence-directory> [--require-accessibility]")
+    let extended = args.count == 4 && ["--update", "--game-world"].contains(args[2])
+    guard args.count == 2 || (args.count == 3 && args[2] == "--require-accessibility") || extended else {
+        throw CheckFailed("Expected an installed app, evidence directory, and optionally --require-accessibility, --update <candidate.app> or --game-world <level.dat>")
     }
     let files = FileManager.default
     let bundle = URL(fileURLWithPath: args[0]).resolvingSymlinksInPath()
     let evidence = URL(fileURLWithPath: args[1], isDirectory: true)
     try files.createDirectory(at: evidence, withIntermediateDirectories: true)
+    if extended {
+        guard AXIsProcessTrusted() else { throw CheckFailed("Accessibility access is required") }
+        let input = URL(fileURLWithPath: args[3])
+        if args[2] == "--update" { try checkUpdate(bundle: bundle, evidence: evidence, candidate: input) }
+        else { try checkWorld(bundle: bundle, evidence: evidence, terrain: input) }
+        return
+    }
     let scratch = files.temporaryDirectory.resolvingSymlinksInPath().appendingPathComponent("sfmcl desktop \(UUID())")
     try files.createDirectory(at: scratch, withIntermediateDirectories: false)
     defer { try? files.removeItem(at: scratch) }

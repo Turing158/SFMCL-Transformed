@@ -1,0 +1,105 @@
+name: Installed package acceptance
+run-name: ${{ inputs.check }} / ${{ inputs.target }} / package run ${{ inputs.package_run }}
+
+on:
+  workflow_dispatch:
+    inputs:
+      target:
+        type: choice
+        options: [macos-x64, macos-arm64, linux-x64, linux-arm64]
+        required: true
+      check:
+        type: choice
+        options: [update, game, credentials]
+        required: true
+      package_run:
+        description: Native desktop run that produced the package
+        required: true
+      sha256:
+        description: SHA-256 of the package in the release directory
+        required: true
+
+permissions:
+  actions: read
+  contents: read
+
+jobs:
+  verify:
+    runs-on: ${{ fromJSON('{"macos-x64":"macos-15-intel","macos-arm64":"macos-15","linux-x64":"ubuntu-24.04","linux-arm64":"ubuntu-24.04-arm"}')[inputs.target] }}
+    timeout-minutes: 75
+    defaults:
+      run:
+        shell: bash
+    env:
+      TARGET: ${{ inputs.target }}
+      CHECK: ${{ inputs.check }}
+      DIGEST: ${{ inputs.sha256 }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ github.token }}
+          run-id: ${{ inputs.package_run }}
+          name: SFMCL-T-${{ inputs.target }}
+          path: ${{ runner.temp }}/archive
+      - name: Verify the exact release bytes
+        run: |
+          set -euo pipefail
+          os=${TARGET%-*}
+          arch=${TARGET#*-}
+          if [[ "$os" != macos && "$CHECK" != update ]]; then echo "This check requires macOS"; exit 2; fi
+          [[ "$DIGEST" =~ ^[[:xdigit:]]{64}$ ]]
+          version=$(node -p "require('./SFMCL-T/src-tauri/tauri.conf.json').version")
+          extension=deb
+          if [[ "$os" == macos ]]; then extension=dmg; fi
+          name="SFMCL-T_v${version}_${os}_${arch}.$extension"
+          mkdir -p release "$RUNNER_TEMP/evidence"
+          for file in "$name" "$name.sha256"; do
+            tar -xOf "$RUNNER_TEMP/archive/SFMCL-T-$TARGET.tar" "$file" > "release/$file"
+          done
+          printf '%s  %s\n' "$DIGEST" "$name" | (cd release && shasum -a 256 -c -)
+          bash SFMCL-T/scripts/check-native-bundles.sh "$arch" "$RUNNER_TEMP/Applications"
+          echo "PACKAGE=$GITHUB_WORKSPACE/release/$name" >> "$GITHUB_ENV"
+          echo "VERSION=$version" >> "$GITHUB_ENV"
+          shasum -a 256 "release/$name" | tee "$RUNNER_TEMP/evidence/package.sha256"
+      - name: Install Linux build and desktop dependencies
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y build-essential pkg-config libwebkit2gtk-4.1-dev libayatana-appindicator3-dev \
+            librsvg2-dev libssl-dev libdbus-1-dev libxdo-dev webkit2gtk-driver policykit-1 dbus-x11 xvfb xauth openbox xdotool
+      - name: Prepare Rust
+        if: inputs.check != 'game'
+        run: rustup update stable && rustup default stable
+      - name: Exercise the installed credential CLI and the system keychain
+        if: inputs.check == 'credentials'
+        working-directory: SFMCL-T
+        run: |
+          export SFMCL_TEST_LAUNCHER="$RUNNER_TEMP/Applications/SFMCL-T.app/Contents/MacOS/SFMCL-T"
+          bash scripts/check-native-credentials.sh 2>&1 | tee "$RUNNER_TEMP/evidence/keychain.log"
+      - uses: actions/setup-java@v4
+        if: inputs.check == 'game'
+        with:
+          distribution: temurin
+          java-version: '21'
+          architecture: ${{ endsWith(inputs.target, '-arm64') && 'aarch64' || 'x64' }}
+      - name: Install Minecraft, enter a world and recover the game
+        if: inputs.check == 'game'
+        run: |
+          node --input-type=module -e "import {writeFileSync} from 'node:fs'; import {flatWorld} from './SFMCL-T/scripts/fixtures/flat-world.mjs'; writeFileSync(process.argv[1], flatWorld('SFMCL-Flat', '1.21.1'))" "$RUNNER_TEMP/world.dat"
+          xcrun swift SFMCL-T/scripts/check-macos-desktop.swift "$RUNNER_TEMP/Applications/SFMCL-T.app" \
+            "$RUNNER_TEMP/evidence" --game-world "$RUNNER_TEMP/world.dat"
+      - name: Upgrade through the installed launcher's update dialog
+        if: inputs.check == 'update'
+        run: bash SFMCL-T/scripts/check-native-update.sh
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: acceptance-${{ inputs.check }}-${{ inputs.target }}
+          path: ${{ runner.temp }}/evidence
+          if-no-files-found: warn
