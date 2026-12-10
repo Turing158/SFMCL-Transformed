@@ -157,11 +157,12 @@ try {
           }
           return { width: copy.width, height: copy.height, opaque, colors: colors.size };
         }, selector);
-        const skinPixels = await waitUntil('painted local skin', async () => {
+        // The fallback canvas mounts before its skin image finishes decoding.
+        const waitForPaintedSkin = label => waitUntil(label, async () => {
           const p = await pixels('.players-figure canvas.skin-body');
           return p?.opaque > 100 && p.colors > 4 && p;
         });
-        report.skin2d = skinPixels;
+        report.skin2d = await waitForPaintedSkin('painted local skin');
         console.log('Native local skin painted');
         report.checks.push('Local skin imported through IPC and painted by WebKitGTK');
         await view.screenshot(path.join(evidence, 'skin-front.png'));
@@ -187,7 +188,7 @@ try {
           report.checks.push('3D skin paints using a real WebGL context');
         } else {
           assert.equal(report.previewStatus, 'failed');
-          assert.ok((await pixels('.players-figure canvas.skin-body'))?.opaque > 100);
+          await waitForPaintedSkin('painted skin when WebGL is unavailable');
           report.checks.push('Unavailable WebGL preserves the painted 2D fallback');
         }
         await view.screenshot(path.join(evidence, 'skin-3d.png'));
@@ -208,7 +209,7 @@ try {
         }
         await waitUntil('2D fallback and retry', () => view.evaluate(() =>
           document.querySelector('.players-figure')?.dataset.previewStatus === 'failed' && !!document.querySelector('.players-preview-status button')));
-        assert.ok((await pixels('.players-figure canvas.skin-body'))?.opaque > 100);
+        report.fallback2d = await waitForPaintedSkin('painted skin after WebGL failure');
         await view.screenshot(path.join(evidence, 'skin-fallback.png'));
         await view.evaluate(() => {
           HTMLCanvasElement.prototype.getContext = window.__nativeGetContext;

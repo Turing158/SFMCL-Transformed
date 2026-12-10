@@ -55,8 +55,10 @@ try {
   await withWebview(binary, work, env, async view => {
     report.startupRetried = await waitForLauncher(view);
     report.applicationVersion = (await view.evaluate(() => window.__TAURI_INTERNALS__.invoke('request', { operation: 'bootstrap', payload: {} }))).version;
-    const { stdout } = await run('pgrep', ['-x', 'SFMCL-T']);
-    for (const pid of stdout.trim().split('\n')) {
+    const { stdout } = await run('xdotool', ['search', '--onlyvisible', '--name', '^SFMCL-T ·']);
+    for (const window of stdout.trim().split('\n')) {
+      const owner = await run('xdotool', ['getwindowpid', window]);
+      const pid = owner.stdout.trim();
       const vars = (await readFile(`/proc/${pid}/environ`, 'utf8').catch(() => '')).split('\0');
       if (!vars.includes(`SFMCL_T_DATA_DIR=${profile}`)) continue;
       mountedExecutable = await realpath(`/proc/${pid}/exe`);
@@ -66,6 +68,8 @@ try {
         assert.ok(vars.includes(`APPIMAGE=${binary}`));
         report.filesystem = (await run('findmnt', ['-n', '-o', 'FSTYPE', '--target', mountedExecutable])).stdout.trim();
         assert.match(report.filesystem, /^fuse/);
+      } else {
+        assert.equal(mountedExecutable, binary);
       }
       break;
     }
