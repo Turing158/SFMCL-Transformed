@@ -198,7 +198,7 @@ func checkWorld(bundle: URL, evidence: URL, terrain: URL) throws {
     }
     try files.createDirectory(at: root, withIntermediateDirectories: true)
     guard let java = ProcessInfo.processInfo.environment["JAVA_HOME"] else { throw CheckFailed("JAVA_HOME is required") }
-    let uuid = "283f95f1b2ed3011acb920354d52f5be"
+    let uuid = "c525e329c5fd361bb5c771a763094157" // OfflinePlayer:WorldTester
     try saveObject(["onboardingVersion": 1, "autoUpdate": false, "gameDirs": [["path": root.path, "name": "Acceptance"]],
                     "activeDir": root.path, "activePlayer": uuid, "javaPath": java + "/bin/java", "isolation": true,
                     "autoMemory": false, "memoryMb": 1536, "width": 854, "height": 480,

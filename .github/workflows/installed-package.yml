@@ -10,7 +10,7 @@ on:
         required: true
       check:
         type: choice
-        options: [update, game, credentials]
+        options: [distribution, credentials, game, update]
         required: true
       package_run:
         description: Native desktop run that produced the package
@@ -74,8 +74,26 @@ jobs:
           sudo apt-get install -y build-essential pkg-config libwebkit2gtk-4.1-dev libayatana-appindicator3-dev \
             librsvg2-dev libssl-dev libdbus-1-dev libxdo-dev webkit2gtk-driver policykit-1 dbus-x11 xvfb xauth openbox xdotool
       - name: Prepare Rust
-        if: inputs.check != 'game'
+        if: inputs.check == 'update' || inputs.check == 'credentials'
         run: rustup update stable && rustup default stable
+      - name: Inspect the downloaded DMG and installed app under Gatekeeper
+        if: inputs.check == 'distribution'
+        env:
+          APPLE_TEAM_ID: ${{ vars.APPLE_TEAM_ID }}
+        run: |
+          set -euo pipefail
+          exec > >(tee "$RUNNER_TEMP/evidence/gatekeeper.log") 2>&1
+          app="$RUNNER_TEMP/Applications/SFMCL-T.app"
+          status=0
+          for item in "$PACKAGE" "$app"; do
+            echo "Inspecting $item"
+            codesign --display --verbose=4 "$item" || status=1
+            xcrun stapler validate "$item" || status=1
+          done
+          spctl --assess --type open --context context:primary-signature --verbose=4 "$PACKAGE" || status=1
+          spctl --assess --type execute --verbose=4 "$app" || status=1
+          if (( status != 0 )); then exit "$status"; fi
+          bash SFMCL-T/scripts/check-native-bundles.sh "${TARGET#*-}" "" --distribution
       - name: Exercise the installed credential CLI and the system keychain
         if: inputs.check == 'credentials'
         working-directory: SFMCL-T

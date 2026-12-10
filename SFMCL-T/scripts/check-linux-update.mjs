@@ -68,6 +68,7 @@ await withWebview(executable, directory, process.env, async view => {
 await withWebview(executable, directory, process.env, async view => {
   await waitForLauncher(view);
   const state = await view.evaluate(() => window.__TAURI_INTERNALS__.invoke('request', { operation: 'bootstrap', payload: {} }));
+  assert.equal(state.version, version);
   assert.equal(state.settings.theme, 'dark');
   const { jobs } = await view.evaluate(() => window.__TAURI_INTERNALS__.invoke('request', { operation: 'tasks', payload: {} }));
   const job = jobs.find(item => item.id === report.job);
