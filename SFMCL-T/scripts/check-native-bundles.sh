@@ -95,6 +95,9 @@ else
   test "$(lipo -archs "$app/MacOS/$binary")" = "$mac_cpu"
   test -s "$app/Resources/$(plutil -extract CFBundleIconFile raw "$plist")"
   verify_resources "$app/Resources/resources"
+  if [[ $arch == arm64 ]]; then
+    codesign --verify --deep --strict --verbose=2 "$work/mount/$product.app"
+  fi
   if [[ ${3:-} == --distribution ]]; then
     [[ ${APPLE_TEAM_ID:-} =~ ^[A-Z0-9]{10}$ ]] || { echo "Expected the Developer ID team ID" >&2; exit 1; }
     requirement="anchor apple generic and certificate 1[field.1.2.840.113635.100.6.2.6] exists and certificate leaf[field.1.2.840.113635.100.6.1.13] exists and certificate leaf[subject.OU] = \"$APPLE_TEAM_ID\""

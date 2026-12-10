@@ -145,8 +145,16 @@ export async function buildNative(options, project, release, exec = run) {
     const packages = outputs(config, options, target);
     const before = await Promise.all(packages.map(pkg => fingerprint(pkg.source)));
     const cli = join(project, 'node_modules', '@tauri-apps', 'cli', 'tauri.js');
+    const env = { ...process.env, CARGO_TARGET_DIR: target };
+    if (options.platform === 'darwin' && options.arch === 'arm64' && !env.APPLE_CERTIFICATE && !env.APPLE_SIGNING_IDENTITY) {
+      // The ARM64 linker's ad-hoc executable signature does not seal the app's resources.
+      // Let Tauri sign the complete bundle while preserving any configured release identity.
+      const macPath = join(project, 'src-tauri', 'tauri.macos.conf.json');
+      const mac = await fileInfo(macPath) ? JSON.parse(await readFile(macPath, 'utf8')) : {};
+      env.APPLE_SIGNING_IDENTITY = mac.bundle?.macOS?.signingIdentity ?? config.bundle?.macOS?.signingIdentity ?? '-';
+    }
     exec(process.execPath, [cli, 'build', '--ci', '--target', options.triple, '--bundles', options.formats.join(','), '--', '--locked'], {
-      cwd: project, env: { ...process.env, CARGO_TARGET_DIR: target },
+      cwd: project, env,
     });
     for (const [i, pkg] of packages.entries()) {
       const after = await fingerprint(pkg.source);

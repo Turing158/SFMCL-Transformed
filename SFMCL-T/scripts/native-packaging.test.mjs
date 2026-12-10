@@ -46,6 +46,9 @@ function fixture(t, [platform, arch, triple, suffixes]) {
         '--target', triple, '--bundles', selected.formats.join(','), '--', '--locked',
       ]);
       assert.equal(settings.env.CARGO_TARGET_DIR, target);
+      if (platform === 'darwin' && arch === 'arm64' && !process.env.APPLE_CERTIFICATE) {
+        assert.equal(settings.env.APPLE_SIGNING_IDENTITY, process.env.APPLE_SIGNING_IDENTITY || '-');
+      }
       writeBundles();
     });
   }
