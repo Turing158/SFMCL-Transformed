@@ -142,6 +142,25 @@ func accessibleText(_ element: AXUIElement) -> [String] {
     return result
 }
 
+func gameWindows(_ pid: Int32) -> [[String: Any]] {
+    let windows = CGWindowListCopyWindowInfo([.optionOnScreenOnly, .excludeDesktopElements], kCGNullWindowID) as? [[String: Any]] ?? []
+    return windows.filter { window in
+        let owner = window[kCGWindowOwnerName as String] as? String ?? ""
+        // GLFW can display its error in a separate osascript dialog.
+        return window[kCGWindowLayer as String] as? Int == 0 &&
+            (window[kCGWindowOwnerPID as String] as? Int32 == pid || owner.lowercased() == "osascript")
+    }
+}
+
+func gameWindowText(_ windows: [[String: Any]]) -> [String] {
+    let pids = Set(windows.compactMap { $0[kCGWindowOwnerPID as String] as? Int32 })
+    return pids.flatMap { pid in
+        let ax = AXUIElementCreateApplication(pid)
+        AXUIElementSetMessagingTimeout(ax, 1)
+        return (attribute(ax, kAXWindowsAttribute) as? [AXUIElement] ?? []).flatMap(accessibleText)
+    }
+}
+
 func closeWindow(_ app: NSRunningApplication) throws {
     try press(button("关闭窗口", in: AXUIElementCreateApplication(app.processIdentifier)), "关闭窗口")
     _ = try wait("launcher exit") { app.isTerminated ? true : nil }
@@ -271,7 +290,8 @@ func checkWorld(bundle: URL, evidence: URL, terrain: URL) throws {
     defer { if !first.isTerminated { first.forceTerminate() } }
     let view = AXUIElementCreateApplication(first.processIdentifier)
     let dock = try wait("game launch region") { find(view) { names($0).contains("游戏启动区") } }
-    var launchStates = [[String]]()
+    var launchStates = [[String]](), renderDiagnostic = [String]()
+    var observedGame: Int32?
     let crash = profile.appendingPathComponent("crash-analysis")
     func children(_ folder: URL) -> [URL] {
         (try? files.contentsOfDirectory(at: folder, includingPropertiesForKeys: nil)) ?? []
@@ -294,10 +314,36 @@ func checkWorld(bundle: URL, evidence: URL, terrain: URL) throws {
             let reports = children(crash).compactMap { try? readObject($0.appendingPathComponent("report.json")) }
             let reportLog = children(crash).compactMap { try? String(contentsOf: $0.appendingPathComponent("evidence.log"), encoding: .utf8) }
             let window = attribute(view, kAXWindowsAttribute) as? [AXUIElement] ?? []
+            if let pid = observedGame {
+                let visible = gameWindows(pid)
+                for (index, item) in visible.prefix(3).enumerated() {
+                    try? screenshot(item, to: evidence.appendingPathComponent("game-window-\(index).png"))
+                }
+                renderDiagnostic += gameWindowText(visible)
+                // The VM can be alive while a native graphics dialog blocks its render thread.
+                let stack = work.appendingPathComponent("jvm-threads.txt")
+                let task = Process()
+                task.executableURL = URL(fileURLWithPath: java + "/bin/jcmd")
+                task.arguments = [String(pid), "Thread.print"]
+                if files.createFile(atPath: stack.path, contents: nil), let output = try? FileHandle(forWritingTo: stack) {
+                    task.standardOutput = output
+                    task.standardError = FileHandle.nullDevice
+                    if (try? task.run()) != nil {
+                        _ = try? wait("JVM thread sample", timeout: 12) { task.isRunning ? nil : true }
+                        if task.isRunning { task.terminate() }
+                    }
+                    try? output.close()
+                    let sample = (try? String(contentsOf: stack, encoding: .utf8)) ?? ""
+                    for block in sample.components(separatedBy: "\n\n") where block.contains("\"Render thread\"") {
+                        renderDiagnostic += diagnosticLines(block.components(separatedBy: .newlines).prefix(18).map { $0 })
+                    }
+                }
+            }
             try? saveObject(["launchDock": launchStates, "visibleText": window.flatMap(accessibleText),
                              "sessionCount": states.count, "sessions": states.compactMap { $0["snapshot"] as? [String: Any] }.map(snapshotDetails),
                              "crashReports": reports.map(snapshotDetails), "crashLog": diagnosticLines(reportLog),
-                             "gameLogTail": diagnosticLines(entries), "javaExecutable": files.isExecutableFile(atPath: java + "/bin/java")],
+                             "gameLogTail": diagnosticLines(entries), "gameWindowAndRenderThread": renderDiagnostic,
+                             "javaExecutable": files.isExecutableFile(atPath: java + "/bin/java")],
                             to: evidence.appendingPathComponent("game-diagnostics.json"))
             if let visible = try? visibleWindow(first) {
                 try? screenshot(visible, to: evidence.appendingPathComponent("launcher-failure.png"))
@@ -328,6 +374,14 @@ func checkWorld(bundle: URL, evidence: URL, terrain: URL) throws {
         for folder in folders {
             let file = folder.appendingPathComponent("state.json")
             guard let state = try? readObject(file) else { continue }
+            if let identity = state["game"] as? [String: Any], let pid = identity["pid"] as? Int32 {
+                observedGame = pid
+                let dialogs = gameWindowText(gameWindows(pid))
+                if dialogs.contains(where: { $0.localizedCaseInsensitiveContains("GLFW error") }) {
+                    renderDiagnostic = dialogs
+                    throw CheckFailed("Minecraft displayed a GLFW error")
+                }
+            }
             if let snap = state["snapshot"] as? [String: Any], let status = snap["status"] as? String,
                ["failed", "completed", "cancelled"].contains(status) { throw CheckFailed("Game stopped before joining the world: \(status)") }
             if let log = state["log_path"] as? String, let text = try? String(contentsOfFile: log, encoding: .utf8),
