@@ -71,6 +71,15 @@ pub fn resolve_directory(
         return absolute_path(&path);
     }
     let path = crate::brand::data_directory(default, override_path);
+    // Foundation can return /var/folders even after resolving symlinks. Only
+    // normalize the system-owned alias; still inspect every user path component.
+    #[cfg(target_os = "macos")]
+    let path = match path.strip_prefix("/var") {
+        Ok(rest) if fs::read_link("/var").is_ok_and(|p| {
+            p == Path::new("private/var") || p == Path::new("/private/var")
+        }) => Path::new("/private/var").join(rest),
+        _ => path,
+    };
     reject_links(&path)?;
     fs::create_dir_all(&path).context("无法创建本地数据目录")?;
     absolute_path(&path)
