@@ -190,11 +190,15 @@ func checkWorld(bundle: URL, evidence: URL, terrain: URL) throws {
     let instance = root.appendingPathComponent("versions/\(version)")
     let settings = profile.appendingPathComponent("settings.json"), sessions = profile.appendingPathComponent("game-processes")
     try files.createDirectory(at: profile, withIntermediateDirectories: true)
+    var completed = false
     defer {
-        for folder in (try? files.contentsOfDirectory(at: sessions, includingPropertiesForKeys: nil)) ?? [] {
-            _ = files.createFile(atPath: folder.appendingPathComponent("cancel").path, contents: nil)
+        if completed {
+            try? files.removeItem(at: work)
+        } else {
+            for folder in (try? files.contentsOfDirectory(at: sessions, includingPropertiesForKeys: nil)) ?? [] {
+                _ = files.createFile(atPath: folder.appendingPathComponent("cancel").path, contents: nil)
+            }
         }
-        // The hosted runner discards its temporary directory after all child processes exit.
     }
     try files.createDirectory(at: root, withIntermediateDirectories: true)
     guard let java = ProcessInfo.processInfo.environment["JAVA_HOME"] else { throw CheckFailed("JAVA_HOME is required") }
@@ -227,12 +231,17 @@ func checkWorld(bundle: URL, evidence: URL, terrain: URL) throws {
     }
     let clientHash = Insecure.SHA1.hash(data: try Data(contentsOf: client, options: .mappedIfSafe)).map { String(format: "%02x", $0) }.joined()
     guard clientHash == "30c73b1c5da787909b2f73340419fdf13b9def88" else { throw CheckFailed("Unexpected Minecraft client") }
+    try saveObject(["stage": "installed", "version": version, "clientSHA1": clientHash], to: evidence.appendingPathComponent("game-world.json"))
     try closeWindow(installer)
     var saved = try readObject(settings)
     saved["activeVersion"] = version
-    saved["quickPlayEnabled"] = true
-    saved["quickPlayWorld"] = world
     try saveObject(saved, to: settings)
+    // World selection belongs to the instance, including when Java and memory follow global settings.
+    let options = instance.appendingPathComponent(".tmcl")
+    try files.createDirectory(at: options, withIntermediateDirectories: true)
+    try saveObject(["useGlobal": false, "independentGroups": ["world": true],
+                    "settings": ["quickPlayEnabled": true, "quickPlayWorld": world]],
+                   to: options.appendingPathComponent("settings.json"))
     let save = instance.appendingPathComponent("saves/\(world)")
     try files.createDirectory(at: save, withIntermediateDirectories: true)
     try files.copyItem(at: terrain, to: save.appendingPathComponent("level.dat"))
@@ -243,6 +252,15 @@ func checkWorld(bundle: URL, evidence: URL, terrain: URL) throws {
     let dock = try wait("game launch region") { find(view) { names($0).contains("游戏启动区") } }
     let play = try wait("launch selected game") { find(in: [dock]) { attribute($0, kAXRoleAttribute) as? String == kAXButtonRole && names($0).contains("开始游戏") } }
     try press(play, "开始游戏")
+    defer {
+        let log = instance.appendingPathComponent("logs/latest.log")
+        if let bytes = try? Data(contentsOf: log) {
+            let markers = String(decoding: bytes, as: UTF8.self).components(separatedBy: .newlines).filter {
+                $0.contains("joined the game") || $0.contains("logged in with entity id") || $0.contains("Starting integrated minecraft server")
+            }
+            try? markers.joined(separator: "\n").write(to: evidence.appendingPathComponent("world.log"), atomically: true, encoding: .utf8)
+        }
+    }
     let stateFile = try wait("player joining the integrated server", timeout: 600) { () throws -> URL? in
         for folder in (try? files.contentsOfDirectory(at: sessions, includingPropertiesForKeys: nil)) ?? [] {
             let file = folder.appendingPathComponent("state.json")
@@ -256,6 +274,11 @@ func checkWorld(bundle: URL, evidence: URL, terrain: URL) throws {
     let before = try readObject(stateFile)
     guard let game = before["game"] as? NSDictionary, let host = before["host"] as? NSDictionary,
           let gamePid = game["pid"] as? Int32, let hostPid = host["pid"] as? Int32 else { throw CheckFailed("Missing game identities") }
+    try saveObject(["stage": "world joined", "version": version, "clientSHA1": clientHash,
+                    "gamePid": gamePid, "hostPid": hostPid], to: evidence.appendingPathComponent("game-world.json"))
+    if files.fileExists(atPath: save.appendingPathComponent("icon.png").path) {
+        try files.copyItem(at: save.appendingPathComponent("icon.png"), to: evidence.appendingPathComponent("world.png"))
+    }
     try closeWindow(first)
     guard kill(gamePid, 0) == 0, kill(hostPid, 0) == 0 else { throw CheckFailed("Game exited with the launcher") }
     let second = try launch(bundle, profile: profile)
@@ -270,7 +293,7 @@ func checkWorld(bundle: URL, evidence: URL, terrain: URL) throws {
                     "firstLauncher": first.processIdentifier, "secondLauncher": second.processIdentifier,
                     "gamePid": gamePid, "hostPid": hostPid, "sameGameAndHost": true, "cancelled": true],
                    to: evidence.appendingPathComponent("game-world.json"))
-    try files.removeItem(at: work)
+    completed = true
 }
 
 func check() throws {
