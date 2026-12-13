@@ -70,37 +70,17 @@ export function usePlayerViewTransition() {
       return;
     }
 
-    // Reduced motion fades the regions in place. Older WebView2 runtimes
-    // otherwise animate the same two regions with FLIP.
-    const before = new Map(
-      Array.from(
-        element.querySelectorAll<HTMLElement>(layoutTargets),
-        (node) => [node, node.getBoundingClientRect()] as const,
-      ),
-    );
+    // Both columns stay in place. Fade when card snapshots are unavailable.
     animations.current.forEach((animation) => animation.cancel());
     commit();
-    animations.current = Array.from(before, ([node, first]) => {
-      const last = node.getBoundingClientRect();
-      if (!first.width || !first.height || !last.width || !last.height)
-        return null;
-      if (reduced)
-        return animateInterface(node, [{ opacity: 0.65 }, { opacity: 1 }], {
+    animations.current = Array.from(
+      element.querySelectorAll<HTMLElement>(layoutTargets),
+      (node) =>
+        animateInterface(node, [{ opacity: 0.65 }, { opacity: 1 }], {
           duration,
           easing,
-        });
-      return animateInterface(
-        node,
-        [
-          {
-            transformOrigin: "top left",
-            transform: `translate(${first.left - last.left}px, ${first.top - last.top}px) scale(${first.width / last.width}, ${first.height / last.height})`,
-          },
-          { transformOrigin: "top left", transform: "none" },
-        ],
-        { duration, easing },
-      );
-    }).filter((animation): animation is Animation => animation !== null);
+        }),
+    );
   }, []);
 
   return { root, animateView };

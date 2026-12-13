@@ -58,14 +58,14 @@ try {
             });
             return ["preview", "collection"].map((part) => {
               if (fallback) {
-                const rect = document
-                  .querySelector(
-                    part === "preview"
-                      ? ".player-preview"
-                      : ".players-collection",
-                  )
-                  .getBoundingClientRect();
+                const element = document.querySelector(
+                  part === "preview"
+                    ? ".player-preview"
+                    : ".players-collection",
+                );
+                const rect = element.getBoundingClientRect();
                 return {
+                  opacity: parseFloat(getComputedStyle(element).opacity),
                   width: rect.width,
                   height: rect.height,
                   x: rect.x,
@@ -92,20 +92,19 @@ try {
         }, fallback);
         expect(motion.count).toBeGreaterThanOrEqual(2);
         for (let part = 0; part < 2; part++) {
-          let changing = 0;
           for (const property of ["width", "height", "x", "y"]) {
             const first = motion.start[part][property];
-            const last = motion.end[part][property];
-            if (Math.abs(first - last) <= 1) continue;
-            changing++;
-            expect(motion.middle[part][property]).toBeGreaterThan(
-              Math.min(first, last),
+            expect(motion.middle[part][property]).toBeCloseTo(first, 0);
+            expect(motion.end[part][property]).toBeCloseTo(first, 0);
+          }
+          if (fallback) {
+            expect(motion.start[part].opacity).toBeLessThan(
+              motion.middle[part].opacity,
             );
-            expect(motion.middle[part][property]).toBeLessThan(
-              Math.max(first, last),
+            expect(motion.middle[part].opacity).toBeLessThan(
+              motion.end[part].opacity,
             );
           }
-          expect(changing).toBeGreaterThan(0);
         }
         const mode = fallback ? "fallback" : "native";
         await page.screenshot({
@@ -177,7 +176,7 @@ try {
     JSON.stringify({ results, errors }, null, 2),
   );
   console.log(
-    `PASS ${results.length} animated layouts: both directions at 1440/768/375px, native and fallback; rapid toggles, page exit, preserved selection and always-on motion.`,
+    `PASS ${results.length} stable two-column transitions: both directions at 1440/768/375px, native and fallback; rapid toggles, page exit, preserved selection and always-on motion.`,
   );
 } finally {
   await browser.close();

@@ -67,7 +67,21 @@ const expectLoginFits = async (context) => {
           const content = el.querySelector(".players-login-content");
           const collection = el.querySelector(".players-collection");
           const bounds = content.getBoundingClientRect();
+          const preview = el
+            .querySelector(".player-preview")
+            .getBoundingClientRect();
+          const panel = collection.getBoundingClientRect();
+          const heading = collection
+            .querySelector(".players-collection-heading")
+            .getBoundingClientRect();
+          const top = heading.height ? heading.top : bounds.top;
           const overflow = [
+            42 - preview.height,
+            42 - bounds.height,
+            preview.right - panel.left,
+            Math.abs(bounds.left - panel.left - (panel.right - bounds.right)),
+            Math.abs(top - panel.top - (panel.bottom - bounds.bottom)),
+            collection.scrollWidth - collection.clientWidth,
             content.scrollHeight - content.clientHeight,
             content.scrollWidth - content.clientWidth,
             collection.scrollHeight - collection.clientHeight,
@@ -141,7 +155,7 @@ try {
   await expect(ui.locator(".players-identity h2")).toHaveText("Alex");
   await expect(ui.locator("[data-player-login-trigger]")).toBeFocused();
   check(
-    "Offline child route, live name, validation, inline API errors and preserved selected player / gallery view",
+    "Offline child route, live name, validation, inline API errors and preserved selection and card view",
   );
 
   await enter("offline");
@@ -155,7 +169,7 @@ try {
   ).toHaveAttribute("aria-pressed", "true");
   await expect(ui.locator("[data-player-login-trigger]")).toBeFocused();
   check(
-    "Offline creation automatically returns to the saved list view with the new character selected",
+    "Offline creation automatically returns to the saved card view with the new character selected",
   );
 
   await enter("offline");
@@ -299,7 +313,7 @@ try {
   await expect(ui.locator("[data-player-login-trigger]")).toBeFocused();
   expect(await count("jobs.cancel")).toBe(completedCancels);
   check(
-    "Microsoft steps update from the real job; completion returns to the saved list view with the account selected, without cancelling the completed job",
+    "Microsoft steps update from the real job; completion returns to the saved card view with the account selected, without cancelling the completed job",
   );
 
   await enter("microsoft");
@@ -474,38 +488,6 @@ try {
           expect(fit.horizontal).toBeLessThanOrEqual(1);
           expect(fit.page).toBeLessThanOrEqual(1);
           expect(fit.body).toBeLessThanOrEqual(1);
-          const layout = await ui.evaluate((el) => {
-            const style = getComputedStyle(el);
-            const width =
-              el.clientWidth -
-              parseFloat(style.paddingLeft) -
-              parseFloat(style.paddingRight);
-            const preview = el
-              .querySelector(".player-preview")
-              .getBoundingClientRect();
-            const collection = el
-              .querySelector(".players-collection")
-              .getBoundingClientRect();
-            return {
-              stacked:
-                collection.top >= preview.bottom - 1 &&
-                Math.abs(collection.left - preview.left) < 1,
-              beside:
-                collection.left >= preview.right - 1 &&
-                Math.abs(collection.top - preview.top) < 1,
-              narrow: width <= 580,
-              previewHeight: preview.height,
-              formHeight: el.querySelector(".players-login-content")
-                .clientHeight,
-            };
-          });
-          expect(
-            view === "gallery" || layout.narrow
-              ? layout.stacked
-              : layout.beside,
-          ).toBe(true);
-          expect(layout.previewHeight).toBeGreaterThan(40);
-          expect(layout.formHeight).toBeGreaterThan(40);
           await expectLoginFits(`${view}/${kind}/${theme}/${width}x${height}`);
           if (kind === "offline") {
             await expect(ui.locator(".offline-note, .footer-hint")).toHaveCount(
@@ -549,7 +531,7 @@ try {
     }
   }
   check(
-    "Both login pages adapt to the selected layout and available size in both themes; normal and error states fit without scrolling and keep every action visible",
+    "Both views center the login area to the right of the preview in both themes, including validation and browser errors",
   );
   expect(errors).toEqual([]);
   await writeFile(

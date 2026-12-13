@@ -169,7 +169,7 @@ try {
     "/assets/players/grove.webp",
   );
   await players
-    .getByRole("button", { name: "切换为方块展台", exact: true })
+    .getByRole("button", { name: "切换为卡片", exact: true })
     .click();
   await expect(scenery.locator("img")).toHaveAttribute(
     "src",
@@ -258,7 +258,7 @@ try {
   );
   await expect(scenery).not.toHaveAttribute("data-custom-background");
   await players
-    .getByRole("button", { name: "切换为林间营地", exact: true })
+    .getByRole("button", { name: "切换为列表", exact: true })
     .click();
   await expect(scenery.locator("img")).toHaveAttribute(
     "src",
@@ -275,7 +275,7 @@ try {
     ),
   ).toBe(0);
   await players
-    .getByRole("button", { name: "切换为方块展台", exact: true })
+    .getByRole("button", { name: "切换为卡片", exact: true })
     .click();
   await nav("设置");
   await select("默认预览方式", "背面");

@@ -85,7 +85,7 @@ const loginMethods = [
 ] satisfies (ContextMenuItem & { id: PlayerLoginKind })[];
 
 // Pixel silhouettes from the approved preview.
-function PlayerIcon({ kind = "user" }: { kind?: "user" | "users" | "grid" }) {
+function PlayerIcon({ kind = "user" }: { kind?: "user" | "list" | "grid" }) {
   return (
     <svg
       width="18"
@@ -102,8 +102,8 @@ function PlayerIcon({ kind = "user" }: { kind?: "user" | "users" | "grid" }) {
         d={
           kind === "grid"
             ? "M3 3h7v7H3ZM14 3h7v7h-7ZM3 14h7v7H3ZM14 14h7v7h-7Z"
-            : kind === "users"
-              ? "M5 3h7v7H5ZM2 22v-7l4-2h5l4 2v7M16 3h4v7h-4m2 3 4 2v7"
+            : kind === "list"
+              ? "M3 5h2v2H3ZM9 6h12M3 11h2v2H3ZM9 12h12M3 17h2v2H3ZM9 18h12"
               : "M8 3h8v8H8ZM4 22v-6l4-3h8l4 3v6"
         }
       />
@@ -214,7 +214,7 @@ export function Players() {
       return "grove";
     }
   });
-  const viewSwitchLabel = `切换为${view === "grove" ? "方块展台" : "林间营地"}`;
+  const viewSwitchLabel = `切换为${view === "grove" ? "卡片" : "列表"}`;
   const [modal, setModal] = useSessionState<PlayerProfileAction | null>(
     "Players.modal",
     null,
@@ -738,6 +738,7 @@ export function Players() {
                 className="players-view-switch has-surface"
                 aria-label={viewSwitchLabel}
                 data-tooltip={viewSwitchLabel}
+                data-tooltip-placement="bottom"
                 onClick={() => {
                   cancelReorder();
                   animateView(() =>
@@ -748,7 +749,7 @@ export function Players() {
                 }}
               >
                 <PixelFrame />
-                <PlayerIcon kind={view === "grove" ? "grid" : "users"} />
+                <PlayerIcon kind={view === "grove" ? "grid" : "list"} />
               </button>
             )}
           </header>

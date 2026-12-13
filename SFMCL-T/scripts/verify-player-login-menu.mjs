@@ -203,7 +203,7 @@ try {
   await expect(menu).toHaveCSS("animation-name", "context-menu-out");
   await expect(menu).toHaveCount(0);
   await trigger.click();
-  await ui.getByRole("heading", { name: "角色管理", level: 1 }).click();
+  await ui.getByRole("heading", { name: "我的角色", level: 2 }).click();
   await expect(menu).toHaveCount(0);
   await trigger.click();
   await page.keyboard.press("Tab");

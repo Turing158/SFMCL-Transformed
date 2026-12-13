@@ -71,16 +71,16 @@ try {
   await expect(ui).not.toContainText("选择的角色将用于下一次启动");
   await shot("grove-desktop");
   const selectedBefore = await count("players.select");
-  await ui.getByRole("button", { name: "切换为方块展台", exact: true }).click();
+  await ui.getByRole("button", { name: "切换为卡片", exact: true }).click();
   await expect(ui).toHaveAttribute("data-view", "gallery");
   await expect(
-    ui.getByRole("button", { name: "切换为林间营地", exact: true }),
+    ui.getByRole("button", { name: "切换为列表", exact: true }),
   ).toBeVisible();
   expect(await count("players.select")).toBe(selectedBefore);
   await shot("gallery-desktop");
   await go();
   await expect(ui).toHaveAttribute("data-view", "gallery");
-  await ui.getByRole("button", { name: "切换为林间营地", exact: true }).focus();
+  await ui.getByRole("button", { name: "切换为列表", exact: true }).focus();
   await page.keyboard.press("Enter");
   await expect(ui).toHaveAttribute("data-view", "grove");
   check(
@@ -97,7 +97,7 @@ try {
   await expect
     .poll(() => canvas.evaluate((c) => c.toDataURL()))
     .not.toBe(front);
-  await ui.getByRole("button", { name: "切换为方块展台", exact: true }).click();
+  await ui.getByRole("button", { name: "切换为卡片", exact: true }).click();
   await expect(canvas).toHaveAttribute("aria-label", "Steve 的背面皮肤预览");
   await ui.getByRole("button", { name: "切换预览朝向，当前背面" }).click();
   await expect(ui.locator(".players-figure")).toHaveAttribute(
@@ -158,7 +158,7 @@ try {
   await page.getByRole("button", { name: "创建角色", exact: true }).click();
   await expect(ui.locator(".players-identity h2")).toHaveText("NewPlayer");
   await expect(ui).not.toHaveAttribute("data-login");
-  await ui.getByRole("button", { name: "切换为林间营地", exact: true }).click();
+  await ui.getByRole("button", { name: "切换为列表", exact: true }).click();
   await expect(
     ui.getByRole("button", { name: "选择角色 NewPlayer", exact: true }),
   ).toHaveAttribute("aria-pressed", "true");
@@ -421,15 +421,25 @@ try {
           .locator(".players-scenery")
           .evaluate((scene) => {
             const rect = scene.getBoundingClientRect();
-            const identity = document
-              .querySelector(".players-identity")
+            const preview = scene
+              .closest(".player-preview")
               .getBoundingClientRect();
+            const panel = document
+              .querySelector(".players-collection")
+              .getBoundingClientRect();
+            const [first, second] = Array.from(
+              document.querySelectorAll(".players-card"),
+              (node) => node.getBoundingClientRect(),
+            );
             const contains = (x, y) =>
               document
                 .elementsFromPoint(x, y)
                 .some((element) => scene.contains(element));
             return {
-              beside: identity.left >= rect.right - 1,
+              beside:
+                panel.left > preview.right &&
+                Math.abs(preview.top - panel.top) < 1,
+              sameRow: Math.abs(first.top - second.top) < 1,
               points: [
                 contains(rect.left + 1, rect.top + 1),
                 contains(rect.right - 1, rect.top + 1),
@@ -438,11 +448,9 @@ try {
               ],
             };
           });
-        expect(corners.points).toEqual(
-          corners.beside
-            ? [false, true, false, true]
-            : [false, false, true, true],
-        );
+        expect(corners.beside).toBe(true);
+        expect(corners.points).toEqual([false, false, true, true]);
+        expect(corners.sameRow).toBe(view === "gallery" && width >= 768);
         const overflow = await ui.evaluate((el) => ({
           width: el.clientWidth,
           scroll: el.scrollWidth,
@@ -456,7 +464,9 @@ try {
       }
     }
   }
-  check("Both scenes fit 1440/1024/768/375px windows in light and dark themes");
+  check(
+    "Cards and list keep the preview on the left at 1440/1024/768/375px in both themes",
+  );
 
   await go();
   await page.evaluate(() => {

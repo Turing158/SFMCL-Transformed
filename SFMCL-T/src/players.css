@@ -1,4 +1,4 @@
-/* Layouts share the app theme; switching scenes only changes their arrangement. */
+/* Both views keep the preview on the left and the collection on the right. */
 .players-page {
   --players-stage: var(--soft);
   --players-font: PlayerPixel, "Microsoft YaHei", monospace;
@@ -45,8 +45,7 @@
   flex: 1;
   min-height: 0;
   display: grid;
-  /* Keep the action row usable when a short window reduces the scene width. */
-  grid-template-columns: minmax(280px, min(40cqw, 54cqh, 420px)) minmax(0, 1fr);
+  grid-template-columns: min(40cqw, clamp(280px, 54cqh, 420px)) minmax(0, 1fr);
   grid-template-rows: minmax(0, 1fr);
   gap: clamp(12px, 3cqw, 28px);
   align-items: stretch;
@@ -101,7 +100,7 @@
     ease;
 }
 
-/* Separate snapshots let the preview, list and cards move and resize together. */
+/* Keep the preview stable while the cards move between grid and list. */
 .players-page .player-preview {
   view-transition-name: sfmcl-t-player-preview;
 }
@@ -210,12 +209,7 @@
   content: "";
   position: absolute;
   inset: 0;
-  background: linear-gradient(
-    #0006,
-    transparent 24%,
-    transparent 72%,
-    #0006
-  );
+  background: linear-gradient(#0006, transparent 24%, transparent 72%, #0006);
   pointer-events: none;
 }
 :root[data-theme="dark"] .players-scenery img {
@@ -392,6 +386,7 @@
   pointer-events: none;
 }
 .players-kind {
+  overflow-wrap: anywhere;
   gap: 5px;
   margin-top: clamp(4px, 1cqh, 8px);
   color: var(--muted);
@@ -693,6 +688,7 @@ body[data-player-dragging="true"] * {
   overflow-wrap: anywhere;
 }
 .players-info small {
+  overflow-wrap: anywhere;
   display: flex;
   align-items: center;
   gap: 5px;
@@ -821,21 +817,6 @@ body[data-player-dragging="true"] * {
   padding: 4px;
 }
 
-.players-page[data-view="gallery"] .players-workspace {
-  grid-template-columns: minmax(0, 1fr);
-  grid-template-rows: minmax(0, min(42cqh, 326px)) minmax(0, 1fr);
-}
-.players-page[data-view="gallery"] .player-preview {
-  display: grid;
-  grid-template-columns: minmax(0, 1.45fr) minmax(290px, 1fr);
-  grid-template-rows: minmax(0, 1fr);
-}
-.players-page[data-view="gallery"] .players-figure {
-  --players-scene-height: min(350px, 107.36cqh, 58.333cqw);
-}
-.players-page[data-view="gallery"] .players-scenery {
-  clip-path: var(--corner-feature-left-inset-2);
-}
 .players-scenery[data-custom-background]::after {
   content: none;
 }
@@ -843,55 +824,24 @@ body[data-player-dragging="true"] * {
   object-position: center;
   filter: none;
 }
-.players-page[data-view="gallery"] .players-figure {
-  bottom: calc(var(--players-scene-height) * 49 / 350);
-}
-.players-page[data-view="gallery"] .players-figure-3d {
-  width: calc(var(--players-scene-height) * 185 / 350);
-  height: calc(var(--players-scene-height) * 266 / 350);
-  bottom: calc(var(--players-scene-height) * 35 / 350);
-}
-.players-page[data-view="gallery"] .players-figure .skin-body {
-  width: calc(var(--players-scene-height) * 112 / 350);
-  height: calc(var(--players-scene-height) * 238 / 350);
-}
-.players-page[data-view="gallery"] .players-identity {
-  display: flex;
-  flex-direction: column;
-  justify-content: center;
-  padding: clamp(12px, 3cqh, 28px);
-  border-top: 0;
-  border-left: 1px solid var(--line);
-}
-.players-page[data-view="gallery"]:not([data-login]) .players-identity {
-  justify-content: flex-start;
-  gap: clamp(12px, 2cqh, 18px);
-}
-.players-page[data-view="gallery"]:not([data-login]) .players-identity-top {
-  flex-shrink: 0;
-  margin-bottom: 0;
-}
-.players-page[data-view="gallery"]:not([data-login])
-  :is(.players-actions, .players-yggdrasil-manage) {
-  margin-top: auto;
-}
-.players-page[data-view="gallery"] .players-identity h2,
-.players-page[data-view="gallery"] .players-name-transition {
-  font-size: clamp(20px, 4.2cqh, 32px);
-}
 .players-page[data-view="gallery"] .players-cards {
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 14px;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 148px), 1fr));
+  gap: 12px;
 }
 .players-page[data-view="gallery"] .players-card {
-  min-height: 64px;
+  padding: 14px 10px;
 }
 .players-page[data-view="gallery"] .players-select {
-  min-height: 40px;
-  padding: 0;
+  flex-direction: column;
+  align-self: stretch;
+  text-align: center;
 }
-.players-page[data-view="gallery"] .players-empty {
-  flex-direction: row;
+.players-page[data-view="gallery"] .players-info {
+  max-width: 100%;
+}
+.players-page[data-view="gallery"] .players-info small {
+  justify-content: center;
+  padding-inline: 18px;
 }
 .players-page[data-view="gallery"] .players-decoration {
   display: none;
@@ -909,69 +859,72 @@ body[data-player-dragging="true"] * {
   .players-select {
     gap: 8px;
   }
-  .players-page[data-view="gallery"] .players-cards {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
 }
 @container players (max-width: 580px) {
-  .players-heading {
-    gap: 12px;
-  }
   .players-workspace {
-    grid-template-columns: minmax(0, 1fr);
-    grid-template-rows: minmax(0, min(52cqh, 280px)) minmax(0, 1fr);
-    gap: 12px;
+    gap: 10px;
   }
-  .players-page .player-preview,
-  .players-page[data-view="gallery"] .player-preview {
-    display: grid;
-    grid-template-columns: minmax(0, 0.82fr) minmax(245px, 1.18fr);
-    grid-template-rows: minmax(0, 1fr);
-  }
-  .players-page[data-view="gallery"] .players-workspace {
-    grid-template-rows: minmax(0, min(46cqh, 240px)) minmax(0, 1fr);
-  }
-  .players-page .players-identity,
-  .players-page[data-view="gallery"] .players-identity {
-    display: flex;
-    flex-direction: column;
-    justify-content: center;
-    border-left: 1px solid var(--line);
-    border-top: 0;
+  .players-identity {
     padding: 10px;
   }
-  .players-page .players-scenery {
-    clip-path: var(--corner-feature-left-inset-2);
+  .players-actions {
+    flex-wrap: wrap;
+    gap: 6px;
   }
-  .players-identity-top {
-    flex-wrap: nowrap;
-  }
+  .players-actions .players-action-label,
   .players-decoration {
     display: none;
   }
-  .players-page[data-view="gallery"] .players-info small {
-    font-size: 10px;
-  }
-  .players-page[data-view="gallery"] .players-select {
-    gap: 7px;
-    padding: 0;
+  .players-actions .players-action:is(:hover, :focus-visible):not(:disabled),
+  .players-skin-split:is(:hover, :has(button:focus-visible)):has(button:enabled)
+    .players-action {
+    padding-inline: 6px;
   }
 }
-@container players (max-width: 450px) {
-  /* Stack the scene above the identity before two side-by-side panels get cramped. */
-  .players-page .player-preview,
-  .players-page[data-view="gallery"] .player-preview {
-    grid-template-columns: minmax(0, 1fr);
-    grid-template-rows: minmax(0, 1fr) auto;
+@container players (max-width: 400px) {
+  .players-workspace {
+    grid-template-columns: 37cqw minmax(0, 1fr);
+    gap: 8px;
   }
-  .players-page .players-identity,
-  .players-page[data-view="gallery"] .players-identity {
-    border-left: 0;
-    border-top: 1px solid var(--line);
+  .players-identity {
+    padding: 8px 6px;
   }
-  .players-page .players-scenery,
-  .players-page[data-view="gallery"] .players-scenery {
-    clip-path: var(--corner-feature-top-inset-2);
+  .players-identity h2,
+  .players-name-transition {
+    font-size: 15px;
+  }
+  .players-actions {
+    gap: 4px;
+  }
+  .players-page .players-yggdrasil-manage .button {
+    white-space: normal;
+    padding-inline: 4px;
+  }
+  .players-collection-heading,
+  .players-collection-heading h2 {
+    gap: 4px;
+  }
+  .players-card {
+    padding-left: 6px;
+  }
+  .players-select {
+    gap: 5px;
+  }
+  .players-avatar {
+    width: 32px;
+    height: 32px;
+    flex-basis: 32px;
+  }
+  .players-avatar .skin-face {
+    width: 24px;
+    height: 24px;
+  }
+  .players-info strong {
+    font-size: 13px;
+  }
+  .players-info small {
+    font-size: 10px;
+    gap: 3px;
   }
 }
 @container players (max-height: 540px) {
@@ -992,15 +945,10 @@ body[data-player-dragging="true"] * {
     font-size: 0;
   }
 }
-@container players (max-width: 350px) {
-  .players-heading > .button {
-    padding-inline: 9px;
-  }
-  .players-page[data-view="gallery"] .players-cards {
-    grid-template-columns: minmax(0, 1fr);
-  }
-  .players-equipped {
-    font-size: 9px;
+@container player-stage (max-width: 130px) {
+  .players-page .players-model {
+    padding-inline: 4px;
+    gap: 3px;
   }
 }
 

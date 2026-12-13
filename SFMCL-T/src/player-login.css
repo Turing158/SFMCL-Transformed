@@ -15,10 +15,6 @@
 .players-login-actions [aria-expanded="true"] .players-login-chevron {
   transform: rotate(180deg);
 }
-.players-yggdrasil-content {
-  overflow-y: auto;
-  scrollbar-gutter: stable;
-}
 .players-imported-server {
   --surface-fill: var(--soft);
   display: grid;
@@ -59,11 +55,6 @@
   max-width: 100%;
   overflow-wrap: anywhere;
   text-align: center;
-}
-.players-littleskin-form {
-  gap: 0;
-  overflow: visible;
-  scrollbar-gutter: auto;
 }
 .players-page[data-browser-auth] .players-collection-heading {
   display: none;
@@ -189,6 +180,19 @@
   color: var(--muted);
   font-size: 12px;
 }
+@container player-stage (max-width: 160px) {
+  .players-yggdrasil-stage {
+    text-align: center;
+    gap: 12px;
+  }
+  .players-yggdrasil-stage strong {
+    font-size: 12px;
+    letter-spacing: 1px;
+  }
+  .players-yggdrasil-stage span {
+    font-size: 10px;
+  }
+}
 /* A short preview needs a compact composition instead of cropping the globe. */
 @container player-stage (max-height: 180px) {
   .players-yggdrasil-stage {
@@ -252,20 +256,33 @@
   gap: 10px;
   margin-top: 12px;
 }
-.players-login-content {
-  display: flex;
-  flex-direction: column;
-  flex: 1;
-  min-width: 0;
-  min-height: 0;
-  width: 100%;
-  max-width: 490px;
-  padding: 6px 6px 5px;
-  animation: players-login-enter calc(200ms * var(--interface-motion-scale, 1))
-    ease-out;
+.players-page[data-login] .player-preview {
+  align-self: center;
 }
 .players-page[data-login] .players-collection {
   container: player-login / size;
+  align-items: center;
+  justify-content: safe center;
+  overflow-y: auto;
+}
+.players-page[data-login] .players-collection-heading,
+.players-login-content {
+  width: min(100%, 490px);
+  padding-inline: 6px;
+}
+.players-login-content {
+  display: flex;
+  flex-direction: column;
+  flex: none;
+  min-width: 0;
+  padding-block: 6px 5px;
+  animation: players-login-enter calc(200ms * var(--interface-motion-scale, 1))
+    ease-out;
+}
+/* Let the illustration shrink first when the form needs the space. */
+.players-page[data-login="offline"] .players-login-content {
+  flex-shrink: 1;
+  min-height: 0;
 }
 .players-login-intro {
   flex-shrink: 0;
@@ -493,9 +510,6 @@
 .players-page[data-browser-auth] .players-stage {
   overflow: hidden;
   clip-path: var(--corner-feature-top-inset-2);
-}
-.players-page[data-view="gallery"][data-browser-auth] .players-stage {
-  clip-path: var(--corner-feature-left-inset-2);
 }
 .players-page[data-login] .players-identity-top {
   margin-bottom: 0;
@@ -734,7 +748,7 @@
   position: relative;
   margin-top: clamp(4px, 3cqh, 20px);
   width: 100%;
-  flex: 1 1 164px;
+  flex: 0 1 min(35cqw, 164px);
   min-height: 0;
   max-height: 164px;
   pointer-events: none;
@@ -934,94 +948,7 @@
   }
 }
 
-/* Gallery keeps its preview above the login area and uses the available width. */
-@container players (min-width: 581px) {
-  .players-page[data-view="gallery"][data-login] .players-workspace {
-    grid-template-rows:
-      minmax(48px, min(28cqh, 220px, calc(100% - 300px)))
-      minmax(0, 1fr);
-  }
-  .players-page[data-view="gallery"][data-login] .players-login-content {
-    max-width: none;
-  }
-  .players-page[data-view="gallery"][data-login] .players-login-intro {
-    margin: 0 0 clamp(6px, 3cqh, 16px);
-  }
-  .players-page[data-view="gallery"] .players-yggdrasil-credentials {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    column-gap: 16px;
-  }
-  .players-page[data-view="gallery"] .players-offline-form {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
-    grid-template-rows: minmax(0, 1fr) auto;
-    column-gap: clamp(20px, 4cqw, 48px);
-    min-height: 0;
-  }
-  .players-page[data-view="gallery"] .players-offline-fields,
-  .players-page[data-view="gallery"] .players-login-submit {
-    grid-column: 1;
-  }
-  .players-page[data-view="gallery"] .players-offline-form .players-login-camp {
-    grid-column: 2;
-    grid-row: 1 / span 2;
-    align-self: center;
-    margin: 0;
-    height: min(100%, 164px);
-  }
-  .players-page[data-view="gallery"]
-    :is(.players-microsoft-form, .players-littleskin-form) {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
-    column-gap: clamp(20px, 4cqw, 48px);
-    align-content: start;
-    align-items: start;
-  }
-  .players-page[data-view="gallery"]
-    :is(.players-microsoft-form, .players-littleskin-form)
-    .players-login-steps {
-    grid-column: 2;
-    margin-top: 0;
-    padding: 4px;
-  }
-  .players-page[data-view="gallery"] .players-login-steps .steps {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: clamp(10px, 4cqh, 22px) 16px;
-  }
-}
-
-@container players (max-width: 580px) {
-  .players-page[data-view][data-browser-auth] .players-stage {
-    clip-path: var(--corner-feature-left-inset-2);
-  }
-  .players-page:is(
-      [data-login="yggdrasil"],
-      [data-login="yggdrasil-oauth"]
-    ):not([data-browser-auth])
-    .player-preview {
-    display: none;
-  }
-  .players-page[data-view][data-login] .players-workspace {
-    grid-template-rows:
-      minmax(48px, min(24cqh, 140px, calc(100% - 300px)))
-      minmax(0, 1fr);
-  }
-  .players-page[data-view][data-browser-auth] .players-workspace {
-    grid-template-rows: minmax(100px, min(24cqh, 140px)) minmax(0, 1fr);
-  }
-  .players-page[data-view]:is(
-      [data-login="yggdrasil"],
-      [data-login="yggdrasil-oauth"]
-    ):not([data-browser-auth])
-    .players-workspace {
-    grid-template-rows: minmax(0, 1fr);
-  }
-  .players-login-content {
-    max-width: none;
-  }
-  .players-login-intro {
-    margin-top: 0;
-  }
+@container player-login (max-width: 320px) {
   .players-login-intro h3,
   .players-login-result h3 {
     font-size: 18px;
@@ -1029,24 +956,13 @@
   .players-login-steps .steps {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
-}
-@container players (max-width: 450px) {
-  .players-page[data-view][data-browser-auth] .players-stage {
-    clip-path: var(--corner-feature-top-inset-2);
+  :is(.players-microsoft-form, .players-littleskin-form) .device-code {
+    gap: 6px;
+    padding-inline: 6px;
+    font-size: 18px;
+    letter-spacing: 1px;
   }
 }
-@container players (max-width: 350px) {
-  .players-login-actions .button {
-    padding-inline: 9px;
-  }
-}
-@container players (max-width: 580px) and (max-height: 500px) {
-  .players-page[data-login] .players-kind {
-    font-size: 10px;
-  }
-}
-
-/* Compact the form against its own available space, including stacked views. */
 @container player-login (max-height: 420px) {
   .players-login-intro h3,
   .players-login-result h3 {
@@ -1123,6 +1039,26 @@
     line-height: 1.4;
   }
 }
+@container player-login (max-width: 220px) {
+  .players-login-intro h3,
+  .players-login-result h3 {
+    font-size: 15px;
+    text-wrap: balance;
+  }
+  .players-login-content .button {
+    white-space: normal;
+    padding-inline: 6px;
+  }
+  .players-auth-split {
+    --players-split-size: var(--button-compact-height);
+  }
+  .players-auth-split .players-auth-open {
+    padding-inline: 4px;
+  }
+  .players-login-steps .steps strong {
+    overflow-wrap: anywhere;
+  }
+}
 @container player-login (max-width: 350px) and (max-height: 240px) {
   .players-offline-form .helper {
     display: none;
@@ -1134,6 +1070,13 @@
   .players-login-submit {
     padding-top: 2px;
   }
+  .players-login-content:has(.players-offline-form .inline-error)
+    > .players-login-intro,
+  :is(.players-microsoft-form, .players-littleskin-form) .players-login-intro {
+    display: none;
+  }
+}
+@container player-login ((max-width: 350px) and (max-height: 240px)) or ((max-width: 220px) and (max-height: 400px)) {
   .players-login-steps .steps {
     grid-template-columns: repeat(4, minmax(0, 1fr));
     gap: 6px;
@@ -1145,14 +1088,9 @@
     overflow: hidden;
     clip-path: inset(50%);
   }
-  .players-login-content:has(.players-offline-form .inline-error)
-    > .players-login-intro,
-  :is(.players-microsoft-form, .players-littleskin-form) .players-login-intro {
-    display: none;
-  }
 }
 
-@container player-login (max-height: 320px) {
+@container player-login (min-width: 260px) and (max-height: 320px) {
   .players-littleskin-form .players-login-primary:has(.device-code) {
     display: grid;
     grid-template-columns: minmax(0, 1fr) auto;
@@ -1196,6 +1134,8 @@
     grid-area: cancel;
     margin-top: 0;
   }
+}
+@container player-login (max-height: 320px) {
   :is(.players-microsoft-form, .players-littleskin-form) .players-login-intro {
     margin: 0 0 8px;
   }

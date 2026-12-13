@@ -124,17 +124,31 @@ const verifyButtons = async (root = ui) => {
     if (!(await control.isVisible())) continue;
     await page.mouse.move(1, 1);
     await control.evaluate((element) => element.blur());
-    await page.waitForTimeout(210);
+    await page.waitForTimeout(260);
     const original = await control.boundingBox();
+    // Feedback scales the icon or avatar while the two columns stay put.
+    const icon = control.locator(":scope > svg, .players-avatar").first();
+    const scale = () =>
+      icon.evaluate((el) => {
+        const matrix = new DOMMatrix(getComputedStyle(el).transform);
+        return Math.hypot(matrix.a, matrix.b);
+      });
+    const hasIcon = (await icon.count()) > 0;
+    // Expanding the skin label moves the reset half of the split button.
+    if (await control.evaluate((el) => el.matches(".players-skin-reset"))) {
+      await control.locator("..").hover();
+      await page.waitForTimeout(260);
+    }
     await control.hover();
-    await expect
-      .poll(async () => (await control.boundingBox()).y)
-      .toBeCloseTo(original.y - 2, 0);
+    if (hasIcon) await expect.poll(scale).toBeGreaterThan(1.04);
+    expect((await control.boundingBox()).y).toBeCloseTo(original.y, 0);
     await page.mouse.down();
-    await expect
-      .poll(async () => (await control.boundingBox()).y)
-      .toBeCloseTo(original.y + 2, 0);
-    expect((await control.boundingBox()).width).toBeCloseTo(original.width, 1);
+    if (hasIcon) await expect.poll(scale).toBeCloseTo(0.94, 2);
+    const pressed = await control.boundingBox();
+    expect(pressed.y).toBeCloseTo(original.y, 0);
+    if (await control.evaluate((el) => el.matches(".players-action")))
+      expect(pressed.width).toBeGreaterThan(original.width);
+    else expect(pressed.width).toBeCloseTo(original.width, 1);
     await page.mouse.move(1, 1);
     await page.mouse.up();
     tested++;
@@ -184,12 +198,13 @@ try {
           "data-player-view-transition",
         );
         check(
-          `${await verifyButtons()} buttons hover and press smoothly in ${theme}/${view}, without resizing`,
+          `${await verifyButtons()} buttons hover and press smoothly in ${theme}/${view}, without vertical movement`,
         );
       }
     }
     await button("更改名称").click();
-    expect(await ui.locator("dialog button:enabled").count()).toBe(3);
+    await page.getByLabel("新的名称", { exact: true }).fill("Steve_Test");
+    await expect(ui.locator("dialog button:enabled")).toHaveCount(3);
     check(
       `${await verifyButtons(ui.locator("dialog"))} buttons include rename-dialog close, cancel and save`,
     );
