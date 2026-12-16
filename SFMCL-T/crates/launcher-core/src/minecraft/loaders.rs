@@ -508,7 +508,8 @@ pub(crate) async fn install_for(
             let profile = versions::merge(base, &patch);
             if install["processors"].is_array() {
                 let settings = installer.settings.get();
-                let java = java::select(
+                let java = java::select_with_store(
+                    &installer.settings,
                     &settings.java_path,
                     &settings.java_paths,
                     versions::required_java(base),

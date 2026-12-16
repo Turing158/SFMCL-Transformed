@@ -14,9 +14,11 @@ import { useApp } from "../store";
 import type { Version, VersionSettings } from "../types";
 import { GameSettingsFields } from "./GameSettingsFields";
 import { useAutoSavedSettings } from "../useAutoSavedSettings";
+import { usePageActive } from "../PageActivity";
 
 export function VersionSettingsPage({ version }: { version: Version }) {
   const app = useApp();
+  const pageActive = usePageActive();
   const [saved, setSaved] = useState<VersionSettings | null>(null);
   const target = useRef({
     ...version,
@@ -33,6 +35,7 @@ export function VersionSettingsPage({ version }: { version: Version }) {
   const [revision, setRevision] = useState(0);
 
   useEffect(() => {
+    if (!pageActive) return;
     let active = true;
     setSaved(null);
     setError("");
@@ -49,7 +52,7 @@ export function VersionSettingsPage({ version }: { version: Version }) {
     return () => {
       active = false;
     };
-  }, [target, app.loadVersionSettings, revision]);
+  }, [target, app.loadVersionSettings, revision, pageActive]);
 
   return (
     <div className="version-settings-page" data-saving={autoSave.saving}>

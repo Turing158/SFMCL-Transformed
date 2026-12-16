@@ -20,9 +20,10 @@ export const pageNames: Record<Page, string> = {
 
 export type VersionPage = "settings" | "resources" | "modpack-export" | "modpack-update";
 export type ResourceTab =
-  "minecraft" | "mod" | "resourcepack" | "shader" | "datapack" | "modpack";
+  "minecraft" | "mod" | "resourcepack" | "shader" | "datapack" | "modpack" | "java";
 export const resourceTabNames: Record<ResourceTab, string> = {
   minecraft: "Minecraft",
+  java: "Java",
   mod: "模组",
   resourcepack: "材质包",
   shader: "光影",
@@ -199,6 +200,7 @@ export function resolveNavigation(
 
 export function entryLabel(entry: NavigationEntry) {
   if (entry.page === "resources") {
+    if (entry.tab === "java") return "下载 Java";
     if (entry.resource?.kind === "minecraft")
       return `${entry.resource.version.id} · 安装配置`;
     if (entry.resource?.kind === "project")

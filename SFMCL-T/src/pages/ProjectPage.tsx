@@ -48,7 +48,7 @@ export function ProjectPage({
   datapackTarget,
 }: {
   project: Project;
-  kind: Exclude<ResourceTab, "minecraft">;
+  kind: Exclude<ResourceTab, "minecraft" | "java">;
   gameVersion: string;
   loader: string;
   view: ResourceView;

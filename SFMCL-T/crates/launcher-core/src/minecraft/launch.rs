@@ -167,7 +167,8 @@ impl Installer {
             mod_check::check(directory.clone(), version.clone(), settings.isolation).await?;
             job.step(0, "解析版本与兼容 Java");
         }
-        let java = java::select(
+        let java = java::select_with_store(
+            &self.settings,
             &settings.java_path,
             &settings.java_paths,
             versions::required_java(&version),

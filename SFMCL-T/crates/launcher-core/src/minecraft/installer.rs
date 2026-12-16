@@ -417,7 +417,8 @@ impl Installer {
         job.step(0, "解析本地版本");
         let version = versions::resolve(root, id)?;
         let settings = super::version_settings::resolve(root, id, &self.settings.get())?;
-        let platform = super::java::select(
+        let platform = super::java::select_with_store(
+            &self.settings,
             &settings.java_path,
             &settings.java_paths,
             versions::required_java(&version),

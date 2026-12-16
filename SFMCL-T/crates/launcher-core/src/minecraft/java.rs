@@ -9,6 +9,7 @@ use std::{
 use tokio::process::Command;
 
 mod discovery;
+pub mod packages;
 #[cfg(windows)]
 mod registry;
 
@@ -190,6 +191,11 @@ pub fn save_paths(
     Ok(paths)
 }
 
+pub async fn select_with_store(store: &crate::config::ConfigStore, configured: &str, paths: &[String], required: u32) -> Result<Java> {
+    let mut paths = paths.to_vec();
+    paths.extend(packages::managed_paths(store));
+    select(configured, &paths, required).await
+}
 pub async fn select(configured: &str, paths: &[String], required: u32) -> Result<Java> {
     if !configured.is_empty() {
         let java = probe(configured).await?;

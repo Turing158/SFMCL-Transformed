@@ -145,9 +145,23 @@ fn mapped(url: &Url, root: &str, path: &str) -> String {
     result
 }
 
+/// Java archives follow the user's strategy instead of the generic GitHub rule.
+fn temurin_mirror(original: &str) -> Option<String> {
+    let url = Url::parse(original).ok()?;
+    if url.host_str() != Some("github.com") || !public_https(&url) {
+        return None;
+    }
+    let pattern = regex::Regex::new(r"^/adoptium/temurin([0-9]+)-binaries/releases/download/[^/]+/(OpenJDK[0-9]+U-(jre|jdk)_([^_]+)_(windows|linux|mac)_hotspot_[^/]+\.(?:zip|tar\.gz))$").ok()?;
+    let parts = pattern.captures(url.path())?;
+    Some(format!("https://mirrors.tuna.tsinghua.edu.cn/Adoptium/{}/{}/{}/{}/{}", &parts[1], &parts[3], &parts[4], &parts[5], &parts[2]))
+}
+
 /// GitHub accelerators precede the official address. Other source families keep
 /// their existing ordering and settings.
 pub fn candidates(original: &str) -> Vec<String> {
+    if let Some(mirror) = temurin_mirror(original) {
+        return vec![original.into(), mirror];
+    }
     if let Some(official) = github_download_url(original) {
         return github_accelerators(&official)
             .chain(std::iter::once(official.to_string()))
@@ -371,6 +385,7 @@ fn is_mirror(url: &str) -> bool {
                     | "mirrors.cloud.tencent.com"
                     | "neoforged.forgecdn.net"
                     | "us-west-01.mc-mirror.com"
+                    | "mirrors.tuna.tsinghua.edu.cn"
             )
         )
     })
@@ -521,7 +536,7 @@ impl SourceSelector {
         let mut github_fallbacks = Vec::new();
         let mut seen = std::collections::HashSet::new();
         for url in urls {
-            if let Some(official) = github_download_url(url) {
+            if let Some(official) = github_download_url(url).filter(|_| temurin_mirror(url).is_none()) {
                 let key = official.to_string();
                 if seen.insert(key.clone()) {
                     preferred.extend(github_accelerators(&official));

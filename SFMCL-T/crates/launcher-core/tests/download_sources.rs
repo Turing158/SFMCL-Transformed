@@ -26,6 +26,21 @@ struct Server {
     probes: Arc<AtomicUsize>,
     task: tokio::task::JoinHandle<()>,
 }
+
+#[tokio::test]
+async fn java_temurin_follows_official_and_mirror_strategy() {
+    let url = "https://github.com/adoptium/temurin21-binaries/releases/download/jdk-21.0.13%2B8/OpenJDK21U-jre_x64_windows_hotspot_21.0.13_8.zip";
+    let urls = candidates(url);
+    assert_eq!(urls, vec![url.to_string(), "https://mirrors.tuna.tsinghua.edu.cn/Adoptium/21/jre/x64/windows/OpenJDK21U-jre_x64_windows_hotspot_21.0.13_8.zip".to_string()]);
+    let sources = SourceSelector::default();
+    let client = reqwest::Client::new(); let cancel = CancellationToken::new();
+    sources.set_mode(MinecraftDownloadSource::Official);
+    assert_eq!(sources.order(&client, &urls, &cancel).await.unwrap(), urls);
+    sources.set_mode(MinecraftDownloadSource::Bmclapi);
+    assert_eq!(sources.order(&client, &urls, &cancel).await.unwrap(), vec![urls[1].clone(), urls[0].clone()]);
+    let unrelated = candidates("https://github.com/another/temurin21-binaries/releases/download/tag/file.zip");
+    assert!(unrelated[0].starts_with(GITHUB_ACCELERATORS[0]));
+}
 impl Drop for Server {
     fn drop(&mut self) {
         self.task.abort();

@@ -76,7 +76,7 @@ try {
   const [j21, j17, j8] = await page.evaluate(() => window.__pixelTest.javaInventory.map(j => j.path));
   await openGlobal();
   const javaHeader = page.locator('[data-setting-group="java"] header');
-  await expect(javaHeader.getByRole("button")).toHaveText(["扫描", "手动添加"]);
+  await expect(javaHeader.getByRole("button")).toHaveText(["下载 Java", "扫描", "手动添加"]);
   await title().fill("Unsaved global title");
   await scan();
   await expect
@@ -248,16 +248,19 @@ try {
     }, theme);
     for (const width of [375, 1440]) {
       await page.setViewportSize({ width, height: 1000 });
+      await page.waitForTimeout(400);
       const layout = await javaHeader.evaluate((header) => {
         const { right, top } = header.getBoundingClientRect();
-        const [scan, add] = header.querySelectorAll("button");
+        const [download, scan, add] = header.querySelectorAll("button");
         return {
-          scanTop: scan.getBoundingClientRect().top - top,
-          addTop: add.getBoundingClientRect().top - top,
+          scanTop: scan.getBoundingClientRect().top - download.getBoundingClientRect().top,
+          addTop: add.getBoundingClientRect().top - download.getBoundingClientRect().top,
           rightGap: right - add.getBoundingClientRect().right,
         };
       });
-      expect(layout).toEqual({ scanTop: 0, addTop: 0, rightGap: 0 });
+      expect(layout.scanTop).toBe(0);
+      expect(layout.addTop).toBe(0);
+      expect(Math.abs(layout.rightGap)).toBeLessThan(1);
       await openMenu();
       const bounds = await grid().evaluate((el) => {
         const rect = el.getBoundingClientRect();

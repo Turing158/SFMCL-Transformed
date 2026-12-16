@@ -71,7 +71,7 @@ function SettingsCard({
       </header>
       <fieldset
         className="game-settings-fields settings-card-fields"
-        disabled={busy || independent === false}
+        disabled={busy || (independent === false && group !== "java")}
         aria-label={title}
       >
         {children}
@@ -388,6 +388,18 @@ export function GameSettingsFields({
     <>
       <Button
         disabled={app.busy}
+        onClick={() => app.navigate({
+          page: "resources",
+          tab: "java",
+          returnTo: version
+            ? { page: "versions", detail: { kind: "settings", version } }
+            : { page: "settings" },
+        })}
+      >
+        下载 Java
+      </Button>
+      <Button
+        disabled={app.busy || groups?.java === false}
         onClick={() =>
           void app.run(async () => {
             const values = await api<Java[]>("java.discover", {
@@ -407,7 +419,7 @@ export function GameSettingsFields({
         扫描
       </Button>
       <Button
-        disabled={app.busy}
+        disabled={app.busy || groups?.java === false}
         onClick={() =>
           void app.run(async () => {
             const path = await pickJava(platform);

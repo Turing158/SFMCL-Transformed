@@ -9,7 +9,7 @@ export function useNavigationTransition(route: NavigationEntry) {
   const path = pagePath(route);
   // Ignore refreshed data and in-page tabs; only a new breadcrumb path navigates.
   const key = JSON.stringify(
-    route.page === "resources" && !route.resource
+    route.page === "resources" && !route.resource && route.tab !== "java"
       ? [page]
       : [
           page,

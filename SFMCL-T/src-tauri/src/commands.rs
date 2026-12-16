@@ -41,6 +41,7 @@ pub struct Runtime {
     pub settings: Arc<ConfigStore>,
     pub accounts: Arc<Accounts>,
     pub downloads: Arc<DownloadManager>,
+    pub java_packages: Arc<java::packages::Manager>,
     pub jobs: Arc<Jobs>,
     pub installer: Arc<Installer>,
     pub community: Arc<Community>,
@@ -111,6 +112,12 @@ impl Runtime {
             .sources()
             .set_mode(settings.get().minecraft_download_source);
         let jobs = Arc::new(Jobs::default());
+        let java_packages = Arc::new(java::packages::Manager::new(
+            downloads.clone(),
+            jobs.clone(),
+            settings.clone(),
+            directory.clone(),
+        )?);
         sfmcl_t_core::updates::install::recover(&directory, &jobs);
         #[cfg(any(windows, target_os = "linux", target_os = "macos"))]
         for game in sfmcl_t_core::minecraft::detached::recover(&directory, &settings.get(), &jobs)?
@@ -145,6 +152,7 @@ impl Runtime {
             settings,
             accounts,
             downloads,
+            java_packages,
             jobs,
             installer,
             community,
@@ -502,6 +510,19 @@ async fn dispatch(app: tauri::AppHandle, r: Arc<Runtime>, op: &str, p: Value) ->
             })
             .await??;
             Ok(json!({"supportsQuickPlay":supports,"worlds":worlds,"directory":directory}))
+        }
+        "java.packages.info" => Ok(r.java_packages.info().await),
+        "java.packages.search" => Ok(json!(r.java_packages.list(&decode(p)?).await?)),
+        "java.packages.install" => {
+            let target = p.get("versionId").map(|_| {
+                Ok::<_, anyhow::Error>((r.target_root(&p)?, text(&p, "versionId")?.to_owned()))
+            }).transpose()?;
+            if let Some((root, id)) = &target {
+                version_settings::load(root, id, &r.settings.get())?;
+            }
+            Ok(json!(r.java_packages.start(
+                decode(p["query"].clone())?, text(&p, "id")?.into(), target
+            )?))
         }
         "java.discover" => {
             let mut paths = r.settings.get().java_paths;

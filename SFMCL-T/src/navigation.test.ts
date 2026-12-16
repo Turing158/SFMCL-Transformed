@@ -466,6 +466,16 @@ describe("local resource detail navigation", () => {
 });
 
 describe("download navigation", () => {
+  it("keeps Java downloads owned by settings and restores its exact parent", () => {
+    const parent: PrimaryNavigationEntry = { page: "settings" };
+    const java: ResourceNavigationEntry = { page: "resources", tab: "java", returnTo: parent };
+    expect(navigationPage(java)).toBe("settings");
+    expect(entryLabel(java)).toBe("下载 Java");
+    expect(pagePath(java)).toEqual([parent, java]);
+    expect(pageViews(java)).toEqual([java, parent]);
+    const downloads = resolveNavigation(java, { page: "downloads" });
+    expect(pagePath(downloads)).toEqual([parent, java, downloads]);
+  });
   const parents: PrimaryNavigationEntry[] = [
     { page: "home" },
     { page: "players", returnTo: { page: "home" } },

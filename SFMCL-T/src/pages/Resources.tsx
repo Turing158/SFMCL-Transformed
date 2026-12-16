@@ -28,6 +28,7 @@ import { PageTitle } from "../PageHeader";
 import { ProjectPage } from "./ProjectPage";
 import { MinecraftInstallPage } from "./MinecraftInstallPage";
 import { MinecraftInstall } from "./MinecraftInstall";
+import { JavaDownloads } from "./JavaDownloads";
 import { CatalogView } from "./CatalogView";
 import { useCardListView } from "../useCardListView";
 import { CatalogItems, CatalogResultCount } from "./CatalogMotion";
@@ -74,9 +75,14 @@ function ProjectDownloads({ count }: { count: number }) {
 
 export function Resources() {
   const app = useApp();
+  return app.route.page === "resources" && app.route.tab === "java" ? <JavaDownloads /> : <ResourceCatalog />;
+}
+
+function ResourceCatalog() {
+  const app = useApp();
   const pageActive = usePageActive();
   const route = app.route.page === "resources" ? app.route : undefined;
-  const tab = route?.tab ?? "minecraft";
+  const tab = route?.tab === "java" ? "minecraft" : route?.tab ?? "minecraft";
   const datapackTarget = tab === "datapack" ? route?.datapackTarget : undefined;
   const isMinecraft = tab === "minecraft";
   const [filters, setFilters] = useSessionState(
