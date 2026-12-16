@@ -1,18 +1,23 @@
 import { animateInterface, interfaceMotionReduced } from "./interfaceMotion";
 import { useCallback, useLayoutEffect, useRef } from "react";
 import type { RefObject } from "react";
-import { usePageActive } from "./PageActivity";
+import { useKeepPageMounted, usePageActive } from "./PageActivity";
 
 const easing = "cubic-bezier(0.22, 0.8, 0.25, 1)";
+const drawerEnterEasing = "cubic-bezier(0.22, 1, 0.36, 1)";
+
+export type ModalVariant = "dialog" | "drawer";
 
 export function useModalMotion(
   ref: RefObject<HTMLDialogElement | null>,
   onClose: () => void,
   closeDisabled: boolean,
+  variant: ModalVariant = "dialog",
 ) {
   const pageActive = usePageActive();
-  const latest = useRef({ onClose, closeDisabled });
-  latest.current = { onClose, closeDisabled };
+  useKeepPageMounted(true);
+  const latest = useRef({ onClose, closeDisabled, variant });
+  latest.current = { onClose, closeDisabled, variant };
   const animations = useRef<Animation[]>([]);
   const closing = useRef(false);
 
@@ -25,6 +30,8 @@ export function useModalMotion(
     const dialog = ref.current;
     if (!dialog || !pageActive) return;
     const trigger = document.activeElement;
+    const isDrawer = latest.current.variant === "drawer";
+    const enterDuration = isDrawer ? 240 : 220;
     closing.current = false;
     delete dialog.dataset.closing;
     dialog.showModal();
@@ -36,16 +43,26 @@ export function useModalMotion(
         dialog,
         interfaceMotionReduced()
           ? [{ opacity: 0 }, { opacity: 1 }]
-          : [
-              { opacity: 0, transform: "translateY(8px) scale(0.99)" },
-              { opacity: 1, transform: "translateY(0) scale(1)" },
-            ],
-        { id: "sfmcl-t-modal-enter", duration: 220, easing, fill: "both" },
+          : isDrawer
+            ? [
+                { opacity: 0.25, transform: "translateX(100%)" },
+                { opacity: 1, transform: "translateX(0)" },
+              ]
+            : [
+                { opacity: 0, transform: "translateY(8px) scale(0.99)" },
+                { opacity: 1, transform: "translateY(0) scale(1)" },
+              ],
+        {
+          id: "sfmcl-t-modal-enter",
+          duration: enterDuration,
+          easing: isDrawer ? drawerEnterEasing : easing,
+          fill: "both",
+        },
       ),
       animateInterface(dialog, [{ opacity: 0 }, { opacity: 1 }], {
         id: "sfmcl-t-modal-backdrop-enter",
         pseudoElement: "::backdrop",
-        duration: 220,
+        duration: enterDuration,
         fill: "both",
       }),
     ];
@@ -75,6 +92,8 @@ export function useModalMotion(
     const dialog = ref.current;
     if (!dialog || closing.current || latest.current.closeDisabled)
       return false;
+    const isDrawer = latest.current.variant === "drawer";
+    const exitDuration = isDrawer ? 200 : 180;
     const style = getComputedStyle(dialog);
     const from = { opacity: style.opacity, transform: style.transform };
     const backdropOpacity = getComputedStyle(dialog, "::backdrop").opacity;
@@ -86,10 +105,12 @@ export function useModalMotion(
         dialog,
         interfaceMotionReduced()
           ? [{ opacity: from.opacity }, { opacity: 0 }]
-          : [from, { opacity: 0, transform: "translateY(8px) scale(0.98)" }],
+          : isDrawer
+            ? [from, { opacity: 0, transform: "translateX(100%)" }]
+            : [from, { opacity: 0, transform: "translateY(8px) scale(0.98)" }],
         {
           id: "sfmcl-t-modal-exit",
-          duration: 180,
+          duration: exitDuration,
           easing,
           fill: "both",
         },
@@ -97,7 +118,7 @@ export function useModalMotion(
       animateInterface(dialog, [{ opacity: backdropOpacity }, { opacity: 0 }], {
         id: "sfmcl-t-modal-backdrop-exit",
         pseudoElement: "::backdrop",
-        duration: 180,
+        duration: exitDuration,
         fill: "both",
       }),
     ];

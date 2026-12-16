@@ -1,6 +1,7 @@
 import { animateInterface, interfaceMotionReduced } from "./interfaceMotion";
 import { useLayoutEffect, useRef } from "react";
 import type { RefObject } from "react";
+import { visibleFrames } from "./windowActivity";
 
 export function useVersionPickerPopup(
   popup: RefObject<HTMLDivElement | null>,
@@ -75,15 +76,12 @@ export function useVersionPickerPopup(
     observer.observe(anchor);
     observer.observe(panel);
     // Footer and sidebar animations move the anchor without resizing it.
-    let frame = 0;
-    const follow = () => {
+    const stop = visibleFrames(() => {
       const bounds = geometry();
       if (previous !== bounds.key) position(bounds);
-      frame = requestAnimationFrame(follow);
-    };
-    frame = requestAnimationFrame(follow);
+    });
     return () => {
-      cancelAnimationFrame(frame);
+      stop();
       observer.disconnect();
       motion.current?.cancel();
       motion.current = null;

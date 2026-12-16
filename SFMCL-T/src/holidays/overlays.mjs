@@ -1578,18 +1578,22 @@ export function mountHolidayOverlay(initialConfig, options = {}) {
         options.onCapabilities?.(JSON.parse(next));
       }
     }
-    frame = requestAnimationFrame(paint);
+    if (!options.visibleFrames) frame = requestAnimationFrame(paint);
   }
 
   rebuild(initialConfig);
   document.documentElement.dataset.holidaySeason = initialConfig.season;
-  frame = requestAnimationFrame(paint);
-  listen(document, "visibilitychange", () => {
-    if (document.hidden) {
-      cancelAnimationFrame(frame);
-      frame = 0;
-    } else if (!frame && !disposed) frame = requestAnimationFrame(paint);
-  });
+  const stop = options.visibleFrames?.(paint);
+  if (!stop) {
+    // Standalone artwork preview has no launcher window lifecycle.
+    frame = requestAnimationFrame(paint);
+    listen(document, "visibilitychange", () => {
+      if (document.hidden) {
+        cancelAnimationFrame(frame);
+        frame = 0;
+      } else if (!frame && !disposed) frame = requestAnimationFrame(paint);
+    });
+  }
   return {
     update(next) {
       if (disposed) return;
@@ -1600,6 +1604,7 @@ export function mountHolidayOverlay(initialConfig, options = {}) {
       if (disposed) return;
       disposed = true;
       controller.abort();
+      stop?.();
       cancelAnimationFrame(frame);
       clearPrank();
       for (const [content, entry] of fuItems) {

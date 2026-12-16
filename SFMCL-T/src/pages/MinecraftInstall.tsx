@@ -123,49 +123,52 @@ export function MinecraftInstall({
           ) : list.length ? (
             <>
               <CatalogItems
+                items={list.slice(
+                  currentPage * pageSize,
+                  (currentPage + 1) * pageSize,
+                )}
+                getKey={(version) => version.id}
                 view={view}
                 revision={`${filter}:${query}:${currentPage}`}
               >
-                {list
-                  .slice(currentPage * pageSize, (currentPage + 1) * pageSize)
-                  .map((version) => (
-                    <article
-                      key={version.id}
-                      className="catalog-project has-surface"
+                {(version) => (
+                  <article
+                    key={version.id}
+                    className="catalog-project has-surface"
+                  >
+                    <PixelFrame />
+                    <button
+                      className="catalog-project-info"
+                      aria-label={`查看 Minecraft ${version.id} 安装配置`}
+                      onClick={() => onSelect(version)}
                     >
-                      <PixelFrame />
-                      <button
-                        className="catalog-project-info"
-                        aria-label={`查看 Minecraft ${version.id} 安装配置`}
-                        onClick={() => onSelect(version)}
-                      >
-                        <MinecraftTypeIcon version={version} />
-                        <div className="catalog-project-copy">
-                          <div className="catalog-project-title">
-                            <h2>{version.id}</h2>
-                          </div>
-                          {view === "grid" && (
-                            <p>
-                              发布于{" "}
-                              <time dateTime={version.releaseTime}>
-                                {version.releaseTime.slice(0, 10)}
-                              </time>
-                            </p>
-                          )}
+                      <MinecraftTypeIcon version={version} />
+                      <div className="catalog-project-copy">
+                        <div className="catalog-project-title">
+                          <h2>{version.id}</h2>
                         </div>
-                      </button>
-                      {view === "list" && (
-                        <div className="catalog-project-footer">
-                          <p className="minecraft-release-date">
+                        {view === "grid" && (
+                          <p>
                             发布于{" "}
                             <time dateTime={version.releaseTime}>
                               {version.releaseTime.slice(0, 10)}
                             </time>
                           </p>
-                        </div>
-                      )}
-                    </article>
-                  ))}
+                        )}
+                      </div>
+                    </button>
+                    {view === "list" && (
+                      <div className="catalog-project-footer">
+                        <p className="minecraft-release-date">
+                          发布于{" "}
+                          <time dateTime={version.releaseTime}>
+                            {version.releaseTime.slice(0, 10)}
+                          </time>
+                        </p>
+                      </div>
+                    )}
+                  </article>
+                )}
               </CatalogItems>
               <nav
                 className="pagination catalog-pagination"

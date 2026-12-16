@@ -825,8 +825,18 @@ try {
     [1440, 900],
     [1120, 640],
   ]) {
+    const wasWide = page.viewportSize().width >= 1280;
     await page.setViewportSize({ width, height });
-    await page.waitForTimeout(100);
+    // Crossing the card/list breakpoint starts a view transition. Its
+    // snapshot intercepts pointer events until the live preview is back.
+    if (wasWide !== (width >= 1280))
+      await expect(ui).toHaveAttribute(
+        "data-view",
+        width >= 1280 ? "gallery" : "grove",
+      );
+    await expect(page.locator("html")).not.toHaveAttribute(
+      "data-player-view-transition",
+    );
     const dimensions = await surface.evaluate((canvas) => ({
       w: canvas.width,
       h: canvas.height,

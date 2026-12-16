@@ -1,8 +1,9 @@
 import { useSessionState } from "./windowSession";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { api, desktop } from "./api";
-import { usePageActive } from "./PageActivity";
+import { useKeepPageMounted, usePageActive } from "./PageActivity";
 import { useApp } from "./store";
+import { startPolling } from "./windowActivity";
 
 export type MultiplayerService = "official" | "terracotta" | "custom";
 export type MultiplayerSnapshot = {
@@ -31,17 +32,20 @@ export type MultiplayerSnapshot = {
   gameVersion: string;
   address: string | null;
   worldOpen: boolean;
-  members: {
-    id: string;
-    name: string;
-    ip: string;
-    connection: string;
-    latency: number | null;
-    local: boolean;
-  }[];
+  members: MultiplayerMember[];
+  localPlayerName?: string;
   error: string | null;
   service?: MultiplayerService | null;
   inviteCode?: string | null;
+};
+export type MultiplayerMember = {
+  id: string;
+  name: string;
+  ip: string;
+  connection: string;
+  latency: number | null;
+  local: boolean;
+  avatar?: string;
 };
 type InvitationPreview = { name: string; gameVersion: string; server: string };
 const initial: MultiplayerSnapshot = {
@@ -109,6 +113,7 @@ export function useMultiplayer() {
   const [preview, setPreview] = useState<InvitationPreview | null>(null);
   const [snapshot, setSnapshot] = useState(initial);
   const [busy, setBusy] = useState(false);
+  useKeepPageMounted(busy);
   const [inspecting, setInspecting] = useState(false);
   const [loading, setLoading] = useState(desktop);
   const [statusUnavailable, setStatusUnavailable] = useState(false);
@@ -146,16 +151,9 @@ export function useMultiplayer() {
   );
   useEffect(() => {
     if (!active || !desktop) return;
-    let cancelled = false;
-    let timer: ReturnType<typeof setTimeout>;
-    async function poll() {
-      await refresh();
-      if (!cancelled) timer = setTimeout(poll, 2000);
-    }
-    void poll();
+    const stop = startPolling(refresh, 2000);
     return () => {
-      cancelled = true;
-      clearTimeout(timer);
+      stop();
       generation.current++;
       previewGeneration.current++;
       portGeneration.current++;

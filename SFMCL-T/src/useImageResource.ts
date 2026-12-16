@@ -1,53 +1,85 @@
 import { useCallback, useEffect, useState, useSyncExternalStore } from "react";
 import { api } from "./api";
-import { loadImage, imageRevision, subscribeImages } from "./images";
+import { imagePreview } from "./imagePreview";
+import {
+  loadImage,
+  imageRevision,
+  retainImage,
+  subscribeImages,
+} from "./images";
+import { beginStartupWork } from "./startupReadiness";
 
 export function useImageResource(
   path: string,
   fallback = "",
   proxyRemote = false,
+  maxDimension = 0,
 ) {
-  const subscribe = useCallback(
-    (listener: () => void) => subscribeImages(path, listener),
-    [path],
-  );
-  const snapshot = useCallback(() => imageRevision(path), [path]);
-  const revision = useSyncExternalStore(subscribe, snapshot);
-  const [resolved, setResolved] = useState({
-    path: "",
-    fallback,
-    revision: -1,
-    url: fallback,
-  });
+  const inline = /^data:/i.test(path);
   const direct =
     !path ||
-    /^(data:|\/assets\/)/.test(path) ||
+    (inline && !maxDimension) ||
+    path.startsWith("/assets/") ||
     (!proxyRemote && /^https?:/i.test(path));
+  // Only file paths can be invalidated by a mutation.
+  const cachedPath = direct || inline ? "" : path;
+  const subscribe = useCallback(
+    (listener: () => void) =>
+      cachedPath ? subscribeImages(cachedPath, listener) : () => {},
+    [cachedPath],
+  );
+  const snapshot = useCallback(() => imageRevision(cachedPath), [cachedPath]);
+  const revision = useSyncExternalStore(subscribe, snapshot);
+  const [resolved, setResolved] = useState<{
+    path: string;
+    fallback: string;
+    revision: number;
+    maxDimension: number;
+    url: string;
+  }>();
   useEffect(() => {
+    if (direct) {
+      setResolved(undefined);
+      return;
+    }
     let active = true;
-    if (direct) return;
-    const resolve = (url: string) => {
-      if (active) setResolved({ path, fallback, revision, url });
-    };
-    void loadImage(path, () => api<string>("image", { path }))
+    let release: (() => void) | undefined;
+    const done = beginStartupWork();
+    const request = loadImage(
+      path,
+      async () => {
+        const source = inline ? path : await api<string>("image", { path });
+        return imagePreview(source, maxDimension);
+      },
+      maxDimension,
+    );
+    void request
+      .catch(() => fallback)
       .then((value) => {
-        if (imageRevision(path) !== revision) return;
-        resolve(value);
+        if (!active || imageRevision(cachedPath) !== revision) return;
+        const image =
+          typeof value === "string"
+            ? { url: value, release: undefined }
+            : retainImage(value);
+        release = image.release;
+        const url = image.url;
+        setResolved({ path, fallback, revision, maxDimension, url });
       })
-      .catch(() => {
-        if (imageRevision(path) === revision) resolve(fallback);
-      });
+      .finally(done);
     return () => {
       active = false;
+      done();
+      release?.();
     };
-  }, [path, fallback, revision, direct]);
+  }, [path, fallback, revision, direct, inline, cachedPath, maxDimension]);
+  const current =
+    resolved?.path === path &&
+    resolved.fallback === fallback &&
+    resolved.revision === revision &&
+    resolved.maxDimension === maxDimension;
   return {
-    url: direct ? path || fallback : resolved.url,
-    ready:
-      direct ||
-      (resolved.path === path &&
-        resolved.fallback === fallback &&
-        resolved.revision === revision),
+    url: direct ? path || fallback : current ? resolved.url : fallback,
+    ready: direct || current,
     revision,
   };
 }

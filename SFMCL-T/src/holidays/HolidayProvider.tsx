@@ -2,6 +2,7 @@ import { createContext, useContext, useEffect, useState } from "react";
 import type { ReactNode } from "react";
 import { holidayGreetings, holidayOn, nextMidnightDelay } from "./calendar";
 import type { Holiday } from "./types";
+import { useWindowVisible } from "../windowActivity";
 
 const HolidayContext = createContext<Holiday | null>(null);
 
@@ -13,27 +14,27 @@ export function HolidayProvider({
   date?: Date;
 }) {
   const [current, setCurrent] = useState(() => holidayOn(new Date()));
+  const visible = useWindowVisible();
   useEffect(() => {
-    if (date) return;
-    let midnight = 0;
+    if (date || !visible) return;
+    let timer = 0;
     const refresh = () => {
       const now = new Date();
       setCurrent(holidayOn(now));
-      window.clearTimeout(midnight);
-      midnight = window.setTimeout(refresh, nextMidnightDelay(now));
+      window.clearTimeout(timer);
+      // Also catch changes to the system clock or timezone.
+      timer = window.setTimeout(
+        refresh,
+        Math.min(60_000, nextMidnightDelay(now)),
+      );
     };
     refresh();
-    // Also catch a changed system clock/timezone and resume from sleep.
-    const clock = window.setInterval(refresh, 60_000);
     window.addEventListener("focus", refresh);
-    document.addEventListener("visibilitychange", refresh);
     return () => {
-      window.clearTimeout(midnight);
-      window.clearInterval(clock);
+      window.clearTimeout(timer);
       window.removeEventListener("focus", refresh);
-      document.removeEventListener("visibilitychange", refresh);
     };
-  }, [date]);
+  }, [date, visible]);
   return (
     <HolidayContext.Provider value={date ? holidayOn(date) : current}>
       {children}

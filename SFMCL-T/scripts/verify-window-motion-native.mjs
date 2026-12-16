@@ -10,7 +10,9 @@ import { assertSurfaceCorners } from "./lib/surface-corners.mjs";
 // Requires cargo build -p sfmcl-t and Vite on the configured Tauri devUrl.
 if (process.platform !== "win32")
   throw new Error("This regression checks Win32/WebView2 geometry.");
-const evidence = runtimePath("evidence/window-motion/native-layout");
+const evidence =
+  process.env.SFMCL_T_TEST_ARTIFACT_DIR ||
+  runtimePath("evidence/window-motion/native-layout");
 await mkdir(evidence, { recursive: true });
 const dataDirectory = await mkdtemp(path.join(evidence, "data-"));
 const portServer = createServer();
@@ -21,13 +23,20 @@ const executable = projectPath("target/debug/sfmcl-t.exe");
 const launcher = spawn(executable, [], {
   cwd: projectPath(),
   windowsHide: true,
-  stdio: "ignore",
+  stdio: ["ignore", "ignore", "pipe"],
   env: {
     ...process.env,
     SFMCL_T_DATA_DIR: dataDirectory,
     WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS: `--remote-debugging-port=${port}`,
   },
 });
+// Debug builds read the applied target back from the WebView2 COM interface.
+let diagnostics = "";
+launcher.stderr.setEncoding("utf8").on("data", (text) => (diagnostics += text));
+const memoryTargets = () =>
+  [...diagnostics.matchAll(/WebView2 memory target: (\d+)/g)].map((m) =>
+    Number(m[1]),
+  );
 const execute = promisify(execFile);
 const checks = [];
 let browser;
@@ -295,9 +304,13 @@ try {
   }
   await native("Move");
   const moved = await geometry();
+  await expect.poll(memoryTargets).toEqual([1, 0, 1, 0, 1, 0]);
   await native("Minimize");
+  await expect.poll(memoryTargets).toEqual([1, 0, 1, 0, 1, 0, 1]);
+  await expect(page.locator("html")).toHaveAttribute("data-window-hidden", "");
   await expect(page.locator("body")).toHaveCSS("opacity", "0");
   await native("Restore");
+  await expect(page.locator("html")).not.toHaveAttribute("data-window-hidden");
   await expect(page.locator("html")).toHaveAttribute(
     "data-window-motion",
     "show",
@@ -306,6 +319,10 @@ try {
   await finishMotion();
   await idle();
   expect(await geometry()).toEqual(moved);
+  await expect.poll(memoryTargets).toEqual([1, 0, 1, 0, 1, 0, 1, 0]);
+  checks.push(
+    "WebView2 reports Low on each app or system minimize and Normal on restore, without duplicate writes on resize or focus.",
+  );
   await assertStable("system-restore-finish");
   await assertTopEdge("top-edge-system-restore");
   const normal = await geometry();

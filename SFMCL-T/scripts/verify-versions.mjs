@@ -304,8 +304,34 @@ try {
       (theme) => (document.documentElement.dataset.theme = theme),
       theme,
     );
-    for (const width of [375, 768, 1024, 1440]) {
+    // Each iteration ends in list view, even after switching to cards at 1280.
+    for (const [width, expectedView] of [
+      [375, "list"],
+      [768, "list"],
+      [1024, "list"],
+      [1279, "list"],
+      [1280, "grid"],
+      [1440, "list"],
+    ]) {
       await page.setViewportSize({ width, height: 1000 });
+      await page.evaluate(
+        () => new Promise((resolve) => requestAnimationFrame(resolve)),
+      );
+      await expect(page.locator(".version-list")).toHaveCount(
+        expectedView === "list" ? 1 : 0,
+      );
+      if (width === 1280) {
+        const animating = await page
+          .locator("#local-version-results")
+          .evaluate((root) =>
+            root
+              .getAnimations({ subtree: true })
+              .some((animation) =>
+                animation.id.startsWith("sfmcl-t-version-view"),
+              ),
+          );
+        expect(animating).toBe(true);
+      }
       for (const view of ["grid", "list"]) {
         await mode(view);
         const bounds = await page.locator("main.page").evaluate((el) => ({
@@ -361,9 +387,9 @@ try {
     .getByRole("navigation", { name: "主导航" })
     .getByRole("button", { name: "版本管理", exact: true })
     .click();
-  await expect(page.locator(".version-list")).toHaveCount(1);
+  await expect(page.locator(".version-list")).toHaveCount(0);
   checks.push(
-    "Grid/list preference persists; badge hover and click-to-select work in both views and themes; 16 responsive layouts have no horizontal overflow or selected underline.",
+    "Resizing from 1279 to 1280px selects cards, resizing to 1440px keeps a manually selected list, and reload restores cards. Badge hover and selection work in 24 layouts across both themes without horizontal overflow or selected underlines.",
   );
   expect(errors).toEqual([]);
   await writeFile(

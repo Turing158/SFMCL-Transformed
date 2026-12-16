@@ -64,31 +64,33 @@ const check = (name) => {
 };
 try {
   await go();
-  await expect(ui).toHaveAttribute("data-view", "grove");
+  await expect(ui).toHaveAttribute("data-view", "gallery");
   await expect(
     ui.getByRole("button", { name: "登录", exact: true }),
   ).toHaveCount(1);
   await expect(ui).not.toContainText("选择的角色将用于下一次启动");
-  await shot("grove-desktop");
+  await shot("gallery-desktop");
   const selectedBefore = await count("players.select");
-  await ui.getByRole("button", { name: "切换为卡片", exact: true }).click();
-  await expect(ui).toHaveAttribute("data-view", "gallery");
+  await ui.getByRole("button", { name: "切换为列表", exact: true }).click();
+  await expect(ui).toHaveAttribute("data-view", "grove");
   await expect(
-    ui.getByRole("button", { name: "切换为列表", exact: true }),
+    ui.getByRole("button", { name: "切换为卡片", exact: true }),
   ).toBeVisible();
   expect(await count("players.select")).toBe(selectedBefore);
-  await shot("gallery-desktop");
+  await shot("grove-desktop");
   await go();
   await expect(ui).toHaveAttribute("data-view", "gallery");
   await ui.getByRole("button", { name: "切换为列表", exact: true }).focus();
   await page.keyboard.press("Enter");
   await expect(ui).toHaveAttribute("data-view", "grove");
   check(
-    "Single view toggle, keyboard activation, shared selection and persistence",
+    "Single view toggle, keyboard activation, shared selection and window-based layout on reload",
   );
 
   await verifyPlayerSelection(page, check);
   await go();
+  await ui.getByRole("button", { name: "切换为列表", exact: true }).click();
+  await expect(ui).toHaveAttribute("data-view", "grove");
 
   const canvas = ui.locator(".skin-body");
   const front = await canvas.evaluate((c) => c.toDataURL());
@@ -98,6 +100,7 @@ try {
     .poll(() => canvas.evaluate((c) => c.toDataURL()))
     .not.toBe(front);
   await ui.getByRole("button", { name: "切换为卡片", exact: true }).click();
+  await expect(ui).toHaveAttribute("data-view", "gallery");
   await expect(canvas).toHaveAttribute("aria-label", "Steve 的背面皮肤预览");
   await ui.getByRole("button", { name: "切换预览朝向，当前背面" }).click();
   await expect(ui.locator(".players-figure")).toHaveAttribute(
@@ -406,8 +409,23 @@ try {
   );
   await go();
   for (const theme of ["light", "dark"]) {
-    for (const width of [1440, 1024, 768, 375]) {
+    // Each iteration ends in gallery, including after a manual switch at 1279.
+    for (const [width, expectedView] of [
+      [1440, "gallery"],
+      [1280, "gallery"],
+      [1279, "grove"],
+      [1024, "gallery"],
+      [768, "gallery"],
+      [375, "gallery"],
+    ]) {
       await page.setViewportSize({ width, height: 900 });
+      await page.evaluate(
+        () => new Promise((resolve) => requestAnimationFrame(resolve)),
+      );
+      await expect(page.locator("html")).not.toHaveAttribute(
+        "data-player-view-transition",
+      );
+      await expect(ui).toHaveAttribute("data-view", expectedView);
       await page.evaluate((t) => {
         document.documentElement.dataset.theme = t;
       }, theme);
@@ -427,6 +445,8 @@ try {
             const panel = document
               .querySelector(".players-collection")
               .getBoundingClientRect();
+            const pageWidth =
+              document.querySelector(".players-page").clientWidth;
             const [first, second] = Array.from(
               document.querySelectorAll(".players-card"),
               (node) => node.getBoundingClientRect(),
@@ -439,6 +459,9 @@ try {
               beside:
                 panel.left > preview.right &&
                 Math.abs(preview.top - panel.top) < 1,
+              pageWidth,
+              previewWidth: preview.width,
+              collectionWidth: panel.width,
               sameRow: Math.abs(first.top - second.top) < 1,
               points: [
                 contains(rect.left + 1, rect.top + 1),
@@ -449,6 +472,12 @@ try {
             };
           });
         expect(corners.beside).toBe(true);
+        if (width <= 400) {
+          expect(corners.previewWidth).toBeLessThanOrEqual(
+            corners.pageWidth * 0.33,
+          );
+          expect(corners.collectionWidth).toBeGreaterThan(corners.previewWidth);
+        }
         expect(corners.points).toEqual([false, false, true, true]);
         expect(corners.sameRow).toBe(view === "gallery" && width >= 768);
         const overflow = await ui.evaluate((el) => ({
@@ -465,7 +494,7 @@ try {
     }
   }
   check(
-    "Cards and list keep the preview on the left at 1440/1024/768/375px in both themes",
+    "Crossing below 1280px selects the list and narrower resizes preserve manually selected cards. Both views keep the preview on the left in both themes.",
   );
 
   await go();
@@ -491,7 +520,11 @@ try {
     [375, 600],
     [375, 450],
   ]) {
+    const wasWide = page.viewportSize().width >= 1280;
+    const wide = width >= 1280;
     await page.setViewportSize({ width, height });
+    if (wide !== wasWide)
+      await expect(ui).toHaveAttribute("data-view", wide ? "gallery" : "grove");
     for (const view of ["grove", "gallery"]) {
       if ((await ui.getAttribute("data-view")) !== view)
         await ui.locator(".players-view-switch").click();
@@ -574,6 +607,7 @@ try {
   );
 
   await page.setViewportSize({ width: 1024, height: 768 });
+  await expect(ui).toHaveAttribute("data-view", "gallery");
   await page.evaluate(() => {
     window.__pixelTest.data.players = [];
     window.__pixelTest.data.settings.activePlayer = "";

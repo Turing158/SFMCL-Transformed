@@ -201,6 +201,25 @@ try {
       "aria-busy",
       "false",
     );
+    if (tab === "Minecraft" || tab === "模组") {
+      if (tab === "模组") {
+        await expect(page.locator(".catalog-projects")).toHaveClass(/grid/);
+        await page.getByRole("button", { name: "切换为列表视图" }).click();
+      }
+      await expect(page.locator(".catalog-projects")).toHaveClass(/list/);
+      for (const width of [1280, 1279]) {
+        await page.evaluate(() => (window.__catalogAnimations.length = 0));
+        await page.setViewportSize({ width, height: 900 });
+        await expect(page.locator(".catalog-projects")).toHaveClass(
+          width === 1280 ? /grid/ : /list/,
+        );
+        await expect(
+          page.locator(".resource-center .catalog-view-symbol"),
+        ).toHaveCSS("animation-name", "catalog-view-change");
+        await verifyResults();
+      }
+      await page.setViewportSize({ width: 1024, height: 900 });
+    }
     for (const view of ["list", "grid"]) {
       const target = page.getByRole("button", {
         name: view === "grid" ? "切换为卡片视图" : "切换为列表视图",
@@ -473,9 +492,7 @@ try {
     ]) {
       await settingsTabs.getByRole("tab", { name, exact: true }).click();
       await sampleTab(direction, "#settings-panel");
-      expect(
-        await settingsTabs.boundingBox(),
-      ).toEqual(header);
+      expect(await settingsTabs.boundingBox()).toEqual(header);
     }
     await settingsTabs.getByRole("tab", { name: "关于", exact: true }).click();
     await sampleTab(1, "#settings-panel");

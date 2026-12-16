@@ -384,6 +384,21 @@
   font-size: 15px;
   margin: 0;
 }
+.settings-card-heading:has(.settings-card-actions) {
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.settings-card-actions {
+  display: flex;
+  gap: 8px;
+  margin-inline-start: auto;
+}
+@media (max-width: 430px) {
+  .settings-card-actions .button {
+    gap: 4px;
+    padding-inline: 6px;
+  }
+}
 .settings-card-fields {
   transition: opacity calc(220ms * var(--interface-motion-scale, 1)) ease;
 }
@@ -410,6 +425,10 @@
     .pixel-switch,
     .catalog-view,
     .local-resource-title,
+    .inspector-rename-trigger,
+    .inspector-row-action,
+    .inspector-row-split-main,
+    .inspector-row-split-side,
     [role="tab"]
   ) {
   transition:
@@ -428,6 +447,10 @@
     .pixel-switch,
     .catalog-view,
     .local-resource-title,
+    .inspector-rename-trigger,
+    .inspector-row-action,
+    .inspector-row-split-main,
+    .inspector-row-split-side,
     [role="tab"]
   )
   > .surface-frame::before,
@@ -438,6 +461,10 @@
     .pixel-switch,
     .catalog-view,
     .local-resource-title,
+    .inspector-rename-trigger,
+    .inspector-row-action,
+    .inspector-row-split-main,
+    .inspector-row-split-side,
     [role="tab"]
   )
   > .surface-frame::after {
@@ -451,20 +478,37 @@
     .pixel-switch,
     .catalog-view,
     .local-resource-title,
+    .inspector-rename-trigger,
+    .inspector-row-action,
+    .inspector-row-split-main,
+    .inspector-row-split-side,
     [role="tab"]
   ):active:not(:disabled) {
   scale: 0.96;
 }
 :is(.version-management, .version-settings-page, .local-resources)
-  button:not(.pixel-select-trigger, .catalog-view, [role="tab"])
+  button:not(
+    .pixel-select-trigger,
+    .catalog-view,
+    .inspector-rename-trigger,
+    .inspector-row-action,
+    .inspector-row-split-main,
+    .inspector-row-split-side,
+    [role="tab"]
+  )
   > svg {
   transition: transform calc(180ms * var(--interface-motion-scale, 1)) ease;
 }
 :is(.version-management, .version-settings-page, .local-resources)
-  button:not(.pixel-select-trigger, .catalog-view, [role="tab"]):is(
-    :hover,
-    :focus-visible
-  ):not(:disabled)
+  button:not(
+    .pixel-select-trigger,
+    .catalog-view,
+    .inspector-rename-trigger,
+    .inspector-row-action,
+    .inspector-row-split-main,
+    .inspector-row-split-side,
+    [role="tab"]
+  ):is(:hover, :focus-visible):not(:disabled)
   > svg {
   transform: rotate(8deg) scale(1.1);
 }

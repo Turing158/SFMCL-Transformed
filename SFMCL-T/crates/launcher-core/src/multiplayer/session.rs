@@ -1,5 +1,5 @@
 use super::{
-    components,
+    avatars, components,
     engine::{self, Engine, Member},
     invitation::{self, Invitation},
     minecraft, official, terracotta, tunnel,
@@ -43,6 +43,8 @@ pub struct Snapshot {
     pub address: Option<String>,
     pub world_open: bool,
     pub members: Vec<Member>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub local_player_name: Option<String>,
     pub error: Option<String>,
     pub service: Option<&'static str>,
     pub invite_code: Option<String>,
@@ -87,6 +89,7 @@ impl Default for Snapshot {
             address: None,
             world_open: false,
             members: vec![],
+            local_player_name: None,
             error: None,
             service: None,
             invite_code: None,
@@ -112,6 +115,7 @@ struct Active {
     invite: Option<Invitation>,
     target: Option<SocketAddr>,
     host: bool,
+    avatars: Option<avatars::Room>,
 }
 struct State {
     snapshot: Snapshot,
@@ -191,6 +195,16 @@ impl Multiplayer {
     pub fn snapshot(&self) -> Snapshot {
         self.lock().snapshot.clone()
     }
+    pub fn set_avatar(&self, id: &str, pixels: &[u8]) -> Result<()> {
+        let state = self.lock();
+        let room = state
+            .active
+            .as_ref()
+            .filter(|active| active.id == id && !active.cancel.is_cancelled())
+            .and_then(|active| active.avatars.as_ref())
+            .context("当前房间未启用头像同步")?;
+        room.publish(pixels)
+    }
     pub fn active(&self) -> bool {
         self.lock().active.is_some()
     }
@@ -209,7 +223,7 @@ impl Multiplayer {
             update(&mut state.snapshot);
         }
     }
-    fn begin(
+    pub(super) fn begin(
         self: &Arc<Self>,
         invite: Option<Invitation>,
         host: bool,
@@ -263,6 +277,7 @@ impl Multiplayer {
             state: "preparing".into(),
             session_id: Some(id.clone()),
             component_job_id: Some(job.snapshot().id),
+            local_player_name: invite.as_ref().map(|_| name.clone()),
             role: invite
                 .as_ref()
                 .map(|_| if host { "host" } else { "guest" }.into()),
@@ -296,6 +311,7 @@ impl Multiplayer {
             invite: invite.clone(),
             target: None,
             host,
+            avatars: invite.as_ref().map(|_| avatars::Room::default()),
         });
         let snapshot = state.snapshot.clone();
         let manager = self.clone();
@@ -549,15 +565,23 @@ impl Multiplayer {
                 .await
                 .context("未检测到 Minecraft 世界，请先对局域网开放")?;
         }
+        let channel = avatars::Channel::open(&invite, host, target.port());
         let listener = if host && invite.uses_tunnel() {
             Some(engine::free_port()?)
         } else {
             None
         };
+        let avatars = self
+            .lock()
+            .active
+            .as_ref()
+            .filter(|active| active.id == id)
+            .and_then(|active| active.avatars.clone())
+            .context("联机会话已结束")?;
         let config = if let Some(listener) = listener {
-            engine::host_tunnel_config(&invite, &name, listener)?
+            engine::host_tunnel_config(&invite, &name, listener, channel.as_ref())?
         } else {
-            engine::config(&invite, host, &name, target.port())?
+            engine::config(&invite, host, &name, target.port(), channel.as_ref())?
         };
         let engine = Engine::start(components.easytier, &config)?;
         self.update(id, |snapshot| {
@@ -583,33 +607,88 @@ impl Multiplayer {
         let started = Instant::now();
         let mut was_ready = false;
         let mut misses = 0u8;
-        let result = async {
+        let monitor = async {
             loop {
                 ensure!(engine.running(), "联机组件意外退出，请重新创建或加入房间");
-                if let Some(tunnel) = &tunnel { ensure!(tunnel.running(), "联机入口已退出，请重新创建房间"); }
-                let tunnel_connected = if let Some(tunnel) = &tunnel { tunnel.healthy().await } else { false };
+                if let Some(tunnel) = &tunnel {
+                    ensure!(tunnel.running(), "联机入口已退出，请重新创建房间");
+                }
+                let tunnel_connected = if let Some(tunnel) = &tunnel {
+                    tunnel.healthy().await
+                } else {
+                    false
+                };
                 let peers = engine.members(&invite).await;
                 let world = minecraft::ping(target).await.is_ok();
-                if let Ok((members, connected)) = peers {
-                    let connected = if host { if tunnel.is_some() { tunnel_connected } else { connected } } else { members.iter().any(|member| member.ip == invite.host_ip() && !member.local) };
+                if let Ok((mut members, connected)) = peers {
+                    avatars.update(&mut members);
+                    let connected = if host {
+                        if tunnel.is_some() {
+                            tunnel_connected
+                        } else {
+                            connected
+                        }
+                    } else {
+                        members
+                            .iter()
+                            .any(|member| member.ip == invite.host_ip() && !member.local)
+                    };
                     let ready = connected && world;
-                    if ready { misses = 0; was_ready = true; } else { misses = misses.saturating_add(1); }
+                    if ready {
+                        misses = 0;
+                        was_ready = true;
+                    } else {
+                        misses = misses.saturating_add(1);
+                    }
                     let mut state = self.lock();
-                    if let Some(active) = state.active.as_mut().filter(|active| active.id == id) { active.target = Some(target); }
+                    if let Some(active) = state.active.as_mut().filter(|active| active.id == id) {
+                        active.target = Some(target);
+                    }
                     state.snapshot.members = members;
                     state.snapshot.world_open = ready || (was_ready && misses < 2);
-                    state.snapshot.state = if state.snapshot.world_open { "ready" } else if was_ready { "waiting" } else { "connecting" }.into();
+                    state.snapshot.state = if state.snapshot.world_open {
+                        "ready"
+                    } else if was_ready {
+                        "waiting"
+                    } else {
+                        "connecting"
+                    }
+                    .into();
                     state.snapshot.address = Some(target.to_string());
-                    state.snapshot.error = if !connected && was_ready {Some("网络已断开，正在重连".into())} else if !world && was_ready {Some("世界已关闭，等待房主重新开放".into())} else {None};
+                    state.snapshot.error = if !connected && was_ready {
+                        Some("网络已断开，正在重连".into())
+                    } else if !world && was_ready {
+                        Some("世界已关闭，等待房主重新开放".into())
+                    } else {
+                        None
+                    };
                 } else {
                     misses = misses.saturating_add(1);
-                    if misses >= 2 { self.update(id,|snapshot| { snapshot.state = "connecting".into(); snapshot.world_open = false; snapshot.error = Some("正在重新读取网络状态".into()); }); }
+                    if misses >= 2 {
+                        self.update(id, |snapshot| {
+                            snapshot.state = "connecting".into();
+                            snapshot.world_open = false;
+                            snapshot.error = Some("正在重新读取网络状态".into());
+                        });
+                    }
                 }
-                ensure!(was_ready || started.elapsed() < Duration::from_secs(45), "连接超时，请检查网络、房主世界及邀请码");
+                ensure!(
+                    was_ready || started.elapsed() < Duration::from_secs(45),
+                    "连接超时，请检查网络、房主世界及邀请码"
+                );
                 tokio::select! { _ = cancel.cancelled() => break, _ = tokio::time::sleep(Duration::from_secs(2)) => {} }
             }
             Ok(())
-        }.await;
+        };
+        let result = if let Some(channel) = &channel {
+            tokio::pin!(monitor);
+            tokio::select! {
+                outcome = &mut monitor => outcome,
+                _ = channel.run(&engine, &avatars) => monitor.await,
+            }
+        } else {
+            monitor.await
+        };
         let result = if let Some(lease) = lease {
             result.and(lease.stop_close().await)
         } else {

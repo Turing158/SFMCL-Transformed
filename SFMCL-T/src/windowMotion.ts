@@ -1,4 +1,5 @@
 import { animateInterface } from "./interfaceMotion";
+import { setWindowConcealed } from "./windowActivity";
 import { invoke, isTauri } from "@tauri-apps/api/core";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import {
@@ -41,6 +42,7 @@ export function initializeWindowMotion() {
     animation = undefined;
     active = undefined;
     hidden = false;
+    setWindowConcealed(false);
     delete document.documentElement.dataset.windowMotion;
   };
   const animate = (action: WindowAction) => {
@@ -91,6 +93,7 @@ export function initializeWindowMotion() {
         return;
       }
       if (action === "show") {
+        setWindowConcealed(false);
         motion.play();
         await motion.finished;
         if (token === revision) {
@@ -100,6 +103,7 @@ export function initializeWindowMotion() {
       } else {
         lastAction = action;
         hidden = true;
+        setWindowConcealed(true);
         active = undefined;
         // Windows can restore during a fallback or before the IPC reply arrives.
         void restore();
@@ -124,9 +128,11 @@ export function initializeWindowMotion() {
       ]);
       if (disposed || token !== revision) return;
       if (document.hidden || !visible || minimized) {
+        setWindowConcealed(!visible || minimized);
         active = undefined;
         return;
       }
+      setWindowConcealed(false);
       await animate("show").finished;
       if (revision === token) {
         reset();
@@ -167,6 +173,7 @@ export function initializeWindowMotion() {
       if (disposed || token !== revision || active) return;
       // WebView2 does not always emit visibilitychange for system minimization.
       if (!visible || minimized) {
+        setWindowConcealed(true);
         if (!hidden) {
           ++revision;
           lastAction = minimized ? "minimize" : "hide";

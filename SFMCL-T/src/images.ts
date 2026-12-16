@@ -1,18 +1,43 @@
 import { filePathKey as imageKey } from "./gameDirectories";
 
-export function createImageCache(
+type ImageSource = string | Blob;
+const byteSize = (value: ImageSource) =>
+  typeof value === "string" ? value.length * 2 : value.size;
+
+// An icon can appear in the sidebar and several cards. Sharing one URL also
+// lets the WebView share its decoded pixels while at least one copy is visible.
+const displayed = new WeakMap<Blob, { url: string; users: number }>();
+export function retainImage(blob: Blob) {
+  let entry = displayed.get(blob);
+  if (!entry) {
+    entry = { url: URL.createObjectURL(blob), users: 0 };
+    displayed.set(blob, entry);
+  }
+  entry.users++;
+  return {
+    url: entry.url,
+    release() {
+      if (--entry.users === 0) {
+        displayed.delete(blob);
+        URL.revokeObjectURL(entry.url);
+      }
+    },
+  };
+}
+
+export function createImageCache<T extends ImageSource = string>(
   maxEntries = 100,
   maxBytes = 24 * 1024 * 1024,
 ) {
-  const values = new Map<string, string>();
-  const pending = new Map<string, Promise<string>>();
+  const values = new Map<string, { value: T; size: number }>();
+  const pending = new Map<string, Promise<T>>();
   const versions = new Map<string, number>();
   const listeners = new Map<string, Set<() => void>>();
   let bytes = 0;
   let revision = 0;
   const remove = (key: string) => {
-    const value = values.get(key);
-    if (value !== undefined) bytes -= value.length * 2;
+    const entry = values.get(key);
+    if (entry) bytes -= entry.size;
     values.delete(key);
   };
   return {
@@ -31,11 +56,14 @@ export function createImageCache(
       };
     },
     invalidate(paths: Iterable<string>) {
-      for (const key of new Set(Array.from(paths, imageKey))) {
-        if (!key) continue;
-        remove(key);
-        // Old requests can finish, but cannot repopulate the cache.
-        pending.delete(key);
+      const invalid = new Set(Array.from(paths, imageKey));
+      invalid.delete("");
+      // A path can back both an original texture and a scaled preview.
+      const matches = (key: string) =>
+        invalid.has(key.slice(0, key.lastIndexOf("\0")));
+      for (const key of values.keys()) if (matches(key)) remove(key);
+      for (const key of pending.keys()) if (matches(key)) pending.delete(key);
+      for (const key of invalid) {
         const subscribers = listeners.get(key);
         if (subscribers) {
           versions.set(key, ++revision);
@@ -43,13 +71,13 @@ export function createImageCache(
         }
       }
     },
-    load(path: string, fetch: () => Promise<string>): Promise<string> {
-      const key = imageKey(path);
+    load(path: string, fetch: () => Promise<T>, dimension = 0): Promise<T> {
+      const key = imageKey(path) + "\0" + dimension;
       const cached = values.get(key);
       if (cached !== undefined) {
         values.delete(key);
         values.set(key, cached);
-        return Promise.resolve(cached);
+        return Promise.resolve(cached.value);
       }
       const existing = pending.get(key);
       if (existing) return existing;
@@ -57,10 +85,14 @@ export function createImageCache(
         .then(fetch)
         .then((value) => {
           if (pending.get(key) !== request) return value;
-          const size = value.length * 2;
+          // Embedded mod icons have no path. Share their scaled blobs across
+          // scrolls, charging the original data URL against the same LRU limit.
+          const inline = /^data:/i.test(path);
+          if (inline && value === path) return value;
+          const size = byteSize(value) + (inline ? byteSize(path) : 0);
           if (size <= maxBytes) {
             remove(key);
-            values.set(key, value);
+            values.set(key, { value, size });
             bytes += size;
             while (values.size > maxEntries || bytes > maxBytes) {
               remove(values.keys().next().value!);
@@ -77,7 +109,7 @@ export function createImageCache(
   };
 }
 
-const images = createImageCache();
+const images = createImageCache<ImageSource>();
 export const imageRevision = images.revision;
 export const subscribeImages = images.subscribe;
 export const invalidateImages = images.invalidate;

@@ -575,6 +575,11 @@ try {
     await normal.addInitScript((layout) => {
       window.__pixelTest.data.settings.homeCleanMode = false;
       window.__pixelTest.data.settings.homeNoticeLayout = layout;
+      // The fixture has no notices. Supply real content to measure after navigation.
+      localStorage.setItem("pixel-home-content", JSON.stringify({
+        schemaVersion: 1,
+        widgets: [{ id: "test:player", type: "player", visible: true }],
+      }));
     }, layout);
     await normal.goto(url);
     await ready(normal);

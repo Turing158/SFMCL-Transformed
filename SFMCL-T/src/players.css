@@ -2,6 +2,29 @@
 .players-page {
   --players-stage: var(--soft);
   --players-font: PlayerPixel, "Microsoft YaHei", monospace;
+  /* Account identity nameplate tokens — Light mode */
+  --ms-ink: #0b6645;
+  --ms-badge-bg-top: color-mix(in srgb, #daf8ea 84%, var(--panel));
+  --ms-badge-bg-bot: color-mix(in srgb, #b8ecd3 78%, var(--panel));
+  --ms-badge-edge: color-mix(in srgb, #149664 56%, var(--panel));
+  --ms-badge-sheen: rgba(255, 255, 255, 0.78);
+
+  --ygg-ink: #16488f;
+  --ygg-plate-bg-top: color-mix(in srgb, #e6f2ff 86%, var(--panel));
+  --ygg-plate-bg-bot: color-mix(in srgb, #d0e5ff 80%, var(--panel));
+  --ygg-plate-edge: color-mix(in srgb, #2f7ae5 50%, var(--panel));
+  --ygg-plate-sheen: rgba(255, 255, 255, 0.74);
+
+  --off-ink: #4b5156;
+  --off-bevel-hi: rgba(255, 255, 255, 0.64);
+  --off-bevel-lo: rgba(66, 70, 75, 0.14);
+  --off-badge-bg: color-mix(in srgb, #e2e0da 66%, var(--panel));
+  --off-badge-edge: color-mix(in srgb, #82878c 48%, var(--panel));
+  --off-icon-border: #63686d;
+  --off-icon-mid: #9ba0a5;
+  --off-icon-light: #bcc0c4;
+  --off-icon-mortar: #74797e;
+  --off-icon-hi: #dcdfe2;
   color: var(--ink);
   background: var(--bg);
   display: flex;
@@ -10,6 +33,30 @@
   min-height: 0;
   padding: 8px;
   container: players / size;
+}
+:root[data-theme="dark"] .players-page {
+  --ms-ink: #86f2c4;
+  --ms-badge-bg-top: color-mix(in srgb, #174c39 86%, var(--panel));
+  --ms-badge-bg-bot: color-mix(in srgb, #0f3628 90%, var(--panel));
+  --ms-badge-edge: color-mix(in srgb, #34d399 54%, var(--panel));
+  --ms-badge-sheen: rgba(167, 243, 208, 0.24);
+
+  --ygg-ink: #9bd0ff;
+  --ygg-plate-bg-top: color-mix(in srgb, #1d3556 88%, var(--panel));
+  --ygg-plate-bg-bot: color-mix(in srgb, #142740 92%, var(--panel));
+  --ygg-plate-edge: color-mix(in srgb, #60a5fa 50%, var(--panel));
+  --ygg-plate-sheen: rgba(186, 230, 253, 0.2);
+
+  --off-ink: #bfc5cb;
+  --off-bevel-hi: rgba(226, 232, 240, 0.11);
+  --off-bevel-lo: rgba(6, 9, 13, 0.36);
+  --off-badge-bg: color-mix(in srgb, #31373e 72%, var(--panel));
+  --off-badge-edge: color-mix(in srgb, #949da6 40%, var(--panel));
+  --off-icon-border: #4e555d;
+  --off-icon-mid: #747c85;
+  --off-icon-light: #949ca5;
+  --off-icon-mortar: #525961;
+  --off-icon-hi: #b9c0c8;
 }
 .page:has(> .players-page) {
   display: flex;
@@ -386,11 +433,26 @@
   pointer-events: none;
 }
 .players-kind {
+  position: relative;
   overflow-wrap: anywhere;
   gap: 5px;
   margin-top: clamp(4px, 1cqh, 8px);
   color: var(--muted);
   font-size: 11px;
+}
+.players-kind-current,
+.players-kind-outgoing {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  min-width: 0;
+  max-width: 100%;
+}
+.players-kind-outgoing {
+  position: absolute;
+  inset-block: 0;
+  inset-inline-start: 0;
+  pointer-events: none;
 }
 .players-kind svg,
 .players-info small svg {
@@ -402,6 +464,26 @@
   font-size: 10px;
   gap: 4px;
   white-space: nowrap;
+}
+.players-actions-stage {
+  position: relative;
+}
+.players-actions-outgoing {
+  position: absolute;
+  inset-inline: 0;
+  top: 0;
+  pointer-events: none;
+}
+.players-actions-outgoing > .players-yggdrasil-manage {
+  margin-top: 0;
+}
+.players-action-item-outgoing {
+  position: absolute;
+  pointer-events: none;
+}
+.players-action-item-outgoing > * {
+  width: 100%;
+  height: 100%;
 }
 .players-actions {
   flex-wrap: nowrap;
@@ -648,7 +730,68 @@ body[data-player-dragging="true"] * {
   outline: 2px solid var(--accent);
   outline-offset: 4px;
 }
+
+/* Inline account identity nameplates */
+.players-account-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  max-width: 100%;
+  min-width: 0;
+  height: 20px;
+  padding: 0 6px;
+  font-size: 10.5px;
+  line-height: 1.35;
+  font-weight: 600;
+  clip-path: var(--corner-badge);
+}
+.players-account-badge[data-account-kind="microsoft"] {
+  color: var(--ms-ink);
+  background: linear-gradient(
+    180deg,
+    var(--ms-badge-bg-top),
+    var(--ms-badge-bg-bot)
+  );
+  box-shadow:
+    inset 0 1px 0 var(--ms-badge-sheen),
+    inset 0 0 0 1px var(--ms-badge-edge);
+  letter-spacing: 0.01em;
+}
+.players-account-badge[data-account-kind="yggdrasil"] {
+  color: var(--ygg-ink);
+  background: linear-gradient(
+    180deg,
+    var(--ygg-plate-bg-top),
+    var(--ygg-plate-bg-bot)
+  );
+  box-shadow:
+    inset 0 1px 0 var(--ygg-plate-sheen),
+    inset 0 0 0 1px var(--ygg-plate-edge);
+}
+.players-account-badge[data-account-kind="offline"] {
+  color: var(--off-ink);
+  background: var(--off-badge-bg);
+  box-shadow:
+    inset 1px 1px 0 var(--off-bevel-hi),
+    inset -1px -1px 0 var(--off-bevel-lo),
+    inset 0 0 0 1px var(--off-badge-edge);
+}
+.players-account-glyph {
+  display: block;
+  width: 12px;
+  height: 12px;
+  flex: 0 0 12px;
+}
+.players-account-text {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 .players-select {
+  position: relative;
+  z-index: 1;
   display: flex;
   align-items: center;
   gap: 10px;
@@ -692,12 +835,15 @@ body[data-player-dragging="true"] * {
   display: flex;
   align-items: center;
   gap: 5px;
+  min-width: 0;
+  max-width: 100%;
   color: var(--muted);
   font-size: 11px;
   margin-top: 5px;
 }
 .players-page .players-icon-button {
   position: absolute;
+  z-index: 2;
   display: grid;
   place-items: center;
   width: var(--button-small-height);
@@ -883,7 +1029,7 @@ body[data-player-dragging="true"] * {
 }
 @container players (max-width: 400px) {
   .players-workspace {
-    grid-template-columns: 37cqw minmax(0, 1fr);
+    grid-template-columns: 32cqw minmax(0, 1fr);
     gap: 8px;
   }
   .players-identity {
@@ -925,6 +1071,17 @@ body[data-player-dragging="true"] * {
   .players-info small {
     font-size: 10px;
     gap: 3px;
+  }
+  .players-account-badge {
+    height: 18px;
+    padding: 0 4px;
+    gap: 3px;
+    font-size: 9.5px;
+  }
+  .players-account-glyph {
+    width: 10px;
+    height: 10px;
+    flex-basis: 10px;
   }
 }
 @container players (max-height: 540px) {
@@ -1038,5 +1195,14 @@ body[data-player-dragging="true"] * {
   }
   .player-skin-file .helper {
     min-width: 0;
+  }
+}
+@media (forced-colors: active) {
+  .players-account-badge {
+    background: Canvas;
+    color: CanvasText;
+    box-shadow: none;
+    outline: 1px solid ButtonText;
+    outline-offset: -1px;
   }
 }

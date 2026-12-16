@@ -3,7 +3,7 @@ import { ArrowRight, BookOpen } from "lucide-react";
 import { api } from "../api";
 import { Button, Modal } from "../components";
 import { Switch } from "../controls";
-import { usePageActive } from "../PageActivity";
+import { useKeepPageMounted, usePageActive } from "../PageActivity";
 import { independentGroups, launchSettingDefaults } from "../gameSettings";
 import { useApp } from "../store";
 import {
@@ -30,6 +30,7 @@ export function MultiplayerOfflineLan({
   const [error, setError] = useState(false);
   const [revision, setRevision] = useState(0);
   const [pending, setPending] = useState<boolean | null>(null);
+  useKeepPageMounted(pending !== null);
   const [details, setDetails] = useState<{
     loader: string;
     version: string;

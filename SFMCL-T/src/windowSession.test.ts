@@ -43,4 +43,19 @@ describe("interface suspension snapshots", () => {
     cleanup();
     expect(session.capture()).toEqual({ query: "second" });
   });
+
+  it("keeps only an evicted view's drafts across unmount and tray restore", () => {
+    const session = new InterfaceState();
+    const key = "versions:resources/query";
+    const unmount = session.register(key, () => "Sodium");
+    const close = session.register("resources:resources/query", () => "Fabric");
+    session.preserve("versions:resources");
+    unmount();
+    close();
+    expect(session.capture()).toEqual({ [key]: "Sodium" });
+    const restored = new InterfaceState(session.capture());
+    expect(restored.read(key, "")).toBe("Sodium");
+    restored.register(key, () => "edited")();
+    expect(restored.capture()).toEqual({});
+  });
 });

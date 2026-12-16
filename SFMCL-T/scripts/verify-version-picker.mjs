@@ -210,7 +210,8 @@ try {
       await expect(popup.getByRole("option")).toHaveCount(1);
       await attachedGap();
       await search.fill("");
-      await expect(popup.getByRole("option")).toHaveCount(26);
+      await expect(popup.getByRole("option").first()).toHaveAttribute("aria-setsize", "26");
+      expect(await popup.getByRole("option").count()).toBeLessThan(26);
       await attachedGap();
       await page.screenshot({ path: `${evidence}/${width}-${theme}.png` });
       await close();

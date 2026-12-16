@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { api, external } from "./api";
 import { useApp } from "./store";
 import { usePageActive } from "./PageActivity";
+import { useWindowVisible } from "./windowActivity";
 import type { Step, YggdrasilLogin } from "./types";
 
 interface DeviceLogin {
@@ -40,6 +41,7 @@ let loginQueue: Promise<void> = Promise.resolve();
 export function useLittleSkinLogin(active: boolean, routeKey: string) {
   const { refresh, notify, navigate } = useApp();
   const pageActive = usePageActive();
+  const windowVisible = useWindowVisible();
   const [phase, setPhase] = useState<Phase>("preparing");
   const [step, setStep] = useState(0);
   const [device, setDevice] = useState<DeviceLogin | null>(null);
@@ -258,10 +260,17 @@ export function useLittleSkinLogin(active: boolean, routeKey: string) {
         setPhase("expired");
       }
     };
+    if (!windowVisible) {
+      const expiry = window.setTimeout(
+        tick,
+        Math.max(0, deadline.current - Date.now()),
+      );
+      return () => window.clearTimeout(expiry);
+    }
     tick();
     const timer = window.setInterval(tick, 1000);
     return () => window.clearInterval(timer);
-  }, [active, pageActive, phase, device, invalidate]);
+  }, [active, pageActive, windowVisible, phase, device, invalidate]);
 
   const failed = phase === "failed" || phase === "expired";
   const completed = phase === "completed";

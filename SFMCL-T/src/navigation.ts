@@ -87,12 +87,28 @@ export type NavigationEntry =
 export interface NavigationState {
   route: NavigationEntry;
   pages: Partial<Record<Page, NavigationEntry>>;
+  recent: Page[];
 }
 
 export const initialNavigation: NavigationState = {
   route: { page: "home" },
   pages: { home: { page: "home" } },
+  recent: ["home"],
 };
+
+// Keep the current workspace and two recent ones warm. Navigation history
+// remains available independently, including a version's own resource chain.
+const pageCacheLimit = 3;
+
+export function keepPageMounted(route: NavigationEntry, recent: Page[]) {
+  if (recent.includes(navigationPage(route))) return true;
+  // Unmounting cancels browser sign-in or discards a multi-step editing session.
+  if (route.page === "players") return !!route.login && route.login !== "offline";
+  return (
+    route.detail?.kind === "modpack-export" ||
+    route.detail?.kind === "modpack-update"
+  );
+}
 
 // Shared detail components belong to the main page that opened their chain.
 export function navigationPage(entry: NavigationEntry): Page {
@@ -126,7 +142,10 @@ export function navigateTo(
     return { ...current, pages: { ...current.pages, [nextPage]: route } };
   }
   const route = resolveNavigation(current.route, next);
-  return { route, pages: { ...current.pages, [navigationPage(route)]: route } };
+  const recent = current.recent[0] === nextPage
+    ? current.recent
+    : [nextPage, ...current.recent.filter((page) => page !== nextPage)].slice(0, pageCacheLimit);
+  return { route, pages: { ...current.pages, [nextPage]: route }, recent };
 }
 
 export function switchPage(

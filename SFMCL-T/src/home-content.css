@@ -240,36 +240,21 @@
 .home-quick-links .button {
   flex: 1 1 100px;
 }
-.home-widget-hide {
+/* Straddle the corner without changing the heading or covering its chevron. */
+.icon-button.home-widget-hide {
+  --button-height: 24px;
+  --surface-depth: 0px;
+  --surface-fill: var(--surface-well);
   position: absolute;
   right: -8px;
-  top: -10px;
+  top: -8px;
   z-index: 3;
-  width: 30px;
-  height: 30px;
   padding: 0;
-  display: grid;
-  place-items: center;
-  border: 1px solid var(--line);
-  border-radius: 50%;
-  color: var(--ink);
-  background: var(--panel);
-  box-shadow: 0 2px 7px color-mix(in srgb, var(--sidebar) 15%, transparent);
 }
-.home-widget-hide:hover,
 .home-widget-hide:focus-visible {
-  border-color: var(--accent);
+  --surface-edge: var(--accent);
   color: var(--accent);
-  background: var(--soft);
-}
-.home-widget-hide::after {
-  content: "";
-  position: absolute;
-  inset: -7px;
-}
-.home-widget-hide:disabled {
-  opacity: 0.5;
-  cursor: default;
+  outline-offset: 0;
 }
 :root:not([data-interface-motion="off"], [data-interface-motion="reduced"])
   .home-widget-list[data-home-editing="true"]
@@ -323,29 +308,40 @@
   visibility: hidden;
 }
 .modal.home-component-library {
-  width: min(640px, calc(100vw - 32px));
+  width: min(492px, calc(100vw - 24px));
+}
+.home-component-library .tabs {
+  flex: 0 0 auto;
+}
+.home-component-library .tab-panel {
+  flex: 1 1 auto;
+  min-height: 0;
+  padding-top: 16px;
 }
 .home-library-layout {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
-  gap: 24px;
+  gap: 16px;
   align-items: start;
-  padding-top: 12px;
 }
 .home-template-grid {
   display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 12px;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 10px;
 }
 .home-template {
   --surface-depth: 1px;
-  padding: 12px;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  min-height: 58px;
+  padding: 10px 14px;
   min-width: 0;
   text-align: left;
+  cursor: pointer;
   transition:
     var(--surface-depth-transition),
-    transform calc(200ms * var(--interface-motion-scale, 1))
-      cubic-bezier(0.22, 0.8, 0.25, 1),
     color calc(200ms * var(--interface-motion-scale, 1)) ease,
     opacity calc(220ms * var(--interface-motion-scale, 1)) ease;
 }
@@ -354,30 +350,97 @@
   transition: background-color calc(200ms * var(--interface-motion-scale, 1))
     ease;
 }
-
-.home-template strong {
-  min-width: 0;
-  overflow-wrap: anywhere;
-  display: flex;
-  gap: 4px;
-  align-items: baseline;
-  justify-content: space-between;
-  font-size: 13px;
-}
-
-.home-template:is(:hover, :focus-visible) {
+.home-template:is(:hover, :focus-visible):not(:disabled) {
   --surface-edge: var(--accent);
   --surface-fill: var(--soft);
+  color: var(--accent);
+}
+.home-template:disabled {
+  --surface-depth: 0px;
+  --surface-edge: var(--surface-line);
+  --surface-fill: var(--surface-well);
+  color: var(--muted);
+  cursor: default;
+}
+.home-template-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 34px;
+  height: 34px;
+  flex: 0 0 34px;
+  background: var(--surface-well);
+  color: var(--accent);
+  clip-path: var(--corner-menu);
+  transition:
+    background-color calc(180ms * var(--interface-motion-scale, 1)) ease,
+    color calc(180ms * var(--interface-motion-scale, 1)) ease;
+}
+.home-template:is(:hover, :focus-visible):not(:disabled) .home-template-icon {
+  background: color-mix(in srgb, var(--accent), var(--panel) 84%);
+}
+.home-template:disabled .home-template-icon {
+  background: color-mix(in srgb, var(--line), var(--panel) 55%);
+  color: var(--muted);
+}
+.home-template-copy {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.home-template-copy strong {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 13px;
+  line-height: 1.35;
+}
+.home-template-desc {
+  font-size: 11px;
+  line-height: 1.4;
+  color: var(--muted);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.home-template-status {
+  flex: 0 0 auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 4px 8px;
+  font-size: 11px;
+  font-weight: 600;
+  white-space: nowrap;
+  color: var(--accent);
+  background: var(--soft);
+  clip-path: var(--corner-badge);
+}
+.home-template-status[data-added="true"] {
+  color: var(--muted);
+  background: transparent;
 }
 
 .home-hidden-row {
+  --surface-shape: var(--corner-control);
+  --surface-inset-shape: var(--corner-control-inset-1);
+  --surface-stroke: 1px;
+  --surface-fill: var(--surface-well);
+  --surface-edge: var(--line);
+  --surface-depth: 0px;
   display: flex;
   align-items: center;
-  gap: 12px;
+  gap: 10px;
+  padding: 8px 10px;
 }
-.home-hidden-row > span {
+.home-hidden-title {
   flex: 1;
   min-width: 0;
+  font-size: 12px;
+  font-weight: 600;
   overflow-wrap: anywhere;
 }
 .home-widget-list[data-home-editing="true"] .notice-control {
@@ -387,69 +450,51 @@
   position: relative;
   min-width: 0;
 }
-@media (max-width: 680px) {
-  .home-library-layout {
-    grid-template-columns: 1fr;
-    gap: 20px;
-  }
-}
-@media (max-width: 430px) {
+@media (max-width: 480px) {
   .home-content-actions .button {
     padding-inline: 9px;
   }
   .home-template {
-    padding: 10px;
+    padding: 10px 12px;
   }
-  .home-template strong {
-    flex-wrap: wrap;
+  .home-custom-title-row {
+    flex-direction: column;
+    gap: 12px;
   }
 }
 
-.home-template-label {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-}
-.home-template-label > svg {
-  flex-shrink: 0;
-  color: var(--accent);
-}
-.home-template > small {
-  display: block;
-  color: var(--accent);
-  font-size: 11px;
-  margin-top: 8px;
-}
 .home-library-restores h3 {
   margin: 0;
-  font-size: 14px;
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--muted);
 }
 .home-custom-tab {
-  padding-top: 12px;
+  padding-top: 2px;
 }
 .home-custom-form {
   display: flex;
   flex-direction: column;
-  gap: 16px;
+  gap: 14px;
 }
 .home-custom-form .field {
   margin: 0;
 }
 .home-custom-title-row {
   display: flex;
-  gap: 16px;
+  gap: 12px;
 }
 .home-custom-title-row .field {
   flex: 1;
   min-width: 0;
 }
 .home-custom-form textarea {
-  min-height: 150px;
+  min-height: 170px;
 }
 .home-library-restores {
   display: grid;
-  gap: 12px;
+  gap: 10px;
   border-top: 1px solid var(--line);
-  padding-top: 20px;
-  margin-top: 20px;
+  padding-top: 18px;
+  margin-top: 18px;
 }

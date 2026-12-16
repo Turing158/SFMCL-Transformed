@@ -127,7 +127,16 @@ try {
   await page.getByPlaceholder("搜索版本名称").fill("1.20.1");
   await expect(page.locator(".version-card").first()).toBeVisible();
   await page.getByRole("button", { name: "管理 1.20.1", exact: true }).click();
-  await expect(page.getByRole("dialog")).toContainText("版本名称");
+  const manageDrawer = page.getByRole("dialog", { name: "管理 1.20.1", exact: true });
+  await expect(manageDrawer).toHaveAttribute("data-variant", "drawer");
+  await manageDrawer
+    .getByRole("button", { name: "重命名版本 1.20.1", exact: true })
+    .click();
+  await expect(
+    manageDrawer.getByRole("textbox", { name: "版本名称", exact: true }),
+  ).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(manageDrawer).toBeVisible();
   await page.keyboard.press("Escape");
   await expect(page.getByRole("dialog")).toBeHidden();
   checks.push("Version filter, management dialog and Escape/focus dismissal");

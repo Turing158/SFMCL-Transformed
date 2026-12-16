@@ -750,6 +750,12 @@
   overscroll-behavior: contain;
   padding: 2px 4px 8px;
 }
+.launch-version-rows {
+  display: flex;
+  flex-direction: column;
+  gap: inherit;
+  flex-shrink: 0;
+}
 .launch-version-list:empty {
   display: none;
 }

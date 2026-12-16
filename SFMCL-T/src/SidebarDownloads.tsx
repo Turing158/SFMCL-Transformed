@@ -1,7 +1,7 @@
 import { useLayoutEffect, useRef, useState } from "react";
 import { useApp } from "./store";
 import { useOnboarding } from "./Onboarding";
-import { useTasks } from "./tasks";
+import { useVisibleTasks } from "./tasks";
 import { statusLabel } from "./api";
 import { PixelFrame } from "./components";
 import {
@@ -74,7 +74,7 @@ export function SidebarDownloads({
 }) {
   const app = useApp();
   const { step } = useOnboarding();
-  const tasks = useTasks();
+  const tasks = useVisibleTasks();
   const sidebarProgress = useSidebarProgress(
     tasks,
     ["always", "active"].includes(app.data.settings.downloadTaskDisplay),

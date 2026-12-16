@@ -9,6 +9,7 @@ export function mountHolidayOverlay(
   config: HolidayConfig,
   options?: {
     animate?: typeof animateInterface;
+    visibleFrames?: (draw: FrameRequestCallback) => () => void;
     notify?: (message: string) => void;
     onSurrender?: () => void;
     onUnlock?: () => void;

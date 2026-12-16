@@ -16,7 +16,6 @@ import {
   ScanSearch,
   ShieldCheck,
   TextCursorInput,
-  UserRound,
   X,
 } from "lucide-react";
 import {
@@ -24,6 +23,7 @@ import {
   Button,
   ErrorBanner,
   PixelFrame,
+  Skin,
   TabList,
   TabPanel,
 } from "../components";
@@ -31,12 +31,13 @@ import { Input, Select, Textarea } from "../controls";
 import { PageHeader } from "../PageHeader";
 import { api, confirmAction, desktop, pick } from "../api";
 import { useApp } from "../store";
-import { useTasks } from "../tasks";
+import { useVisibleTasks } from "../tasks";
 import { useMultiplayer, type MultiplayerService } from "../useMultiplayer";
 import { useTabContentTransition } from "../useTabContentTransition";
 import { getHostLaunch, getHostLaunches, getLaunchTask } from "../launchState";
 import { MultiplayerOfflineLan } from "./MultiplayerOfflineLan";
 import { MultiplayerInviteInput } from "./MultiplayerInviteInput";
+import { MultiplayerMembers, useShareFace } from "./MultiplayerMembers";
 import { TerracottaOptions, hasTerracottaCode } from "./MultiplayerTerracotta";
 import "../multiplayer.css";
 
@@ -48,15 +49,6 @@ const labels = {
   waiting: "等待世界开放",
   leaving: "正在离开",
   failed: "连接未完成",
-};
-const routes: Record<string, string> = {
-  host: "房主",
-  guest: "好友",
-  local: "本机",
-  direct: "直连",
-  relay: "中继",
-  tunnel: "隧道",
-  unknown: "未知",
 };
 const formatOfficialCode = (value: string) =>
   `${value.slice(0, 4)}-${value.slice(4)}`;
@@ -81,7 +73,7 @@ const serviceTabs = [
 
 export function Multiplayer() {
   const app = useApp();
-  const tasks = useTasks();
+  const tasks = useVisibleTasks();
   const mp = useMultiplayer();
   const id = useId();
   const s = mp.snapshot;
@@ -109,6 +101,18 @@ export function Multiplayer() {
   const official = service === "official";
   const terracotta = service === "terracotta";
   const custom = service === "custom";
+  // The host's running game can use a different character from the sidebar.
+  const localMember = s.members.find((member) => member.local);
+  const localName = s.localPlayerName || localMember?.name;
+  const localProfiles = localName
+    ? app.data.players.filter((item) => item.name === localName)
+    : [];
+  const localPlayer =
+    localProfiles.length === 1
+      ? localProfiles[0]
+      : localProfiles.find((item) => item.uuid === settings.activePlayer);
+  const avatarSession = !terracotta && s.role ? s.sessionId : null;
+  const shareFace = useShareFace(avatarSession);
   const compactGuestRoom = inSession && !hosting && (official || terracotta);
   const unavailable = terracotta
     ? s.terracottaUnavailable
@@ -369,6 +373,11 @@ export function Multiplayer() {
   );
   return (
     <div className="multiplayer-page">
+      {avatarSession && s.localPlayerName && !localMember && (
+        <span hidden>
+          <Skin face player={localPlayer} onDraw={shareFace} />
+        </span>
+      )}
       <PageHeader
         title="联机"
         action={
@@ -499,27 +508,18 @@ export function Multiplayer() {
                   <RefreshCw size={16} aria-hidden="true" />
                 </button>
               </div>
-              <ul className="multiplayer-members" aria-label="你的小伙伴">
-                {s.members.map((member) => (
-                  <li key={member.id}>
-                    <UserRound size={18} />
-                    <div>
-                      <strong>{member.name}</strong>
-                      {member.ip && <small>{member.ip}</small>}
-                    </div>
-                    <Badge>
-                      {routes[member.connection] || "未知"}
-                      {member.latency !== null && !member.local
-                        ? ` · ${member.latency.toFixed(0)} ms`
-                        : ""}
-                    </Badge>
-                  </li>
-                ))}
-              </ul>
+              <MultiplayerMembers
+                members={s.members}
+                localPlayer={localPlayer}
+                shareFace={shareFace}
+              />
               {!s.members.length && (
                 <p className="multiplayer-empty">等待网络连接</p>
               )}
-              <div className="multiplayer-submit multiplayer-session-actions">
+              <div
+                className="multiplayer-submit multiplayer-session-actions"
+                data-session-role={s.role}
+              >
                 {hosting ? (
                   <Button
                     primary
@@ -795,6 +795,16 @@ export function Multiplayer() {
                       </div>
                     )}
                     <div className="multiplayer-submit">
+                      <MultiplayerOfflineLan
+                        key={JSON.stringify(offlineLanTarget)}
+                        version={offlineLanTarget}
+                        disabled={
+                          locked ||
+                          unsupported ||
+                          (usingHostGame && !hostContext) ||
+                          ((official || terracotta) && !offlineLanTarget)
+                        }
+                      />
                       <Button
                         type="submit"
                         className="multiplayer-room-action"
@@ -808,16 +818,6 @@ export function Multiplayer() {
                         )}
                         {mp.busy ? "创建中…" : "创建房间"}
                       </Button>
-                      <MultiplayerOfflineLan
-                        key={JSON.stringify(offlineLanTarget)}
-                        version={offlineLanTarget}
-                        disabled={
-                          locked ||
-                          unsupported ||
-                          (usingHostGame && !hostContext) ||
-                          ((official || terracotta) && !offlineLanTarget)
-                        }
-                      />
                     </div>
                   </form>
                 ) : terracotta ? (

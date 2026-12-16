@@ -301,7 +301,10 @@ try {
   await more();
   const dialog = page.getByRole("dialog", { name: "管理 1.21.4", exact: true });
   await expect(dialog).toBeVisible();
-  await dialog.getByRole("textbox").fill("renamed-world");
+  await dialog
+    .getByRole("button", { name: "重命名版本 1.21.4", exact: true })
+    .click();
+  await dialog.getByRole("textbox", { name: "版本名称", exact: true }).fill("renamed-world");
   await dialog.getByRole("button", { name: "重命名", exact: true }).click();
   await expect(favorite("renamed-world", second)).toHaveCount(1);
   await expect(favorite("1.21.4", first)).toHaveCount(1);

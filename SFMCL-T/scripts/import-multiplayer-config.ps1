@@ -43,7 +43,7 @@ try {
         }
     }
     $nodes = @($configuration.shared_node_urls | Where-Object { $_ })
-    if ($nodes.Count -gt 5) { throw 'Too many shared nodes.' }
+    if ($nodes.Count -gt 20) { throw 'Too many shared nodes.' }
     foreach ($node in $nodes) {
         $address = $null
         if ($node -isnot [string] -or $node.Length -gt 512 -or

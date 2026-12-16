@@ -256,7 +256,33 @@ try {
     "opacity",
     "1",
   );
+  const panelHeadings = () =>
+    home
+      .locator(".notice-toggle, .collapsible-panel-toggle")
+      .evaluateAll((buttons) =>
+        buttons.map((button) => {
+          const title = button.querySelector(
+            ".notice-title, :scope > span:last-of-type",
+          );
+          return [
+            button.offsetWidth,
+            button.offsetHeight,
+            title.offsetLeft,
+            title.offsetWidth,
+          ];
+        }),
+      );
+  const beforeEditing = await panelHeadings();
   await editLayout();
+  expect(await panelHeadings()).toEqual(beforeEditing);
+  for (const selector of [".notice-chevron", ".collapsible-panel-chevron"]) {
+    const arrow = home.locator(selector).first();
+    const toggle = arrow.locator("..");
+    for (const expanded of ["false", "true"]) {
+      await arrow.click({ force: true });
+      await expect(toggle).toHaveAttribute("aria-expanded", expanded);
+    }
+  }
   await refreshNotices.click();
   await expect(firstNews).toHaveAttribute("aria-expanded", "true");
   expect(
@@ -393,7 +419,7 @@ try {
     "none",
   );
   checks.push(
-    "编辑时每张卡片仅有右上角悬浮隐藏按钮，实际抖动幅度 ≤0.29°，减少动态设置下仍正常播放；恢复固定组件保留 ID 和顺序；键盘及鼠标拖动排序不重建新闻面板，完成编辑后动画停止。",
+    "编辑时隐藏按钮贴在卡片右上角，新闻和折叠公告的标题布局不变，箭头可独立收起和展开。实际抖动幅度 ≤0.29°，减少动态设置下仍正常播放；恢复固定组件保留 ID 和顺序；键盘及鼠标拖动排序不重建新闻面板，完成编辑后动画停止。",
   );
 
   await typeRow("player")
@@ -523,6 +549,40 @@ try {
   );
   for (const width of [1120, 850, 540, 375]) {
     await page.setViewportSize({ width, height: 800 });
+    const invalidCorners = await rows.evaluateAll((nodes) =>
+      nodes.flatMap((node) => {
+        const card = node.querySelector(".home-widget-motion > .panel");
+        const hide = node.querySelector(".home-widget-hide");
+        const frame = hide.querySelector(":scope > .surface-frame");
+        const toggle = card.querySelector(
+          ".notice-toggle, .collapsible-panel-toggle",
+        );
+        const arrow = card
+          .querySelector(".notice-chevron, .collapsible-panel-chevron")
+          ?.getBoundingClientRect();
+        const bounds = card.getBoundingClientRect();
+        const button = hide.getBoundingClientRect();
+        const fits =
+          button.top < bounds.top &&
+          button.bottom > bounds.top &&
+          button.left < bounds.right &&
+          button.right > bounds.right &&
+          (!toggle ||
+            (toggle.offsetWidth === card.clientWidth &&
+              button.bottom <= arrow.top));
+        const square =
+          hide.offsetWidth === hide.offsetHeight &&
+          frame &&
+          frame.offsetWidth === frame.offsetHeight &&
+          getComputedStyle(hide).borderRadius === "0px" &&
+          getComputedStyle(frame).clipPath.startsWith("polygon(");
+        return fits && square ? [] : [node.dataset.homeWidgetId];
+      }),
+    );
+    expect(
+      invalidCorners,
+      `右上角隐藏按钮与折叠箭头互不遮挡 · ${width}px`,
+    ).toEqual([]);
     for (const theme of ["light", "dark"])
       for (const accent of ["forest", "nether", "end", "sift"]) {
         await page.evaluate(

@@ -401,7 +401,7 @@ try {
   await resourceTabs
     .getByRole("tab", { name: "Minecraft", exact: true })
     .click();
-  await expect(installer.locator(".catalog-project")).toHaveCount(20);
+  await expect(installer.locator(".catalog-projects")).toHaveAttribute("data-total-items", "20");
   await expect(installer.locator(".catalog-project h2").first()).toHaveText(
     "1.test.26",
   );
@@ -501,7 +501,8 @@ try {
     "Minecraft category keyboard navigation and version-manifest error retry work without reopening the installation page",
   );
   await page.getByRole("tab", { name: "模组", exact: true }).click();
-  await expect(page.locator(".catalog-project")).toHaveCount(20);
+  await expect(page.locator(".catalog-projects")).toHaveAttribute("data-total-items", "20");
+  expect(await page.locator(".catalog-project").count()).toBeLessThan(20);
   await expect(
     page.getByRole("button", { name: "切换为卡片视图", exact: true }),
   ).toBeVisible();
@@ -683,8 +684,23 @@ try {
     await page.evaluate((value) => {
       document.documentElement.dataset.theme = value;
     }, theme);
-    for (const width of [375, 768, 1024, 1440, 1600]) {
+    // Each iteration ends in grid view. Cards chosen at 375 must survive to 1279.
+    for (const [width, expectedView] of [
+      [375, "list"],
+      [768, "grid"],
+      [1024, "grid"],
+      [1279, "grid"],
+      [1280, "grid"],
+      [1440, "grid"],
+      [1600, "grid"],
+    ]) {
       await page.setViewportSize({ width, height: 960 });
+      await page.evaluate(
+        () => new Promise((resolve) => requestAnimationFrame(resolve)),
+      );
+      await expect(page.locator(".catalog-projects")).toHaveClass(
+        new RegExp(expectedView),
+      );
       for (const view of ["list", "grid"]) {
         await setCatalogView(view);
         const layout = await page.evaluate(() => {
@@ -720,7 +736,7 @@ try {
   await page.locator(".brand-logo").hover();
   await page.getByRole("button", { name: "展开侧栏", exact: true }).click();
   checks.push(
-    "20 light/dark responsive layouts have no horizontal overflow; the 1100px content breakpoint responds to application sidebar collapse",
+    "Manual cards survive resizing from 375 to 1279px. All 28 light/dark layouts fit horizontally, and the 1100px content breakpoint responds to application sidebar collapse.",
   );
 
   await page.setViewportSize({ width: 1440, height: 1000 });
@@ -752,6 +768,11 @@ try {
     );
   const beforeViewChange = await fileRequestCount();
   await expect(fileResults).toHaveClass(/grid/);
+  await page.setViewportSize({ width: 1279, height: 1000 });
+  await expect(fileResults).toHaveClass(/list/);
+  await page.setViewportSize({ width: 1280, height: 1000 });
+  await expect(fileResults).toHaveClass(/grid/);
+  await page.setViewportSize({ width: 1440, height: 1000 });
   await expect(fileView).toHaveAttribute(
     "aria-controls",
     "project-file-results",
@@ -923,7 +944,7 @@ try {
     page.getByRole("button", { name: "切换为列表视图", exact: true }),
   ).toBeVisible();
   checks.push(
-    "Version/loader filters are independent of the launch version; download dialog supports compatible local installs and direct folder downloads, cancel, retry, duplicate prevention, no-compatible-version fallback and six responsive/theme layouts; view choice persists on reload",
+    "File views follow window width without refetching files or resetting filters. Download targets, cancellation, retry and six responsive layouts work, and reload uses the wide layout.",
   );
 
   await page.getByRole("tab", { name: "数据包", exact: true }).click();

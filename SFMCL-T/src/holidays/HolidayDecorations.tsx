@@ -2,6 +2,7 @@ import { useEffect } from "react";
 import { useApp } from "../store";
 import { animateInterface } from "../interfaceMotion";
 import { useHoliday } from "./HolidayProvider";
+import { visibleFrames } from "../windowActivity";
 import type { HolidayOverlay } from "./overlays.mjs";
 
 export function HolidayDecorations() {
@@ -17,7 +18,7 @@ export function HolidayDecorations() {
         if (!disposed)
           overlay = runtime.mountHolidayOverlay(
             art.createHolidayConfig(holiday),
-            { notify, animate: animateInterface },
+            { notify, animate: animateInterface, visibleFrames },
           );
       })
       .catch((error) => {

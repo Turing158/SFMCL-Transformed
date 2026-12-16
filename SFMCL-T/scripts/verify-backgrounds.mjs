@@ -89,11 +89,14 @@ try {
       .getByRole("button", { name, exact: true })
       .click();
   const visibleImage = () =>
-    imageLayer.evaluate(
-      (element, image) =>
-        getComputedStyle(element).backgroundImage.includes(image),
-      image,
-    );
+    imageLayer.evaluate(async (element) => {
+      const match = /^url\("(.+)"\)$/.exec(getComputedStyle(element).backgroundImage);
+      if (!match) return false;
+      const visible = new Image();
+      visible.src = match[1];
+      await visible.decode();
+      return visible.naturalWidth > 0 && visible.naturalHeight > 0;
+    });
   const scoped = async () => {
     const outside = await page
       .locator(
@@ -139,13 +142,19 @@ try {
     () => !document.documentElement.hasAttribute("data-startup"),
   );
   await expect.poll(visibleImage).toBe(true);
-  const decoded = await page.evaluate(async (source) => {
-    const image = new Image();
-    image.src = source;
-    await image.decode();
-    return { width: image.naturalWidth, height: image.naturalHeight };
+  const decoded = await imageLayer.evaluate(async (element, source) => {
+    const original = new Image(), preview = new Image();
+    original.src = source;
+    preview.src = getComputedStyle(element).backgroundImage.slice(5, -2);
+    await Promise.all([original.decode(), preview.decode()]);
+    return { width: preview.naturalWidth, height: preview.naturalHeight,
+      originalWidth: original.naturalWidth, originalHeight: original.naturalHeight,
+      blob: preview.src.startsWith("blob:") };
   }, image);
-  expect(decoded.width).toBeGreaterThan(0);
+  expect(decoded.blob).toBe(true);
+  const ratio = Math.min(1, 2560 / Math.max(decoded.originalWidth, decoded.originalHeight));
+  expect(decoded.width).toBe(Math.round(decoded.originalWidth * ratio));
+  expect(decoded.height).toBe(Math.round(decoded.originalHeight * ratio));
   await scoped();
   await shot("light");
   for (const name of ["版本管理", "联机", "资源中心", "设置"]) {
@@ -158,9 +167,34 @@ try {
   await expect(
     card.getByRole("img", { name: "背景效果预览", exact: true }),
   ).toHaveCount(0);
-  await expect(
-    card.getByRole("combobox", { name: "背景", exact: true }),
-  ).toHaveCount(1);
+  const source = card.getByRole("radiogroup", { name: "背景", exact: true });
+  const mode = (name) => source.getByRole("radio", { name, exact: true });
+  await expect(source.locator("label")).toHaveText([
+    "纯色背景",
+    "配置目录",
+    "本地图片",
+    "网络图片",
+  ]);
+  await expect(mode("本地图片")).toBeChecked();
+  await expect(mode("配置目录")).toHaveAccessibleDescription(/bg\.png.*bg\.jpg/);
+  const aligned = () =>
+    expect
+      .poll(() =>
+        source.evaluate((group) => {
+          const selected = group
+            .querySelector("label:has(input:checked)")
+            .getBoundingClientRect();
+          const indicator = group
+            .querySelector(".settings-indicator")
+            .getBoundingClientRect();
+          return Math.max(
+            Math.abs(indicator.left - selected.left),
+            Math.abs(indicator.right - selected.right),
+          );
+        }),
+      )
+      .toBeLessThan(1);
+  await aligned();
   const transparency = card.getByRole("slider", {
     name: "遮罩透明度",
     exact: true,
@@ -210,12 +244,12 @@ try {
   await scoped();
   await shot("narrow");
   await nav("设置");
-  const source = card.getByRole("combobox", { name: "背景", exact: true });
   const options = card.locator(".background-settings-options");
   const imageField = card.locator(".background-settings-image");
   await card.scrollIntoViewIfNeeded();
   await shot("settings-narrow");
   await page.setViewportSize({ width: 375, height: 800 });
+  await aligned();
   expect(
     await card.evaluate((element) => element.scrollWidth - element.clientWidth),
   ).toBeLessThanOrEqual(1);
@@ -224,8 +258,7 @@ try {
   await page.setViewportSize({ width: 780, height: 650 });
   const motionChecks = [];
   const select = async (name, disclosure, opening) => {
-    await source.click();
-    await page.getByRole("option", { name, exact: true }).click();
+    await source.getByText(name, { exact: true }).click();
     if (disclosure) {
       const motion = await disclosure.evaluate((element) => {
         const animations = element.getAnimations();
@@ -273,6 +306,8 @@ try {
         ),
       );
     }
+    await expect(mode(name)).toBeChecked();
+    await aligned();
     await waitForAutoSave(page);
   };
   await select("纯色背景", options, false);
@@ -299,8 +334,8 @@ try {
   );
   await nav("设置");
   await expect(options).toBeHidden();
-  await expect(source).toContainText("纯色背景");
-  await select("配置目录中的 bg.png / bg.jpg", options, true);
+  await expect(mode("纯色背景")).toBeChecked();
+  await select("配置目录", options, true);
   await expect(transparency).toHaveValue("37");
   await expect(blur).toHaveValue("12");
   await expect(imageField).toBeHidden();
@@ -308,7 +343,7 @@ try {
   await expect(
     card.getByRole("textbox", { name: "图片路径或 URL" }),
   ).toHaveValue("C:/Pixel-Test/background.png");
-  await select("配置目录中的 bg.png / bg.jpg", imageField, false);
+  await select("配置目录", imageField, false);
   await expect(imageField).toBeHidden();
   await select("网络图片", imageField, true);
   await expect(
@@ -320,7 +355,7 @@ try {
   await page.emulateMedia({ reducedMotion: "reduce" });
   await select("纯色背景", options, false);
   await expect(options).toBeHidden();
-  await select("配置目录中的 bg.png / bg.jpg", options, true);
+  await select("配置目录", options, true);
   await page.emulateMedia({ reducedMotion: "no-preference" });
   await expect.poll(visibleImage).toBe(true);
   await page.getByRole("button", { name: "刷新背景图片", exact: true }).click();
@@ -332,6 +367,14 @@ try {
   );
   await expect.poll(visibleImage).toBe(true);
   await nav("设置");
+  await expect(mode("配置目录")).toBeChecked();
+  await mode("配置目录").press("ArrowRight");
+  await expect(mode("本地图片")).toBeChecked();
+  await expect(mode("本地图片")).toBeFocused();
+  await aligned();
+  await page.keyboard.press("ArrowLeft");
+  await expect(mode("配置目录")).toBeChecked();
+  await aligned();
   await expect(transparency).toHaveValue("37");
   await expect(blur).toHaveValue("12");
   await card.getByRole("button", { name: "重置效果", exact: true }).click();
@@ -348,6 +391,7 @@ try {
         decoded,
         motionChecks,
         checks: [
+          "Background segments support clicks, arrow keys and a matching selection indicator",
           "Large PNG displays after startup and page navigation",
           "Light/dark themes and narrow windows retain the image",
           "Image stays in content; inactive pages and chrome have no image",

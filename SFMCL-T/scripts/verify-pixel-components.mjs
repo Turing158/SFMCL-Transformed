@@ -119,14 +119,13 @@ const chooseTheme = async (theme, accent) => {
       exact: true,
     })
     .click();
-  await page.getByRole("combobox", { name: "主题配色", exact: true }).click();
   const name = {
     forest: "主世界配色",
     nether: "地狱配色",
     end: "末地配色",
     sift: "筛界配色",
   }[accent];
-  await page.getByRole("option", { name, exact: true }).click();
+  await page.getByRole("radio", { name, exact: true }).check();
   const save = page
     .getByRole("button", { name: "保存设置", exact: true })
     .first();

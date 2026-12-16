@@ -9,7 +9,7 @@ fn automatic_room_needs_no_server_and_exposes_only_a_loopback_websocket() {
     let invite =
         invitation::Invitation::for_tunnel(request.name, request.port, "1.21.4".into()).unwrap();
     let config: toml::Value =
-        toml::from_str(&engine::host_tunnel_config(&invite, "Host", 11011).unwrap()).unwrap();
+        toml::from_str(&engine::host_tunnel_config(&invite, "Host", 11011, None).unwrap()).unwrap();
     assert_eq!(
         config["listeners"][0].as_str(),
         Some("ws://127.0.0.1:11011")
@@ -39,7 +39,7 @@ fn shared_wss_node_is_used_as_a_peer_by_both_host_and_guest() {
     assert!(!invite.uses_tunnel());
     for host in [true, false] {
         let config: toml::Value =
-            toml::from_str(&engine::config(&invite, host, "Player", 51234).unwrap()).unwrap();
+            toml::from_str(&engine::config(&invite, host, "Player", 51234, None).unwrap()).unwrap();
         assert_eq!(
             config["peer"][0]["uri"].as_str(),
             Some(invite.server.as_str())
@@ -473,6 +473,218 @@ async fn wait_for_forward(
     .unwrap_or_else(|_| panic!("{route} connection did not forward Minecraft status"))
 }
 
+#[cfg(any(windows, target_os = "linux", target_os = "macos"))]
+async fn wait_avatar(manager: &Multiplayer, expected: &[u8]) {
+    use base64::{engine::general_purpose::STANDARD, Engine as _};
+    let avatar = STANDARD.encode(expected);
+    tokio::time::timeout(Duration::from_secs(28), async {
+        loop {
+            let snapshot = manager.snapshot();
+            assert_ne!(snapshot.state, "failed", "{:?}", snapshot.error);
+            if snapshot
+                .members
+                .iter()
+                .any(|member| !member.local && member.avatar.as_deref() == Some(avatar.as_str()))
+            {
+                return;
+            }
+            tokio::time::sleep(Duration::from_millis(250)).await;
+        }
+    })
+    .await
+    .expect("remote member did not receive the correct avatar");
+}
+
+#[cfg(any(windows, target_os = "linux", target_os = "macos"))]
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+#[ignore = "requires the official EasyTier v2.6.4 ZIP for this system"]
+async fn real_room_avatars() {
+    let archive = std::path::PathBuf::from(std::env::var_os("SFMCL_EASYTIER_ZIP").unwrap());
+    let temp = tempfile::tempdir().unwrap();
+    let files = components::install_archive(temp.path(), &archive, &components::release().unwrap())
+        .unwrap();
+    let node_port = engine::free_port().unwrap();
+    let server = format!("tcp://127.0.0.1:{node_port}");
+    let relay = engine::Engine::start(
+        files,
+        &format!(
+            r#"
+listeners = ["{server}"]
+[network_identity]
+network_name = "avatar-test"
+network_secret = "avatar-test"
+[flags]
+no_tun = true
+bind_device = false
+disable_upnp = true
+accept_dns = false
+"#
+        ),
+    )
+    .unwrap();
+    wait_engine_listener(&relay, node_port).await;
+    let (port, world) = minecraft_fixture().await;
+    let host = manager(temp.path());
+    let guest = manager(temp.path());
+    let friend = manager(temp.path());
+    for official in [false, true] {
+        let mut invite =
+            invitation::Invitation::new("Room".into(), port, server.clone(), "1.21.4".into())
+                .unwrap();
+        if official {
+            invite.official = Some(official::Network {
+                name: invite.network_name(),
+                host_ip: Ipv4Addr::new(10, 126, 0, 1),
+                relays: vec![server.clone()],
+                invite_code: "A1B2C3D4".into(),
+            });
+        }
+        let start = |mp: &std::sync::Arc<Multiplayer>, hosting| {
+            mp.begin(
+                Some(invite.clone()),
+                hosting,
+                "Alex".into(),
+                None,
+                None,
+                false,
+            )
+            .unwrap()
+            .session_id
+            .unwrap()
+        };
+        let host_id = start(&host, true);
+        host.set_avatar(&host_id, &[35; 256]).unwrap();
+        wait_ready(&host, 45).await;
+        let code = host.invitation(&host_id).unwrap();
+        let guest_id = if official {
+            assert_eq!(code, "A1B2C3D4");
+            start(&guest, false)
+        } else {
+            guest
+                .join(&code, "Alex".into())
+                .unwrap()
+                .session_id
+                .unwrap()
+        };
+        assert!(guest.set_avatar(&guest_id, &[1; 255]).is_err());
+        guest.set_avatar(&guest_id, &[71; 256]).unwrap();
+        wait_ready(&guest, 45).await;
+        tokio::join!(
+            wait_avatar(&host, &[71; 256]),
+            wait_avatar(&guest, &[35; 256])
+        );
+        let friend_id = start(&friend, false);
+        friend.set_avatar(&friend_id, &[128; 256]).unwrap();
+        wait_ready(&friend, 45).await;
+        tokio::join!(
+            wait_avatar(&guest, &[128; 256]),
+            wait_avatar(&friend, &[71; 256])
+        );
+        guest.set_avatar(&guest_id, &[95; 256]).unwrap();
+        tokio::join!(
+            wait_avatar(&host, &[95; 256]),
+            wait_avatar(&friend, &[95; 256])
+        );
+        friend.leave(None).await.unwrap();
+        tokio::time::timeout(Duration::from_secs(40), async {
+            while host.snapshot().members.len() != 2 || guest.snapshot().members.len() != 2 {
+                tokio::time::sleep(Duration::from_millis(250)).await;
+            }
+        })
+        .await
+        .expect("departed member retained");
+        wait_avatar(&guest, &[35; 256]).await;
+        guest
+            .launch_target(&guest_id)
+            .unwrap()
+            .validate()
+            .await
+            .unwrap();
+        guest.leave(None).await.unwrap();
+        host.leave(None).await.unwrap();
+        assert!(guest.set_avatar(&guest_id, &[97; 256]).is_err());
+        assert!(host.snapshot().members.is_empty() && guest.snapshot().members.is_empty());
+        println!("avatar round trip and update passed, official={official}");
+    }
+    world.abort();
+    relay.stop().unwrap();
+}
+
+#[cfg(any(windows, target_os = "linux", target_os = "macos"))]
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+#[ignore = "requires the official EasyTier v2.6.4 ZIP for this system"]
+async fn real_tunnel_avatar_and_game_only_guest() {
+    use base64::{engine::general_purpose::STANDARD, Engine as _};
+    let archive = std::path::PathBuf::from(std::env::var_os("SFMCL_EASYTIER_ZIP").unwrap());
+    let temp = tempfile::tempdir().unwrap();
+    let files = components::install_archive(temp.path(), &archive, &components::release().unwrap())
+        .unwrap();
+    let (port, world) = minecraft_fixture().await;
+    let mut invite =
+        invitation::Invitation::for_tunnel("Avatar".into(), port, "1.21.4".into()).unwrap();
+    let host_channel = avatars::Channel::open(&invite, true, port).unwrap();
+    let listener = engine::free_port().unwrap();
+    let host = engine::Engine::start(
+        files.clone(),
+        &engine::host_tunnel_config(&invite, "Host", listener, Some(&host_channel)).unwrap(),
+    )
+    .unwrap();
+    wait_engine_listener(&host, listener).await;
+    // Use the same loopback WS entry as cloudflared, without a public endpoint.
+    invite.server = format!("ws://127.0.0.1:{listener}");
+    let game = engine::free_port().unwrap();
+    let guest_channel = avatars::Channel::open(&invite, false, game).unwrap();
+    let guest = engine::Engine::start(
+        files.clone(),
+        &engine::config(&invite, false, "Guest", game, Some(&guest_channel)).unwrap(),
+    )
+    .unwrap();
+    wait_for_forward(&guest, &invite, game, "tunnel").await;
+    let old_game = engine::free_port().unwrap();
+    let old = engine::Engine::start(
+        files,
+        &engine::config(&invite, false, "Legacy", old_game, None).unwrap(),
+    )
+    .unwrap();
+    wait_for_forward(&old, &invite, old_game, "tunnel").await;
+    let host_room = avatars::Room::default();
+    let guest_room = avatars::Room::default();
+    host_room.publish(&[42; 256]).unwrap();
+    guest_room.publish(&[84; 256]).unwrap();
+    let check = async {
+        loop {
+            let (mut hosts, _) = host.members(&invite).await.unwrap();
+            let (mut guests, _) = guest.members(&invite).await.unwrap();
+            host_room.update(&mut hosts);
+            guest_room.update(&mut guests);
+            if hosts
+                .iter()
+                .any(|m| m.name == "Legacy" && m.avatar.is_none())
+                && hosts
+                    .iter()
+                    .any(|m| m.name == "Guest" && m.avatar == Some(STANDARD.encode([84; 256])))
+                && guests
+                    .iter()
+                    .any(|m| m.name == "Host" && m.avatar == Some(STANDARD.encode([42; 256])))
+            {
+                break;
+            }
+            tokio::time::sleep(Duration::from_secs(1)).await;
+        }
+    };
+    tokio::select! {
+        result = tokio::time::timeout(Duration::from_secs(35), check) => result.expect("WS avatars"),
+        _ = host_channel.run(&host, &host_room) => panic!("host stopped"),
+        _ = guest_channel.run(&guest, &guest_room) => panic!("guest stopped"),
+    }
+    for forward in [game, old_game] {
+        minecraft::ping((Ipv4Addr::LOCALHOST, forward).into())
+            .await
+            .unwrap();
+    }
+    world.abort();
+}
+
 /// Run with SFMCL_EASYTIER_ZIP pointing to the official verified archive.
 /// Uses real binaries and an isolated relay plus a Minecraft status fixture.
 #[cfg(any(windows, target_os = "linux", target_os = "macos"))]
@@ -517,7 +729,7 @@ accept_dns = false
     )
     .unwrap();
     let mut host_config: toml::Value =
-        toml::from_str(&engine::config(&invite, true, "Host", 0).unwrap()).unwrap();
+        toml::from_str(&engine::config(&invite, true, "Host", 0, None).unwrap()).unwrap();
     host_config["flags"]
         .as_table_mut()
         .unwrap()
@@ -538,7 +750,7 @@ accept_dns = false
     .expect("host did not connect to the shared node before guests joined");
     let forward = engine::free_port().unwrap();
     let mut guest_config: toml::Value =
-        toml::from_str(&engine::config(&invite, false, "Guest", forward).unwrap()).unwrap();
+        toml::from_str(&engine::config(&invite, false, "Guest", forward, None).unwrap()).unwrap();
     guest_config["flags"]
         .as_table_mut()
         .unwrap()
@@ -622,7 +834,7 @@ accept_dns = false
     )
     .unwrap();
     let mut direct_host_config: toml::Value =
-        toml::from_str(&engine::config(&direct_invite, true, "Host", 0).unwrap()).unwrap();
+        toml::from_str(&engine::config(&direct_invite, true, "Host", 0, None).unwrap()).unwrap();
     direct_host_config["listeners"] =
         toml::Value::Array(vec![toml::Value::String(direct_invite.server.clone())]);
     direct_host_config.as_table_mut().unwrap().remove("peer");
@@ -635,7 +847,7 @@ accept_dns = false
     let direct_forward = engine::free_port().unwrap();
     let direct_guest = engine::Engine::start(
         files,
-        &engine::config(&direct_invite, false, "Guest", direct_forward).unwrap(),
+        &engine::config(&direct_invite, false, "Guest", direct_forward, None).unwrap(),
     )
     .unwrap();
     wait_for_forward(&direct_guest, &direct_invite, direct_forward, "direct").await;

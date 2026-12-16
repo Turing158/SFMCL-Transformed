@@ -11,6 +11,25 @@
   color: var(--ink);
   background: transparent;
   font-synthesis: none;
+  --danger: #b23e43;
+  --shadow-color: color-mix(in srgb, var(--sidebar), transparent 84%);
+  --shadow: 0 5px 22px color-mix(in srgb, var(--shadow-color), transparent 75%);
+  --sidebar-muted: color-mix(in srgb, var(--sidebar), white 76%);
+  --chrome-ink: #fff;
+  --chrome-muted: var(--sidebar-muted);
+  --chrome-line: color-mix(in srgb, var(--sidebar), white 17%);
+  --chrome-hover: color-mix(in srgb, var(--sidebar), white 14%);
+  --chrome-accent: color-mix(in srgb, var(--accent), white 55%);
+  --button-height: 38px;
+  --button-compact-height: 28px;
+  --button-small-height: 24px;
+  --topbar-height: 40px;
+  --window-chrome-inset: 12px;
+  color-scheme: light;
+}
+/* The gallery previews all four palettes in the current color scheme. */
+:root,
+.dimension-card[data-accent="forest"] {
   --bg: #f6f8f5;
   --panel: #fff;
   --ink: #24332c;
@@ -20,31 +39,15 @@
   --on-accent: #ffffff;
   --accent-hover: #256447;
   --soft: #eaf3ec;
-  --danger: #b23e43;
-  --shadow-color: color-mix(in srgb, var(--sidebar), transparent 84%);
-  --shadow: 0 5px 22px color-mix(in srgb, var(--shadow-color), transparent 75%);
   --sidebar: #173e2e;
-  --sidebar-muted: color-mix(in srgb, var(--sidebar), white 76%);
-  --chrome-ink: #fff;
-  --chrome-muted: var(--sidebar-muted);
-  --chrome-line: color-mix(in srgb, var(--sidebar), white 17%);
-  --chrome-hover: color-mix(in srgb, var(--sidebar), white 14%);
-  --chrome-accent: color-mix(in srgb, var(--accent), white 55%);
-  --preview-accent: #32785b;
-  --preview-light-bg: color-mix(in srgb, var(--preview-accent), white 94%);
-  --preview-light-panel: white;
-  --preview-light-line: color-mix(in srgb, var(--preview-accent), white 75%);
-  --preview-dark-bg: color-mix(in srgb, var(--preview-accent), #101014 80%);
-  --preview-dark-panel: color-mix(in srgb, var(--preview-accent), #202024 76%);
-  --preview-dark-line: color-mix(in srgb, var(--preview-accent), #404044 65%);
-  --button-height: 38px;
-  --button-compact-height: 28px;
-  --button-small-height: 24px;
-  --topbar-height: 40px;
-  --window-chrome-inset: 12px;
-  color-scheme: light;
 }
 :root[data-theme="dark"] {
+  --danger: #f19a9e;
+  --shadow-color: color-mix(in srgb, var(--sidebar), black 60%);
+  color-scheme: dark;
+}
+:root[data-theme="dark"],
+:root[data-theme="dark"] .dimension-card[data-accent="forest"] {
   --bg: #121b17;
   --panel: #1b2821;
   --ink: #e3eee6;
@@ -54,15 +57,13 @@
   --on-accent: #10261a;
   --accent-hover: #a2d7b4;
   --soft: #283e30;
-  --danger: #f19a9e;
   --sidebar: #102d21;
-  --shadow-color: color-mix(in srgb, var(--sidebar), black 60%);
-  color-scheme: dark;
 }
 /* Dimension palettes reference the Minecraft Wiki landscape images:
    Nether: netherrack, lava and basalt; End: end stone, obsidian and purpur;
    Sift: cyan sky, pink vegetation and white/grey trees. */
-:root[data-accent="nether"] {
+:root[data-accent="nether"],
+.dimension-card[data-accent="nether"] {
   --bg: #fbf3ed;
   --panel: #fffaf6;
   --ink: #3c211e;
@@ -73,9 +74,9 @@
   --accent-hover: #802c1c;
   --soft: #f6e3d6;
   --sidebar: #3b1d1a;
-  --preview-accent: #9b3d28;
 }
-:root[data-accent="end"] {
+:root[data-accent="end"],
+.dimension-card[data-accent="end"] {
   --bg: #f7f6e9;
   --panel: #fffdf2;
   --ink: #302737;
@@ -86,9 +87,9 @@
   --accent-hover: #593d73;
   --soft: #efe5f2;
   --sidebar: #272030;
-  --preview-accent: #70508c;
 }
-:root[data-accent="sift"] {
+:root[data-accent="sift"],
+.dimension-card[data-accent="sift"] {
   --bg: #edf9f6;
   --panel: #fffafb;
   --ink: #293c40;
@@ -99,9 +100,9 @@
   --accent-hover: #822e4c;
   --soft: #f9e5ec;
   --sidebar: #214d51;
-  --preview-accent: #9b3e5e;
 }
-:root[data-theme="dark"][data-accent="nether"] {
+:root[data-theme="dark"][data-accent="nether"],
+:root[data-theme="dark"] .dimension-card[data-accent="nether"] {
   --bg: #1e1313;
   --panel: #2e1d1b;
   --ink: #f6e6d7;
@@ -113,7 +114,8 @@
   --soft: #452b21;
   --sidebar: #231314;
 }
-:root[data-theme="dark"][data-accent="end"] {
+:root[data-theme="dark"][data-accent="end"],
+:root[data-theme="dark"] .dimension-card[data-accent="end"] {
   --bg: #15111d;
   --panel: #231d2e;
   --ink: #eeecd2;
@@ -125,7 +127,8 @@
   --soft: #372a44;
   --sidebar: #1b1425;
 }
-:root[data-theme="dark"][data-accent="sift"] {
+:root[data-theme="dark"][data-accent="sift"],
+:root[data-theme="dark"] .dimension-card[data-accent="sift"] {
   --bg: #12272c;
   --panel: #1d363c;
   --ink: #f7eff3;
@@ -1894,7 +1897,12 @@ button.resource-row:hover {
   display: flex;
   flex-direction: column;
   gap: 19px;
+}
+.settings-stack,
+.version-settings-page > .settings-section {
+  width: 100%;
   max-width: 1000px;
+  margin-inline: auto;
 }
 .game-settings-fields {
   border: 0;
@@ -2009,63 +2017,6 @@ button.resource-row:hover {
 .cache-directory-actions > .pixel-input {
   flex: 1 1 260px;
   min-width: 0;
-}
-.theme-options {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 14px;
-  margin-top: 20px;
-}
-.theme-option {
-  padding: 8px 11px;
-}
-.theme-option > span {
-  display: flex;
-  justify-content: space-between;
-  font-size: 11px;
-  margin-top: 10px;
-}
-.theme-preview {
-  height: 72px;
-  border-radius: 0;
-  background: var(--preview-light-bg);
-  display: flex;
-  padding: 9px;
-  gap: 9px;
-  border: 1px solid var(--preview-light-line);
-}
-.theme-preview i {
-  width: 23px;
-  background: var(--preview-accent);
-  border-radius: 0;
-}
-.theme-preview span {
-  flex: 1;
-  border-radius: 0;
-  background: var(--preview-light-panel);
-  box-shadow: 0 0 0 1px var(--preview-light-line);
-}
-.theme-option.dark .theme-preview {
-  background: var(--preview-dark-bg);
-  border-color: var(--preview-dark-line);
-}
-.theme-option.dark .theme-preview span {
-  background: var(--preview-dark-panel);
-  box-shadow: 0 0 0 1px var(--preview-dark-line);
-}
-.theme-option.system .theme-preview {
-  background: linear-gradient(
-    90deg,
-    var(--preview-light-bg) 50%,
-    var(--preview-dark-bg) 50%
-  );
-}
-.theme-option.system .theme-preview span {
-  background: linear-gradient(
-    90deg,
-    var(--preview-light-panel) 50%,
-    var(--preview-dark-panel) 50%
-  );
 }
 .about-card {
   --about-brand-accent: #246caa;
@@ -2498,20 +2449,6 @@ button.resource-row:hover {
   }
   .memory-range-limits {
     grid-row: 2;
-  }
-  .theme-options {
-    gap: 8px;
-  }
-  .theme-option {
-    padding: 4px 7px;
-  }
-  .theme-preview {
-    height: 56px;
-    padding: 6px;
-    gap: 5px;
-  }
-  .theme-preview i {
-    width: 15px;
   }
   .about-card {
     padding: 26px 19px;

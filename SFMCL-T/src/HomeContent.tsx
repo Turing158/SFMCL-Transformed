@@ -87,7 +87,7 @@ function ContentImage({ path, alt }: { path: string; alt: string }) {
     ? path
     : `${data.dataDir}/${path}`;
   const src = useImage(resolved);
-  return src ? <img src={src} alt={alt} loading="lazy" /> : <span>{alt}</span>;
+  return src ? <img src={src} alt={alt} loading="lazy" decoding="async" /> : <span>{alt}</span>;
 }
 function ContentMarkdown({ children }: { children: string }) {
   const app = useApp();
@@ -550,7 +550,7 @@ export function HomeContent({
                 {editing && (
                   <button
                     type="button"
-                    className="home-widget-hide"
+                    className="icon-button has-surface home-widget-hide"
                     aria-label={`隐藏：${title(widget)}`}
                     data-tooltip="隐藏"
                     disabled={content.saving}
@@ -565,7 +565,8 @@ export function HomeContent({
                       }))
                     }
                   >
-                    <EyeOff size={15} aria-hidden="true" />
+                    <PixelFrame />
+                    <EyeOff size={16} aria-hidden="true" />
                   </button>
                 )}
               </div>
@@ -664,30 +665,44 @@ function ComponentLibrary({
   const hiddenCustom = content.config.widgets.filter(
     (item) => item.type === customType && !item.visible,
   );
+  const fixedDescriptions: Record<"player" | "links" | "version", string> = {
+    player: "展示当前角色头像与快捷切换入口",
+    links: "集中放置官方与社区常用快捷链接",
+    version: "展示当前游戏版本与快速管理入口",
+  };
   let officialNewsNumber = 0;
   const presets = [
     ...[...catalog].map(([key, item]) => {
       const added = newsVisible(key);
       let title = item.title || "未命名公告";
+      let description = item.category
+        ? `${item.category} · 以可折叠公告展示`
+        : "以可折叠公告卡片展示此条资讯";
       if (item.preset) {
-        if (item.id?.startsWith("news:") || item.category === "官方新闻")
+        if (item.id?.startsWith("news:") || item.category === "官方新闻") {
           title = `官方新闻 ${++officialNewsNumber}`;
-        else if (
+          description = "来自 Minecraft 官方新闻源的资讯卡片";
+        } else if (
           item.id?.startsWith("java:") ||
           item.category?.startsWith("Java ")
-        )
+        ) {
           title = "Java 版更新";
-        else if (
+          description = "追踪 Minecraft Java 版最新更新日志";
+        } else if (
           item.id?.startsWith("wiki:") ||
           item.category === "中文 Minecraft Wiki"
-        )
+        ) {
           title = "中文 Minecraft Wiki";
+          description = "来自中文 Minecraft Wiki 的精选资讯";
+        }
       }
       return {
         key,
         type: "notice" as const,
         noticeKey: key,
         title,
+        description,
+        added,
         label: `${added ? "已添加资讯" : "恢复资讯"}：${title}`,
         status: added ? "已添加" : "恢复到首页",
         disabled: content.saving || notices.hiding || added,
@@ -696,25 +711,30 @@ function ComponentLibrary({
     }),
     ...(["player", "links", "version"] as const).map((type) => {
       const present = content.config.widgets.find((item) => item.type === type);
+      const added = !!present?.visible;
       return {
         key: type,
         type,
         noticeKey: undefined,
         title: homeWidgetNames[type],
-        label: `${present?.visible ? "已添加" : present ? "恢复" : "添加"}：${homeWidgetNames[type]}`,
-        status: present?.visible
+        description: fixedDescriptions[type],
+        added,
+        label: `${added ? "已添加" : present ? "恢复" : "添加"}：${homeWidgetNames[type]}`,
+        status: added
           ? "已添加"
           : present
             ? "恢复到首页"
             : "添加到首页",
-        disabled: content.saving || !!present?.visible,
+        disabled: content.saving || added,
         add: () => void saveWidget(createHomeWidget(type)),
       };
     }),
   ];
   return (
     <Modal
+      variant="drawer"
       title="添加组件"
+      subtitle="向开始游戏页添加预设模块或自定义卡片"
       className="home-component-library"
       onClose={onClose}
       closeDisabled={content.saving}
@@ -753,11 +773,26 @@ function ComponentLibrary({
                   disabled={preset.disabled}
                 >
                   <PixelFrame />
-                  <div className="home-template-label">
+                  <span className="home-template-icon" aria-hidden="true">
                     {icons[preset.type]}
+                  </span>
+                  <span className="home-template-copy">
                     <strong>{preset.title}</strong>
-                  </div>
-                  <small>{preset.status}</small>
+                    <span className="home-template-desc">
+                      {preset.description}
+                    </span>
+                  </span>
+                  <small
+                    className="home-template-status"
+                    data-added={preset.added || undefined}
+                  >
+                    {preset.added ? (
+                      <Check size={13} aria-hidden="true" />
+                    ) : (
+                      <Plus size={13} aria-hidden="true" />
+                    )}
+                    <span>{preset.status}</span>
+                  </small>
                 </button>
               ))}
             </div>
@@ -837,12 +872,17 @@ function ComponentLibrary({
                 </h3>
                 {hiddenCustom.map((widget) => (
                   <div
-                    className="home-hidden-row"
+                    className="home-hidden-row has-surface"
                     key={widget.id}
                     data-home-hidden-id={widget.id}
                   >
-                    {icons[widget.type]}
-                    <span>{"title" in widget ? widget.title : ""}</span>
+                    <PixelFrame />
+                    <span className="home-template-icon" aria-hidden="true">
+                      {icons[widget.type]}
+                    </span>
+                    <span className="home-hidden-title">
+                      {"title" in widget ? widget.title : ""}
+                    </span>
                     <Button
                       className="compact"
                       disabled={content.saving}

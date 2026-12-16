@@ -11,6 +11,8 @@ import {
 import type { ReactNode } from "react";
 import { api, desktop } from "./api";
 import { createTaskStore } from "./taskStore";
+import { startPolling, useWindowVisible } from "./windowActivity";
+import { usePageActive } from "./PageActivity";
 import type { Tasks } from "./types";
 
 const TasksContext = createContext<ReturnType<typeof createTaskStore> | null>(
@@ -67,7 +69,6 @@ export function TaskProvider({
   useEffect(() => {
     if (!desktop || !initialized) return;
     let active = true;
-    let timer: ReturnType<typeof setTimeout>;
     let lastPollError = "";
     const completed = new Set<string>();
     const poll = async () => {
@@ -85,14 +86,13 @@ export function TaskProvider({
         const message = String(error);
         if (active && message !== lastPollError) reportError(message);
         lastPollError = message;
-      } finally {
-        if (active) timer = setTimeout(poll, 500);
       }
     };
-    void poll();
+    // Keep job completion, login and launch tracking alive in the tray.
+    const stop = startPolling(poll, 500, { backgroundInterval: 5000 });
     return () => {
       active = false;
-      clearTimeout(timer);
+      stop();
     };
   }, [initialized, store, refresh, reportError]);
 
@@ -132,6 +132,20 @@ export function useTaskSelector<T>(select: (tasks: Tasks) => T): T {
 const allTasks = (tasks: Tasks) => tasks;
 export function useTasks() {
   return useTaskSelector(allTasks);
+}
+
+// Display-only lists can read the latest snapshot when they become visible.
+// Launch, login and other task-driven workflows stay subscribed independently.
+const skipSubscription = () => () => {};
+export function useVisibleTasks() {
+  const store = useContext(TasksContext);
+  const active = usePageActive();
+  const visible = useWindowVisible();
+  if (!store) throw new Error("Task provider missing");
+  return useSyncExternalStore(
+    active && visible ? store.subscribe : skipSubscription,
+    store.getSnapshot,
+  );
 }
 
 export function useTaskActions() {

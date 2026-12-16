@@ -98,14 +98,21 @@ try {
       .querySelector(".multiplayer-offline-lan")
       .getBoundingClientRect();
     return {
-      button: { right: button.right, y: button.y, height: button.height },
+      button: {
+        x: button.x,
+        right: button.right,
+        y: button.y,
+        height: button.height,
+      },
       option: { x: option.x, right: option.right, y: option.y },
+      rowLeft: row.getBoundingClientRect().left,
       rowRight: row.getBoundingClientRect().right,
     };
   });
-  expect(position.option.x).toBeGreaterThan(position.button.right);
+  expect(position.button.x).toBeGreaterThan(position.option.right);
   expect(Math.abs(position.option.y - position.button.y)).toBeLessThan(10);
-  expect(Math.abs(position.option.right - position.rowRight)).toBeLessThan(2);
+  expect(Math.abs(position.option.x - position.rowLeft)).toBeLessThan(2);
+  expect(Math.abs(position.button.right - position.rowRight)).toBeLessThan(2);
   expect(position.button.height).toBe(36);
   await option().hover();
   const tooltip = page.locator("#sfmcl-t-tooltip");
@@ -277,10 +284,14 @@ try {
           .querySelector(".multiplayer-offline-lan")
           .getBoundingClientRect()
           .toJSON(),
+        submitRight: row
+          .querySelector('[type="submit"]')
+          .getBoundingClientRect().right,
         overflow: document.documentElement.scrollWidth - innerWidth,
       }));
     expect(bounds.control.right).toBeLessThanOrEqual(bounds.row.right + 2);
-    expect(bounds.control.left).toBeGreaterThanOrEqual(bounds.row.left - 2);
+    expect(Math.abs(bounds.control.left - bounds.row.left)).toBeLessThan(2);
+    expect(Math.abs(bounds.submitRight - bounds.row.right)).toBeLessThan(2);
     expect(bounds.overflow).toBeLessThanOrEqual(1);
   }
   await page

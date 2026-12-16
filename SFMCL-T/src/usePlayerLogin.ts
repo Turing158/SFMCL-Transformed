@@ -3,6 +3,7 @@ import { api, external } from "./api";
 import { useApp } from "./store";
 import { useTaskSelector } from "./tasks";
 import { usePageActive } from "./PageActivity";
+import { useWindowVisible } from "./windowActivity";
 import type { Step } from "./types";
 
 interface DeviceLogin {
@@ -27,6 +28,7 @@ let loginQueue: Promise<void> = Promise.resolve();
 export function usePlayerLogin(active: boolean) {
   const { run, refresh, notify, navigate } = useApp();
   const pageActive = usePageActive();
+  const visible = useWindowVisible();
   const [login, setLogin] = useState<DeviceLogin | null>(null);
   const [loading, setLoading] = useState(false);
   const [requestError, setRequestError] = useState("");
@@ -175,10 +177,14 @@ export function usePlayerLogin(active: boolean) {
     if (!active || !expiresAt || step !== 0 || terminal(job?.status)) return;
     const tick = () =>
       setRemaining(Math.max(0, Math.ceil((expiresAt - Date.now()) / 1000)));
+    if (!pageActive || !visible) {
+      const expiry = setTimeout(tick, Math.max(0, expiresAt - Date.now()));
+      return () => clearTimeout(expiry);
+    }
     tick();
     const timer = setInterval(tick, 1000);
     return () => clearInterval(timer);
-  }, [active, expiresAt, step, job?.status]);
+  }, [active, pageActive, visible, expiresAt, step, job?.status]);
 
   useEffect(() => {
     if (active && expired) cancel();

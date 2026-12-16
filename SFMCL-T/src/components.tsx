@@ -8,6 +8,8 @@ import {
 } from "react";
 import { useApp } from "./store";
 import { useImageResource } from "./useImageResource";
+import { backgroundLimit, iconLimit } from "./imagePreview";
+import { usePageActive } from "./PageActivity";
 import { beginStartupWork } from "./startupReadiness";
 import { AnimatedSwap } from "./AnimatedSwap";
 import { useModalMotion } from "./useModalMotion";
@@ -423,8 +425,12 @@ export function ErrorBanner({
 
 export function Modal({
   title,
+  subtitle,
   children,
+  footer,
   onClose,
+  onEscape,
+  variant = "dialog",
   wide = false,
   className = "",
   closeDisabled = false,
@@ -432,8 +438,12 @@ export function Modal({
   showError = true,
 }: {
   title: string;
+  subtitle?: ReactNode;
   children: ReactNode | ((requestClose: () => boolean) => ReactNode);
+  footer?: ReactNode | ((requestClose: () => boolean) => ReactNode);
   onClose: () => void;
+  onEscape?: () => boolean;
+  variant?: "dialog" | "drawer";
   wide?: boolean;
   className?: string;
   closeDisabled?: boolean;
@@ -444,15 +454,20 @@ export function Modal({
   const startedOnBackdrop = useRef(false);
   const titleId = useId();
   const { error, clearError } = useApp();
-  const requestClose = useModalMotion(ref, onClose, closeDisabled);
+  const requestClose = useModalMotion(ref, onClose, closeDisabled, variant);
+  const isDrawer = variant === "drawer";
+  const renderedFooter =
+    typeof footer === "function" ? footer(requestClose) : footer;
   return (
     <dialog
       ref={ref}
       aria-labelledby={titleId}
       aria-describedby={descriptionId}
-      className={`has-surface modal ${wide ? "wide" : ""} ${className}`}
+      data-variant={variant}
+      className={`has-surface modal ${isDrawer ? "modal-drawer" : ""} ${wide ? "wide" : ""} ${className}`}
       onCancel={(e) => {
         e.preventDefault();
+        if (onEscape?.()) return;
         requestClose();
       }}
       onPointerDownCapture={(event) => {
@@ -473,7 +488,10 @@ export function Modal({
     >
       <PixelFrame />
       <header>
-        <h2 id={titleId}>{title}</h2>
+        <div className="modal-header-copy">
+          <h2 id={titleId}>{title}</h2>
+          {subtitle && <p className="modal-subtitle">{subtitle}</p>}
+        </div>
         <button
           className="icon-button has-surface"
           aria-label="关闭对话框"
@@ -497,6 +515,7 @@ export function Modal({
         </ErrorBanner>
         {typeof children === "function" ? children(requestClose) : children}
       </div>
+      {renderedFooter && <footer className="modal-footer">{renderedFooter}</footer>}
     </dialog>
   );
 }
@@ -554,7 +573,8 @@ export function Steps({
   );
 }
 export function useImage(path: string, fallback = "") {
-  return useImageResource(path, fallback).url;
+  const active = usePageActive();
+  return useImageResource(active ? path : "", fallback, false, backgroundLimit).url;
 }
 export function ResourceImage({
   path,
@@ -565,16 +585,19 @@ export function ResourceImage({
   alt: string;
   fallback?: string;
 }) {
-  const url = useImage(path, fallback);
+  const active = usePageActive();
+  const { url } = useImageResource(active ? path : "", fallback, false, iconLimit);
   return (
     <img
-      src={url || fallback}
+      src={active ? url || fallback : undefined}
+      loading="lazy"
+      decoding="async"
       alt={alt}
       className="resource-icon"
       draggable={false}
       onError={(e) => {
-        e.currentTarget.onerror = null;
-        e.currentTarget.src = fallback;
+        if (active && e.currentTarget.getAttribute("src") !== fallback)
+          e.currentTarget.src = fallback;
       }}
     />
   );

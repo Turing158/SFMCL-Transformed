@@ -1,3 +1,4 @@
+use crate::multiplayer::MAX_RELAY_NODES;
 use anyhow::{ensure, Context, Result};
 use std::{io::Read, path::Path};
 
@@ -64,7 +65,10 @@ fn validate(channel: &str, value: &str) -> Result<()> {
     }
     let settings = super::playtogether::parse(value)?;
     settings.api_urls()?;
-    ensure!(settings.shared_node_urls.len() <= 5, "联机节点最多五个");
+    ensure!(
+        settings.shared_node_urls.len() <= MAX_RELAY_NODES,
+        "联机节点最多 {MAX_RELAY_NODES} 个"
+    );
     for node in settings.shared_node_urls {
         ensure!(
             node.len() <= 512
@@ -84,6 +88,18 @@ fn validate(channel: &str, value: &str) -> Result<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn multiplayer_import_accepts_up_to_twenty_optional_nodes() {
+        for count in [0, 20, 21] {
+            let config = serde_json::json!({
+                "api_url": "https://rooms.invalid",
+                "shared_node_urls": vec!["wss://relay.invalid"; count],
+            });
+            let result = validate("playtogether", &config.to_string());
+            assert_eq!(result.is_ok(), count <= 20, "node count: {count}");
+        }
+    }
 
     #[test]
     fn import_validates_files_and_never_echoes_invalid_values() {

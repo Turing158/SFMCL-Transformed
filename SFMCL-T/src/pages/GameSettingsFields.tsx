@@ -2,7 +2,7 @@ import { Input, Select, Slider, Switch, Textarea } from "../controls";
 import { useEffect, useId, useState, type ReactNode } from "react";
 import { ChevronDown, FolderOpen, RefreshCw } from "lucide-react";
 import { useApp } from "../store";
-import { api, javaExecutableNames, pickJava } from "../api";
+import { api, pickJava } from "../api";
 import { Button, PixelFrame } from "../components";
 import {
   javaPathKey,
@@ -33,6 +33,7 @@ interface MonitorOptions {
 function SettingsCard({
   group,
   title,
+  actions,
   groups,
   onGroupChange,
   busy,
@@ -40,6 +41,7 @@ function SettingsCard({
 }: {
   group: GameSettingGroup;
   title: string;
+  actions?: ReactNode;
   groups?: GameSettingGroups;
   onGroupChange?: (group: GameSettingGroup, independent: boolean) => void;
   busy: boolean;
@@ -55,6 +57,7 @@ function SettingsCard({
       <PixelFrame />
       <header className="settings-card-heading">
         <h2>{title}</h2>
+        {actions && <div className="settings-card-actions">{actions}</div>}
         {groups && onGroupChange && (
           <Switch
             aria-label={`${title}：独立设置`}
@@ -381,10 +384,61 @@ export function GameSettingsFields({
       />
     </div>
   );
+  const javaActions = (
+    <>
+      <Button
+        disabled={app.busy}
+        onClick={() =>
+          void app.run(async () => {
+            const values = await api<Java[]>("java.discover", {
+              paths: draft.javaPaths,
+            });
+            await onJavaPathsSave(
+              mergeJavaPaths(
+                draft.javaPaths,
+                values.map((value) => value.path),
+              ),
+            );
+            setJava(values);
+          }, "Java 列表已保存")
+        }
+      >
+        <RefreshCw size={16} />
+        扫描
+      </Button>
+      <Button
+        disabled={app.busy}
+        onClick={() =>
+          void app.run(async () => {
+            const path = await pickJava(platform);
+            if (path) {
+              const j = await api<Java>("java.probe", { path });
+              await onJavaPathsSave(mergeJavaPaths(draft.javaPaths, [j.path]));
+              setJava((values) => [
+                ...values.filter((v) => v.path !== j.path),
+                j,
+              ]);
+              setDraft((d) => ({
+                ...d,
+                javaPath: j.path,
+              }));
+            }
+          })
+        }
+      >
+        <FolderOpen size={16} />
+        手动添加
+      </Button>
+    </>
+  );
   return (
     <div className="settings-stack">
-      <SettingsCard group="java" title="Java 运行环境" {...cardProps}>
-        <p>可自动选择兼容版本，也可从 Java 安装目录的 bin 文件夹添加 {javaExecutableNames(platform)}。</p>
+      <SettingsCard
+        group="java"
+        title="Java 运行环境"
+        actions={!version && javaActions}
+        {...cardProps}
+      >
         <div className="input-action">
           <Select
             aria-label="Java 运行环境"
@@ -422,50 +476,7 @@ export function GameSettingsFields({
               );
             })}
           </Select>
-          <Button
-            disabled={app.busy}
-            onClick={() =>
-              void app.run(async () => {
-                const values = await api<Java[]>("java.discover", {
-                  paths: draft.javaPaths,
-                });
-                await onJavaPathsSave(
-                  mergeJavaPaths(
-                    draft.javaPaths,
-                    values.map((value) => value.path),
-                  ),
-                );
-                setJava(values);
-              }, "Java 列表已保存")
-            }
-          >
-            <RefreshCw size={16} />
-            扫描
-          </Button>
-          <Button
-            onClick={() =>
-              void app.run(async () => {
-                const path = await pickJava(platform);
-                if (path) {
-                  const j = await api<Java>("java.probe", { path });
-                  await onJavaPathsSave(
-                    mergeJavaPaths(draft.javaPaths, [j.path]),
-                  );
-                  setJava((values) => [
-                    ...values.filter((v) => v.path !== j.path),
-                    j,
-                  ]);
-                  setDraft((d) => ({
-                    ...d,
-                    javaPath: j.path,
-                  }));
-                }
-              })
-            }
-          >
-            <FolderOpen size={16} />
-            手动添加
-          </Button>
+          {version && javaActions}
         </div>
         {javaInfoError && (
           <p className="inline-error" role="alert">

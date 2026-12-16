@@ -388,13 +388,15 @@ try {
   );
 
   await page.getByRole("tab", { name: "启动器设置", exact: true }).click();
-  await select("主题配色", "地狱配色");
+  await page.getByRole("radio", { name: "地狱配色" }).check();
   await page.getByRole("button", { name: "深色", exact: true }).click();
   await waitForAutoSave(page);
   await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
   await expect(page.locator("html")).toHaveAttribute("data-accent", "nether");
-  await page.getByRole("combobox", { name: "主题配色", exact: true }).click();
+  await expect(page.getByRole("radio", { name: "地狱配色" })).toBeChecked();
   await screenshot("settings-dark-nether");
+  await page.getByRole("combobox", { name: "默认预览方式", exact: true }).click();
+  await expect(page.getByRole("listbox")).toBeVisible();
   await page.keyboard.press("Escape");
   checks.push("Theme and accent selectors persist and recolor custom controls");
 

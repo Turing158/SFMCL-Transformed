@@ -398,7 +398,7 @@ impl Resolved {
             "SFMCL联机房间虚拟地址无效"
         );
         ensure!(
-            (1..=5).contains(&self.easytier.relay_urls.len()),
+            (1..=super::MAX_RELAY_NODES).contains(&self.easytier.relay_urls.len()),
             "SFMCL联机节点配置无效"
         );
         for relay in &self.easytier.relay_urls {
@@ -885,6 +885,23 @@ mod tests {
         assert!(deadline(&room, started).is_err());
     }
 
+    #[test]
+    fn room_accepts_one_to_twenty_relays_and_keeps_all_addresses() {
+        let mut resolved: Resolved = serde_json::from_value(response()).unwrap();
+        for count in [0, 1, 6, 20, 21] {
+            resolved.easytier.relay_urls = (0..count)
+                .map(|i| format!("wss://relay-{i}.invalid"))
+                .collect();
+            let invitation = resolved.invitation();
+            if count == 0 || count == 21 {
+                assert!(invitation.is_err(), "relay count: {count}");
+            } else {
+                let network = invitation.unwrap().official.unwrap();
+                assert_eq!(network.relays, resolved.easytier.relay_urls);
+            }
+        }
+    }
+
     #[tokio::test]
     async fn create_resolve_and_network_config_keep_owner_credentials_native() {
         let (api, fixture, server) = fixture().await;
@@ -896,9 +913,10 @@ mod tests {
             invite.network_name(),
             response()["easytier"]["network_name"]
         );
-        let config: toml::Value =
-            toml::from_str(&super::super::engine::config(&invite, false, "guest", 50000).unwrap())
-                .unwrap();
+        let config: toml::Value = toml::from_str(
+            &super::super::engine::config(&invite, false, "guest", 50000, None).unwrap(),
+        )
+        .unwrap();
         assert_eq!(config["peer"].as_array().unwrap().len(), 2);
         assert_eq!(config["ipv4"].as_str().unwrap(), "10.126.0.2/24");
         assert_eq!(

@@ -82,6 +82,11 @@ const ready = async (page) => {
   });
   await page.locator(".sidebar .profile-button").click();
   await expect(page.locator("html")).not.toHaveAttribute("data-startup");
+  await page.getByRole("button", { name: "切换为列表", exact: true }).click();
+  await expect(page.locator(".players-page")).toHaveAttribute(
+    "data-view",
+    "grove",
+  );
   await expect(list(page).locator(".players-card")).toHaveCount(24);
   await page.evaluate(() => document.fonts.ready);
   await page.waitForTimeout(450);
@@ -189,7 +194,6 @@ try {
   await page.reload();
   await page.locator(".sidebar .profile-button").click();
   await expect.poll(() => order(page)).toEqual(reordered);
-  await page.locator(".players-view-switch").click();
   await expect(page.locator(".players-page")).toHaveAttribute(
     "data-view",
     "gallery",

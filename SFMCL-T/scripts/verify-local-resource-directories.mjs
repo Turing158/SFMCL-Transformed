@@ -5,7 +5,9 @@ import { resourceCenterFixture } from "./fixtures/resource-center.mjs";
 import { answerConfirmation } from "./lib/confirmation.mjs";
 import { runtimePath } from "./lib/paths.mjs";
 
-const evidence = runtimePath("evidence/local-resource-directories");
+const evidence =
+  process.env.SFMCL_T_TEST_ARTIFACT_DIR ||
+  runtimePath("evidence/local-resource-directories");
 await mkdir(evidence, { recursive: true });
 const browser = await chromium.launch({
   ...(process.platform === "win32" ? { channel: "msedge" } : {}),
@@ -136,8 +138,24 @@ try {
     "Lists render before directory sizes complete; ordinary directories only open themselves, and deleting a pack directory explains that its contents are included.",
   );
 
-  // Release one worker so its result is shown before all other scans finish.
+  // Finishing an in-flight read should not queue another one off page.
+  const nav = page.getByRole("navigation", { name: "主导航" });
+  await nav.getByRole("button", { name: "开始游戏", exact: true }).click();
+  await expect(page.locator('main.page[data-page="home"]')).toBeVisible();
   await page.evaluate(() => window.__directoryTest.pending.shift()());
+  await expect
+    .poll(() => page.evaluate(() => window.__directoryTest.finished))
+    .toBe(1);
+  expect(
+    await page.evaluate(() => window.__directoryTest.requests.length),
+  ).toBe(2);
+  await nav.getByRole("button", { name: "版本管理", exact: true }).click();
+  await expect
+    .poll(() => page.evaluate(() => window.__directoryTest.requests.length))
+    .toBe(3);
+  expect(await page.evaluate(() => window.__directoryTest.pending.length)).toBe(
+    2,
+  );
   await expect(row("Textures.v2").locator(".local-resource-size")).toHaveText(
     "4.0 KB",
   );

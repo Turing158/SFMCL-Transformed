@@ -4,6 +4,22 @@
   --interface-motion-loop-scale: 1.5;
 }
 
+/* Pause decorative loops without blocking finite transitions and their
+   animationend handlers, including the native window's reveal. */
+:root[data-window-hidden] :is(
+  .spin, .loading-state-spinner, .versions-loading-spinner,
+  .versions-skeleton-block, .install-component-loading, .local-mod-channel-loading,
+  .pixel-search-symbol.is-loading .pixel-icon, .sidebar-progress-chart,
+  .sidebar-progress-current svg, .players-auth-stage *, .players-login-camp *,
+  .holiday-hanger > svg
+),
+:root[data-window-hidden] .sidebar .nav-count > .surface-frame::after,
+:root[data-window-hidden] .multiplayer-invite-cell::after,
+:root[data-window-hidden] .players-auth-logo::after,
+:root[data-window-hidden] .home-widget-list[data-home-editing] .home-widget-motion {
+  animation-play-state: paused !important;
+}
+
 /* Keep loading and progress cadence independent of the interface preset. */
 :where([data-essential-motion]) {
   --interface-motion-scale: 1;

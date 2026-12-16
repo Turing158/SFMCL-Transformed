@@ -75,6 +75,8 @@ try {
   await page.goto(process.env.SFMCL_T_UI_URL || "http://127.0.0.1:1420/");
   const [j21, j17, j8] = await page.evaluate(() => window.__pixelTest.javaInventory.map(j => j.path));
   await openGlobal();
+  const javaHeader = page.locator('[data-setting-group="java"] header');
+  await expect(javaHeader.getByRole("button")).toHaveText(["扫描", "手动添加"]);
   await title().fill("Unsaved global title");
   await scan();
   await expect
@@ -246,6 +248,16 @@ try {
     }, theme);
     for (const width of [375, 1440]) {
       await page.setViewportSize({ width, height: 1000 });
+      const layout = await javaHeader.evaluate((header) => {
+        const { right, top } = header.getBoundingClientRect();
+        const [scan, add] = header.querySelectorAll("button");
+        return {
+          scanTop: scan.getBoundingClientRect().top - top,
+          addTop: add.getBoundingClientRect().top - top,
+          rightGap: right - add.getBoundingClientRect().right,
+        };
+      });
+      expect(layout).toEqual({ scanTop: 0, addTop: 0, rightGap: 0 });
       await openMenu();
       const bounds = await grid().evaluate((el) => {
         const rect = el.getBoundingClientRect();
@@ -268,11 +280,13 @@ try {
     }
   }
   checks.push(
-    "Light/dark dropdowns fit narrow and desktop widths, including long paths and delete controls.",
+    "Global Java actions stay at the top right and the dropdown fits narrow and desktop widths in both themes.",
   );
 
   await openVersion("1.21.4");
   await expect(trigger()).toBeDisabled();
+  await expect(add).toBeDisabled();
+  await expect(page.getByRole("button", { name: "扫描", exact: true })).toBeDisabled();
   await scope("Java 运行环境").click();
   await scope("游戏窗口").click();
   await title().fill("Unsaved version title");

@@ -1,4 +1,5 @@
 import type { MiningState } from "./downloadMiningState";
+import { subscribeWindowActivity, windowVisible } from "./windowActivity";
 
 type BlockKind = "stone" | "ore";
 type Block = {
@@ -311,7 +312,7 @@ export function createDownloadMiningMotion(scene: HTMLDivElement) {
   const canAnimate = () =>
     !disposed &&
     visible &&
-    !document.hidden &&
+    windowVisible() &&
     !handoffAnimations.length &&
     phase !== "idle" &&
     (state === "running" || finishing);
@@ -456,7 +457,7 @@ export function createDownloadMiningMotion(scene: HTMLDivElement) {
       if (hasPlayback) handoff(from, waiting);
       hasPlayback = true;
     }
-    const playing = visible && !document.hidden;
+    const playing = visible && windowVisible();
     const pause = (animation: Animation) => {
       const time = animation.currentTime;
       animation.pause();
@@ -476,7 +477,7 @@ export function createDownloadMiningMotion(scene: HTMLDivElement) {
   }
 
   function syncPlayback() {
-    scene.dataset.paused = String(!visible || document.hidden);
+    scene.dataset.paused = String(!visible || !windowVisible());
     syncPickWarmup();
     if (canAnimate()) {
       if (!frame) frame = requestAnimationFrame(tick);
@@ -488,7 +489,7 @@ export function createDownloadMiningMotion(scene: HTMLDivElement) {
   }
 
   reset();
-  document.addEventListener("visibilitychange", syncPlayback);
+  const unsubscribe = subscribeWindowActivity(syncPlayback);
   return {
     setState(next: MiningState) {
       if (state === next) return;
@@ -519,7 +520,7 @@ export function createDownloadMiningMotion(scene: HTMLDivElement) {
       idleAnimations.forEach((animation) => animation.cancel());
       handoffAnimations.forEach((animation) => animation.cancel());
       restQueue.remove();
-      document.removeEventListener("visibilitychange", syncPlayback);
+      unsubscribe();
       queue.replaceChildren();
     },
   };

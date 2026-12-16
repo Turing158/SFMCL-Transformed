@@ -1,6 +1,9 @@
 .multiplayer-page {
   container: multiplayer / inline-size;
+  width: 100%;
   min-width: 0;
+  max-width: 1000px;
+  margin-inline: auto;
   --multiplayer-muted: color-mix(in srgb, var(--ink) 78%, var(--panel));
   --multiplayer-motion-easing: cubic-bezier(0.22, 0.8, 0.25, 1);
 }
@@ -522,28 +525,304 @@
   color: var(--multiplayer-muted);
 }
 .multiplayer-members {
+  display: grid;
+  gap: 8px;
   list-style: none;
   padding: 0;
-  margin: 4px 0 20px;
+  margin: 10px 0 20px;
 }
-.multiplayer-members li {
+.multiplayer-member-row {
+  --surface-shape: var(--corner-menu);
+  --surface-shape-0: var(--corner-menu-inset-0);
+  --surface-shape-1: var(--corner-menu-inset-1);
+  --surface-shape-2: var(--corner-menu-inset-2);
+  --surface-stroke: 1px;
+  --surface-inset-shape: var(--surface-shape-1);
+  --surface-depth: 0px;
+  --surface-fill: color-mix(in srgb, var(--surface-well) 66%, var(--panel));
+  --surface-edge: color-mix(in srgb, var(--surface-line) 78%, transparent);
   display: flex;
   align-items: center;
   gap: 12px;
-  padding: 8px 0;
-}
-.multiplayer-members li > div {
-  flex: 1;
+  padding: 9px 12px;
   min-width: 0;
 }
-.multiplayer-members :is(strong, small) {
-  display: block;
-  overflow-wrap: anywhere;
-  font-size: 12px;
+.multiplayer-member-row[data-local="true"] {
+  --surface-edge: color-mix(in srgb, var(--accent) 36%, var(--surface-line));
 }
-.multiplayer-members small {
-  font-size: 10px;
-  margin-top: 3px;
+.multiplayer-member-row > .surface-frame::before,
+.multiplayer-member-row > .surface-frame::after {
+  transition: background-color calc(180ms * var(--interface-motion-scale, 1))
+    ease;
+}
+.multiplayer-member-row:hover {
+  --surface-edge: color-mix(in srgb, var(--accent) 48%, var(--surface-line));
+  --surface-fill: color-mix(in srgb, var(--soft) 56%, var(--panel));
+}
+.multiplayer-member-avatar {
+  --surface-shape: var(--corner-badge);
+  --surface-shape-0: var(--corner-badge-inset-0);
+  --surface-shape-1: var(--corner-badge-inset-1);
+  --surface-shape-2: var(--corner-badge-inset-2);
+  --surface-stroke: 1px;
+  --surface-inset-shape: var(--surface-shape-1);
+  --surface-depth: 0px;
+  --surface-fill: var(--soft);
+  --surface-edge: var(--surface-strong-line);
+  display: grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  flex: 0 0 36px;
+}
+.multiplayer-member-row:hover .multiplayer-member-avatar {
+  --surface-edge: color-mix(in srgb, var(--accent) 62%, var(--surface-line));
+}
+.multiplayer-member-avatar .skin-face {
+  width: 32px;
+  height: 32px;
+  display: block;
+  image-rendering: pixelated;
+  border-radius: 0;
+}
+.multiplayer-member-identity {
+  flex: 1 1 0;
+  min-width: 0;
+  display: grid;
+  gap: 2px;
+}
+.multiplayer-member-name {
+  display: block;
+  font-size: 13px;
+  font-weight: 700;
+  line-height: 1.3;
+  color: var(--ink);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.multiplayer-member-ip {
+  display: block;
+  font:
+    11px/1.3 "Cascadia Code",
+    Consolas,
+    monospace;
+  color: var(--multiplayer-muted);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.multiplayer-member-status {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  flex-shrink: 0;
+}
+.multiplayer-signal-tower {
+  --signal-color: color-mix(in srgb, var(--muted) 42%, var(--line));
+  --signal-glint: transparent;
+  --signal-glow: transparent;
+  display: inline-flex;
+  align-items: flex-end;
+  justify-content: center;
+  gap: 2px;
+  height: 24px;
+  padding: 5px 6px;
+  cursor: default;
+  transition: background-color calc(180ms * var(--interface-motion-scale, 1))
+    ease;
+}
+.multiplayer-signal-tower:is(:hover, :focus-visible) {
+  background: color-mix(in srgb, var(--soft) 72%, transparent);
+}
+.multiplayer-signal-tower:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+.multiplayer-signal-tower[data-signal-tone="good"] {
+  --signal-color: #2c9658;
+  --signal-glint: #6de09b;
+  --signal-glow: rgba(44, 150, 88, 0.34);
+}
+.multiplayer-signal-tower[data-signal-tone="warn"] {
+  --signal-color: #cf8f14;
+  --signal-glint: #f5cc62;
+  --signal-glow: rgba(207, 143, 20, 0.34);
+}
+.multiplayer-signal-tower[data-signal-tone="poor"] {
+  --signal-color: #ce4248;
+  --signal-glint: #f4868a;
+  --signal-glow: rgba(206, 66, 72, 0.38);
+}
+:root[data-theme="dark"] .multiplayer-signal-tower[data-signal-tone="good"] {
+  --signal-color: #52d687;
+  --signal-glint: #a1f7c2;
+  --signal-glow: rgba(82, 214, 135, 0.42);
+}
+:root[data-theme="dark"] .multiplayer-signal-tower[data-signal-tone="warn"] {
+  --signal-color: #f2c54e;
+  --signal-glint: #ffe89e;
+  --signal-glow: rgba(242, 197, 78, 0.42);
+}
+:root[data-theme="dark"] .multiplayer-signal-tower[data-signal-tone="poor"] {
+  --signal-color: #f27479;
+  --signal-glint: #ffb3b6;
+  --signal-glow: rgba(242, 116, 121, 0.45);
+}
+.multiplayer-signal-bar {
+  width: 4px;
+  flex: 0 0 4px;
+  border-radius: 0;
+  background: color-mix(in srgb, var(--muted) 22%, var(--line));
+  box-shadow: inset 0 -1px 0 color-mix(in srgb, var(--ink) 12%, transparent);
+  opacity: 0.65;
+  transform-origin: bottom;
+  transition:
+    background-color calc(220ms * var(--interface-motion-scale, 1)) ease
+      calc(var(--bar-index, 0) * 35ms),
+    box-shadow calc(220ms * var(--interface-motion-scale, 1)) ease
+      calc(var(--bar-index, 0) * 35ms),
+    opacity calc(220ms * var(--interface-motion-scale, 1)) ease
+      calc(var(--bar-index, 0) * 35ms),
+    transform calc(220ms * var(--interface-motion-scale, 1))
+      var(--multiplayer-motion-easing) calc(var(--bar-index, 0) * 35ms);
+}
+.multiplayer-signal-bar:nth-child(1) {
+  height: 5px;
+}
+.multiplayer-signal-bar:nth-child(2) {
+  height: 8px;
+}
+.multiplayer-signal-bar:nth-child(3) {
+  height: 11px;
+}
+.multiplayer-signal-bar:nth-child(4) {
+  height: 14px;
+}
+.multiplayer-signal-bar[data-active="true"] {
+  background: var(--signal-color);
+  box-shadow:
+    inset 0 1px 0 var(--signal-glint),
+    0 0 6px var(--signal-glow);
+  opacity: 1;
+  animation: multiplayer-signal-glow
+    calc(2.4s * var(--interface-motion-loop-scale, 1)) ease-in-out
+    calc(var(--bar-index, 0) * 120ms) infinite;
+}
+.multiplayer-signal-tower:is(:hover, :focus-visible)
+  .multiplayer-signal-bar[data-active="true"] {
+  filter: brightness(1.12);
+  transform: translateY(-1px);
+}
+@keyframes multiplayer-signal-glow {
+  0%,
+  100% {
+    filter: brightness(1);
+  }
+  50% {
+    filter: brightness(1.14);
+  }
+}
+.multiplayer-route-pill {
+  --surface-shape: var(--corner-menu);
+  --surface-shape-0: var(--corner-menu-inset-0);
+  --surface-shape-1: var(--corner-menu-inset-1);
+  --surface-shape-2: var(--corner-menu-inset-2);
+  --surface-stroke: 1px;
+  --surface-inset-shape: var(--surface-shape-1);
+  --surface-depth: 0px;
+  --route-dot: currentColor;
+  gap: 6px;
+  min-height: 24px;
+  padding: 2px 10px;
+  font-size: 11px;
+  font-weight: 700;
+  line-height: 18px;
+  letter-spacing: 0.02em;
+}
+.multiplayer-route-dot {
+  width: 5px;
+  height: 5px;
+  flex: 0 0 5px;
+  background: var(--route-dot);
+}
+.multiplayer-route-pill[data-route="direct"] {
+  --surface-fill: #e2f6eb;
+  --surface-edge: #52b27d;
+  --route-dot: #1fa35a;
+  color: #17633b;
+}
+.multiplayer-route-pill[data-route="relay"] {
+  --surface-fill: #fef0dc;
+  --surface-edge: #d9922b;
+  --route-dot: #d97c10;
+  color: #8a4f08;
+}
+.multiplayer-route-pill[data-route="tunnel"] {
+  --surface-fill: #eae8fc;
+  --surface-edge: #7f74d6;
+  --route-dot: #6858cc;
+  color: #433696;
+}
+.multiplayer-route-pill[data-route="local"] {
+  --surface-fill: #e3f2fb;
+  --surface-edge: #4b98c9;
+  --route-dot: #2680b8;
+  color: #195982;
+}
+.multiplayer-route-pill[data-route="host"] {
+  --surface-fill: #fdf2d8;
+  --surface-edge: #c79a2e;
+  --route-dot: #c48d14;
+  color: #7a560b;
+}
+.multiplayer-route-pill[data-route="guest"] {
+  --surface-fill: #e2f5f3;
+  --surface-edge: #4ba89f;
+  --route-dot: #229489;
+  color: #17615a;
+}
+.multiplayer-route-pill[data-route="unknown"] {
+  --surface-fill: var(--surface-well);
+  --surface-edge: var(--surface-line);
+  --route-dot: var(--muted);
+  color: var(--muted);
+}
+:root[data-theme="dark"] .multiplayer-route-pill[data-route="direct"] {
+  --surface-fill: #1c392a;
+  --surface-edge: #44a66f;
+  --route-dot: #54d688;
+  color: #7ee6a8;
+}
+:root[data-theme="dark"] .multiplayer-route-pill[data-route="relay"] {
+  --surface-fill: #3d2c19;
+  --surface-edge: #c98830;
+  --route-dot: #f0ad42;
+  color: #f5c469;
+}
+:root[data-theme="dark"] .multiplayer-route-pill[data-route="tunnel"] {
+  --surface-fill: #292646;
+  --surface-edge: #8379d9;
+  --route-dot: #9b91f5;
+  color: #bcb5ff;
+}
+:root[data-theme="dark"] .multiplayer-route-pill[data-route="local"] {
+  --surface-fill: #1d3342;
+  --surface-edge: #4c94bf;
+  --route-dot: #5bb8eb;
+  color: #8cd1f7;
+}
+:root[data-theme="dark"] .multiplayer-route-pill[data-route="host"] {
+  --surface-fill: #3a3019;
+  --surface-edge: #ba9136;
+  --route-dot: #e6b94c;
+  color: #f0cf75;
+}
+:root[data-theme="dark"] .multiplayer-route-pill[data-route="guest"] {
+  --surface-fill: #1b3836;
+  --surface-edge: #4a9e96;
+  --route-dot: #57c7bc;
+  color: #84ded5;
 }
 .multiplayer-empty {
   font-size: 12px;
@@ -620,10 +899,12 @@
   padding-top: 14px;
 }
 .multiplayer-room[data-compact-guest] > .multiplayer-members {
-  margin-block: 2px 12px;
+  gap: 6px;
+  margin-block: 6px 12px;
 }
-.multiplayer-room[data-compact-guest] .multiplayer-members li {
-  padding-block: 5px;
+.multiplayer-room[data-compact-guest] .multiplayer-member-row {
+  gap: 10px;
+  padding: 7px 10px;
 }
 .multiplayer-room .tab-items {
   width: 100%;
@@ -728,14 +1009,19 @@
 .multiplayer-submit .button {
   min-width: 142px;
 }
-.multiplayer-leave-action {
+.multiplayer-submit:not([data-session-role="host"]) {
+  justify-content: flex-end;
+}
+.multiplayer-submit[data-session-role="host"] .multiplayer-leave-action {
   margin-left: auto;
 }
 .multiplayer-offline-lan {
   display: flex;
   align-items: center;
   gap: 12px;
-  margin-left: auto;
+}
+.multiplayer-offline-lan:has([role="switch"]) {
+  margin-right: auto;
 }
 .multiplayer-offline-lan label {
   font-size: 12px;
@@ -787,6 +1073,16 @@
 @container multiplayer (max-width: 400px) {
   .multiplayer-room {
     padding: 18px;
+  }
+  .multiplayer-member-row {
+    gap: 8px;
+    padding: 8px 9px;
+  }
+  .multiplayer-member-status {
+    gap: 6px;
+  }
+  .multiplayer-route-pill {
+    padding-inline: 8px;
   }
   .multiplayer-notice {
     padding: 16px;

@@ -14,7 +14,7 @@ const results = [];
 const errors = [];
 try {
   for (const fallback of [false, true]) {
-    for (const width of [1440, 768, 375]) {
+    for (const width of [1440, 1279, 768, 375]) {
       const page = await browser.newPage({ viewport: { width, height: 900 } });
       page.on("pageerror", (error) => errors.push(error.message));
       await page.addInitScript(pixelAppFixture);
@@ -37,10 +37,27 @@ try {
       const toggle = ui.locator(".players-view-switch");
       await expect(ui.locator(".players-identity h2")).toHaveText("Steve");
       await page.evaluate(() => document.fonts.ready);
+      // A resize can start the view transition while the page is still sliding in.
+      await page
+        .locator("main.page")
+        .evaluate((element) =>
+          Promise.allSettled(
+            element.getAnimations().map((animation) => animation.finished),
+          ),
+        );
       await page.emulateMedia({ reducedMotion: "reduce" });
 
-      for (const view of ["gallery", "grove"]) {
-        await toggle.click();
+      const initial = width >= 1280 ? "gallery" : "grove";
+      await expect(ui).toHaveAttribute("data-view", initial);
+      for (const view of initial === "gallery"
+        ? ["grove", "gallery"]
+        : ["gallery", "grove"]) {
+        if (width === 1279)
+          await page.setViewportSize({
+            width: view === "gallery" ? 1280 : 1279,
+            height: 900,
+          });
+        else await toggle.click();
         await expect(ui).toHaveAttribute("data-view", view);
         const motion = await page.evaluate(async (fallback) => {
           if (!fallback) await window.__playerMotions.at(-1).ready;
@@ -132,7 +149,7 @@ try {
         button.click();
         button.click();
       });
-      await expect(ui).toHaveAttribute("data-view", "grove");
+      await expect(ui).toHaveAttribute("data-view", initial);
       await page.evaluate(async () => {
         await Promise.allSettled(
           window.__playerMotions.map((transition) => transition.finished),
@@ -176,7 +193,7 @@ try {
     JSON.stringify({ results, errors }, null, 2),
   );
   console.log(
-    `PASS ${results.length} stable two-column transitions: both directions at 1440/768/375px, native and fallback; rapid toggles, page exit, preserved selection and always-on motion.`,
+    `PASS ${results.length} stable two-column transitions with manual toggles and automatic 1279/1280px changes, native and fallback, rapid toggles, page exit and preserved selection.`,
   );
 } finally {
   await browser.close();

@@ -79,6 +79,7 @@ impl Multiplayer {
             invite: None,
             target: None,
             host,
+            avatars: None,
         });
         let snapshot = state.snapshot.clone();
         let manager = self.clone();

@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { AutoSave, registerAutoSave } from "./autoSave";
+import { useKeepPageMounted } from "./PageActivity";
 
 export function useAutoSavedSettings<T extends object>(
   saved: T | null,
@@ -46,5 +47,7 @@ export function useAutoSavedSettings<T extends object>(
     (update: (value: T) => T) => queue.sync(update),
     [queue],
   );
-  return { draft: queue.value, setDraft, sync, saving: queue.pending };
+  const saving = queue.pending;
+  useKeepPageMounted(saving);
+  return { draft: queue.value, setDraft, sync, saving };
 }

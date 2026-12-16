@@ -75,7 +75,11 @@ try {
       .getByRole("button", { name, exact: true })
       .click();
   const settings = page.getByRole("group", { name: "界面动画" });
-  const slider = settings.locator(".interface-motion-indicator");
+  const slider = settings.locator(".settings-indicator");
+  const themeModes = page.getByRole("group", { name: "明暗模式", exact: true });
+  const bgSegments = page
+    .getByRole("region", { name: "背景", exact: true })
+    .getByRole("radiogroup", { name: "背景", exact: true });
   const choose = (text) => settings.getByText(text, { exact: true }).click();
   const saved = (value) =>
     expect
@@ -102,7 +106,129 @@ try {
     locator.evaluate((element) =>
       parseFloat(getComputedStyle(element).transitionDuration),
     );
-  const palette = page.getByRole("combobox", { name: "主题配色" });
+  const segmentState = (locator) =>
+    locator.evaluate((element) => {
+      const style = getComputedStyle(element);
+      const before = getComputedStyle(element, "::before");
+      const after = getComputedStyle(element, "::after");
+      const span = element.querySelector("span");
+      const parentRect = element.parentElement.getBoundingClientRect();
+      const rect = element.getBoundingClientRect();
+      const props = style.transitionProperty
+        .split(",")
+        .map((prop) => prop.trim());
+      const durations = style.transitionDuration
+        .split(",")
+        .map((value) => parseFloat(value));
+      const colorIndex = props.indexOf("color");
+      return {
+        color: style.color,
+        beforeBg: before.backgroundColor,
+        afterBg: after.backgroundColor,
+        beforeDuration: parseFloat(before.transitionDuration),
+        afterDuration: parseFloat(after.transitionDuration),
+        colorDuration:
+          durations[colorIndex >= 0 ? colorIndex : 0] ?? durations[0],
+        transform: style.transform,
+        spanTransform: span ? getComputedStyle(span).transform : "none",
+        offsetX: rect.x - parentRect.x,
+        offsetY: rect.y - parentRect.y,
+        width: rect.width,
+        height: rect.height,
+      };
+    });
+  const verifySegmentHover = async (expectedDuration) => {
+    const groups = [
+      {
+        active: themeModes
+          .locator('.theme-option[aria-pressed="true"]')
+          .first(),
+        inactive: themeModes
+          .locator('.theme-option:not([aria-pressed="true"])')
+          .first(),
+      },
+      {
+        active: settings.locator("label:has(input:checked)").first(),
+        inactive: settings.locator("label:not(:has(input:checked))").first(),
+      },
+      {
+        active: bgSegments.locator("label:has(input:checked)").first(),
+        inactive: bgSegments.locator("label:not(:has(input:checked))").first(),
+      },
+    ];
+    for (const { active, inactive } of groups) {
+      await page.mouse.move(0, 0);
+      await expect
+        .poll(async () => {
+          const state = await segmentState(inactive);
+          return state.beforeBg === state.afterBg;
+        })
+        .toBe(true);
+      const restInactive = await segmentState(inactive);
+      expect(restInactive.beforeDuration).toBeCloseTo(expectedDuration, 3);
+      expect(restInactive.afterDuration).toBeCloseTo(expectedDuration, 3);
+      expect(restInactive.colorDuration).toBeCloseTo(expectedDuration, 3);
+      await inactive.hover();
+      await expect
+        .poll(async () => {
+          const state = await segmentState(inactive);
+          return (
+            state.color !== restInactive.color &&
+            state.beforeBg !== restInactive.beforeBg &&
+            state.afterBg !== restInactive.afterBg
+          );
+        })
+        .toBe(true);
+      const hoveredInactive = await segmentState(inactive);
+      expect(hoveredInactive.transform).toBe("none");
+      expect(hoveredInactive.spanTransform).toBe("none");
+      expect(
+        Math.abs(hoveredInactive.offsetX - restInactive.offsetX),
+      ).toBeLessThan(0.5);
+      expect(
+        Math.abs(hoveredInactive.offsetY - restInactive.offsetY),
+      ).toBeLessThan(0.5);
+      expect(
+        Math.abs(hoveredInactive.width - restInactive.width),
+      ).toBeLessThan(0.5);
+      expect(
+        Math.abs(hoveredInactive.height - restInactive.height),
+      ).toBeLessThan(0.5);
+
+      await page.mouse.move(0, 0);
+      await expect
+        .poll(async () => {
+          const state = await segmentState(active);
+          return state.beforeBg === state.afterBg;
+        })
+        .toBe(true);
+      const restActive = await segmentState(active);
+      await active.hover();
+      await page.evaluate(
+        () =>
+          new Promise((resolve) =>
+            requestAnimationFrame(() => requestAnimationFrame(resolve)),
+          ),
+      );
+      const hoveredActive = await segmentState(active);
+      expect(hoveredActive.color).toBe(restActive.color);
+      expect(hoveredActive.beforeBg).toBe(restActive.beforeBg);
+      expect(hoveredActive.afterBg).toBe(restActive.afterBg);
+      expect(hoveredActive.transform).toBe("none");
+      expect(hoveredActive.spanTransform).toBe("none");
+      expect(
+        Math.abs(hoveredActive.offsetX - restActive.offsetX),
+      ).toBeLessThan(0.5);
+      expect(
+        Math.abs(hoveredActive.offsetY - restActive.offsetY),
+      ).toBeLessThan(0.5);
+    }
+    await page.mouse.move(0, 0);
+  };
+  const previewMode = page.getByRole("combobox", {
+    name: "默认预览方式",
+    exact: true,
+  });
   const recentMotions = (id, count) =>
     page
       .evaluate(
@@ -123,8 +249,8 @@ try {
     expect(end.x).toBeCloseTo(0);
     expect(end.opacity).toBeCloseTo(1);
   };
-  const paletteMotion = async () => {
-    await palette.click();
+  const selectMotion = async () => {
+    await previewMode.click();
     await expect(page.getByRole("listbox")).toBeVisible();
     await expect(page.locator(".pixel-select-popup")).toHaveCSS("opacity", "1");
     await page.keyboard.press("Escape");
@@ -225,8 +351,9 @@ try {
   await verifySwitch("sfmcl-t-navigation-path", 260, 10, 0.4);
   expect(await duration(slider)).toBe(0.24);
   await aligned();
+  await verifySegmentHover(0.18);
   await expect(settings.locator("label svg")).toHaveCount(0);
-  expect(await paletteMotion()).toMatchObject([
+  expect(await selectMotion()).toMatchObject([
     { duration: 220, moving: true, fading: true },
     { duration: 160, moving: true, fading: true },
   ]);
@@ -244,7 +371,8 @@ try {
   await expect(root).toHaveAttribute("data-interface-motion", "reduced");
   expect(await duration(slider)).toBeCloseTo(0.144);
   await aligned();
-  expect(await paletteMotion()).toMatchObject([
+  await verifySegmentHover(0.108);
+  expect(await selectMotion()).toMatchObject([
     { duration: 132, moving: false, fading: true },
     { duration: 96, moving: false, fading: true },
   ]);
@@ -305,8 +433,9 @@ try {
   await expect(root).toHaveAttribute("data-interface-motion", "off");
   expect(await duration(slider)).toBe(0);
   await aligned();
+  await verifySegmentHover(0);
   await saved("off");
-  expect((await paletteMotion()).map(({ duration }) => duration)).toEqual([
+  expect((await selectMotion()).map(({ duration }) => duration)).toEqual([
     0, 0,
   ]);
 

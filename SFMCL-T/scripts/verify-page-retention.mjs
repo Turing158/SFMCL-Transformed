@@ -409,6 +409,48 @@ try {
     "下载中心保留筛选与日志，隐藏页面移除模态遮罩，返回指向本次进入前的页面",
   );
 
+  // Exercise a true eviction, including asynchronously populated lists.
+  const mounted = page.locator("main[data-page]");
+  const cached = (name) => page.locator(`main[data-page="${name}"]`);
+  await expect(mounted).toHaveCount(3);
+  await expect(notice).toHaveAttribute("aria-expanded", "true");
+  await expect.poll(scrollPosition).toBeCloseTo(homePosition, 0);
+  await nav("版本管理");
+  await expect(localSearch).toHaveValue("Sodium");
+  await nav("资源中心");
+  await expect(resourceSearch).toHaveValue("Sodium");
+  await nav("角色管理");
+  await expect(cached("home")).toHaveCount(0);
+  await expect(mounted).toHaveCount(3);
+  await openPlayerLogin(page, "offline");
+  await playerName.fill("Cold_Draft");
+  await nav("版本管理");
+  await nav("资源中心");
+  await downloads();
+  await expect(cached("players")).toHaveCount(0);
+  await nav("角色管理");
+  await expect(playerName).toHaveValue("Cold_Draft");
+  await nav("开始游戏");
+  await expect(notice).toHaveAttribute("aria-expanded", "true");
+  await expect.poll(scrollPosition).toBeCloseTo(homePosition, 0);
+  check("只挂载最近三个主页面，回收后恢复离线角色草稿、资源筛选和异步公告滚动位置");
+
+  await nav("设置");
+  await expect.poll(scrollPosition).toBeCloseTo(settingsPosition, 0);
+  await page.evaluate(() => {
+    window.__pixelTest.delays["settings.save"] = 2500;
+  });
+  await title.fill("后台保存后再回收");
+  await nav("版本管理");
+  await nav("资源中心");
+  await nav("开始游戏");
+  await expect(cached("settings").locator('[data-saving="true"]')).toHaveCount(1);
+  await expect(cached("settings")).toHaveCount(0);
+  await expect(mounted).toHaveCount(3);
+  await nav("设置");
+  await expect(title).toHaveValue("后台保存后再回收");
+  check("自动保存中的设置页延迟回收，写入完成后立即释放，重访读取最新值");
+
   expect(errors).toEqual([]);
   await page.screenshot({ path: `${evidence}/retained-home.png` });
   await writeFile(

@@ -28,7 +28,7 @@ import { FooterStatusIcon } from "./FooterStatusIcon";
 import { NotificationDeck } from "./NotificationDeck";
 import { ModpackDropTarget } from "./ModpackDropTarget";
 import { YggdrasilDropTarget } from "./YggdrasilDropTarget";
-import { navigationPage, pageNames, pageViews } from "./navigation";
+import { keepPageMounted, navigationPage, pageNames, pageViews } from "./navigation";
 import { useNavigationTransition } from "./useNavigationTransition";
 import { usePlayerCaption } from "./usePlayerCaption";
 import { playerAccountLabel } from "./playerAccountLabel";
@@ -199,6 +199,7 @@ export default function App() {
                   key={`${owner}:${view.page}`}
                   page={owner}
                   view={view.page}
+                  cached={keepPageMounted(route, app.recentPages)}
                   active={app.page === owner && route.page === view.page}
                 >
                   <PageRouteProvider route={view}>

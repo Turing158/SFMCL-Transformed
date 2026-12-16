@@ -319,3 +319,32 @@
     font-size: 12px;
   }
 }
+
+@media (height > 800px) {
+  .about-card.about-layout {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: auto minmax(0, 1fr);
+  }
+
+  .about-brand {
+    padding-block: 24px 20px;
+  }
+
+  .about-brand > .about-mark {
+    margin-bottom: 12px;
+  }
+
+  .about-brand-footer {
+    flex-flow: row wrap;
+    justify-content: center;
+    gap: 12px;
+    padding-top: 6px;
+  }
+
+  .about-credits {
+    margin: 0 16px 16px;
+    padding: 16px 4px 4px;
+    border-top: 1px solid var(--line);
+    border-left: 0;
+  }
+}

@@ -96,10 +96,16 @@
   margin-bottom: 6px;
   padding: 0;
 }
-.interface-motion-options {
+.settings-segments {
   --segment-gap: 3px;
   --segment-index: 0;
   --surface-fill: var(--pixel-well);
+  --segment-hover-edge: color-mix(
+    in srgb,
+    var(--accent) 48%,
+    var(--surface-line)
+  );
+  --segment-hover-fill: color-mix(in srgb, var(--soft) 75%, var(--pixel-well));
   position: relative;
   isolation: isolate;
   display: grid;
@@ -107,16 +113,18 @@
   gap: var(--segment-gap);
   padding: var(--segment-gap);
 }
-.interface-motion-options:has(input[value="reduced"]:checked) {
+.theme-modes:has(.dark[aria-pressed="true"]),
+.settings-segments:has(> label:nth-of-type(2) input:checked) {
   --segment-index: 1;
 }
-.interface-motion-options:has(input[value="on"]:checked) {
+.theme-modes:has(.system[aria-pressed="true"]),
+.settings-segments:has(> label:nth-of-type(3) input:checked) {
   --segment-index: 2;
 }
-.interface-motion-options:has(input[value="off"]:checked) {
+.settings-segments:has(> label:nth-of-type(4) input:checked) {
   --segment-index: 3;
 }
-.interface-motion-options > .interface-motion-indicator {
+.settings-segments > .settings-indicator {
   --surface-edge: var(--accent);
   --surface-fill: var(--soft);
   --surface-base: transparent;
@@ -130,40 +138,258 @@
   transition: transform calc(240ms * var(--interface-motion-scale, 1))
     cubic-bezier(0.2, 0.72, 0.23, 1);
 }
-.interface-motion-options label {
+.settings-segments label,
+.theme-option {
   position: relative;
   display: grid;
   cursor: pointer;
+  transition: color calc(180ms * var(--interface-motion-scale, 1)) ease;
 }
-.interface-motion-options input {
+/* Draw inactive segment hover plates behind the sliding indicator without shifting layout. */
+:is(.settings-segments label, .theme-option)::before,
+:is(.settings-segments label, .theme-option)::after {
+  content: "";
+  position: absolute;
+  z-index: -1;
+  pointer-events: none;
+  background-color: var(--pixel-well);
+  transition: background-color calc(180ms * var(--interface-motion-scale, 1))
+    ease;
+}
+:is(.settings-segments label, .theme-option)::before {
+  inset: 0;
+  clip-path: var(--corner-control);
+}
+:is(.settings-segments label, .theme-option)::after {
+  inset: 1px;
+  clip-path: var(--corner-control-inset-1);
+}
+@media (hover: hover) {
+  .settings-segments label:not(:has(input:checked)):hover,
+  .theme-option:not([aria-pressed="true"]):hover {
+    color: var(--accent);
+  }
+  .settings-segments label:not(:has(input:checked)):hover::before,
+  .theme-option:not([aria-pressed="true"]):hover::before {
+    background-color: var(--segment-hover-edge);
+  }
+  .settings-segments label:not(:has(input:checked)):hover::after,
+  .theme-option:not([aria-pressed="true"]):hover::after {
+    background-color: var(--segment-hover-fill);
+  }
+}
+.settings-segments input {
   position: absolute;
   width: 1px;
   height: 1px;
   margin: 0;
   clip-path: inset(50%);
 }
-.interface-motion-options label > span {
+:is(.settings-segments label, .theme-option) > span {
   display: grid;
   min-height: 34px;
   place-items: center;
   text-align: center;
 }
-.interface-motion-options input:focus-visible + span {
+.settings-segments input:focus-visible + span {
   outline: 2px solid var(--accent);
   outline-offset: -2px;
 }
+.theme-picker {
+  container: themes / inline-size;
+}
+.theme-heading {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 12px;
+}
+.theme-heading h2 {
+  font-size: 15px;
+}
+.theme-modes {
+  width: min(288px, 100%);
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+.theme-modes > .settings-indicator {
+  --surface-fill: var(--accent);
+}
+.theme-option {
+  padding: 0;
+  font-size: 12px;
+  font-weight: 600;
+}
+.theme-option > span {
+  grid-auto-flow: column;
+  justify-content: center;
+  gap: 6px;
+}
+.theme-option[aria-pressed="true"] {
+  color: var(--on-accent);
+}
+.theme-option:focus-visible {
+  outline: 2px solid currentColor;
+  outline-offset: -3px;
+}
+.dimension-gallery {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 12px;
+}
+.dimension-card {
+  display: grid;
+  min-width: 0;
+  padding: 6px;
+  color: var(--ink);
+  cursor: pointer;
+}
+.dimension-card input {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  opacity: 0;
+  cursor: pointer;
+}
+/* Lift the artwork and frame together, keeping the radio hit area stationary. */
+.dimension-card > :not(input) {
+  transition: transform calc(180ms * var(--interface-motion-scale, 1))
+    cubic-bezier(0.22, 0.8, 0.25, 1);
+}
+.dimension-card > .surface-frame::before,
+.dimension-card > .surface-frame::after {
+  transition: background-color calc(180ms * var(--interface-motion-scale, 1))
+    ease;
+}
+@media (hover: hover) {
+  .dimension-card:hover {
+    --surface-edge: color-mix(in srgb, var(--accent) 65%, var(--surface-line));
+    --surface-fill: color-mix(in srgb, var(--soft) 60%, var(--panel));
+  }
+  :root:not([data-interface-motion="off"]) .dimension-card:hover {
+    --dimension-lift: calc(3px * var(--interface-motion-travel, 1));
+    --surface-depth: calc(2px + var(--dimension-lift));
+  }
+  :root:not([data-interface-motion="off"]) .dimension-card:hover > :not(input) {
+    transform: translateY(calc(-1 * var(--dimension-lift)));
+  }
+}
+.dimension-card:has(:checked) {
+  --surface-edge: var(--accent);
+  --surface-base: var(--accent);
+  --surface-fill: var(--soft);
+  color: var(--accent);
+}
+.dimension-card:has(:focus-visible) {
+  outline: 2px solid var(--accent);
+  outline-offset: 3px;
+}
+.dimension-card img {
+  image-rendering: pixelated;
+}
+.dimension-scene {
+  display: block;
+  width: 100%;
+  height: auto;
+  clip-path: var(--corner-menu);
+}
+.dimension-caption {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 8px 5px 3px;
+  font-size: 13px;
+  font-weight: 600;
+}
+.dimension-swatches {
+  display: flex;
+  align-items: flex-end;
+  gap: 2px;
+  margin-left: auto;
+}
+.dimension-swatches i {
+  width: 14px;
+  height: 14px;
+  background: var(--sidebar);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--ink), transparent 62%);
+  clip-path: var(--corner-micro);
+}
+.dimension-swatches i:nth-child(2) {
+  height: 17px;
+  background: var(--accent);
+}
+.dimension-swatches i:last-child {
+  height: 20px;
+  background: var(--panel);
+}
+@container themes (max-width: 620px) {
+  .dimension-gallery {
+    gap: 8px;
+  }
+  .dimension-caption {
+    gap: 4px;
+    padding-inline: 1px;
+    font-size: 12px;
+  }
+  .dimension-swatches i {
+    width: 11px;
+  }
+}
+@container themes (max-width: 500px) {
+  .dimension-gallery {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+@container themes (max-width: 330px) {
+  .theme-modes {
+    width: 100%;
+  }
+}
+@container themes (max-width: 250px) {
+  .dimension-caption {
+    flex-wrap: wrap;
+  }
+  .dimension-swatches {
+    margin-left: 0;
+  }
+  .theme-option > span {
+    grid-auto-flow: row;
+    gap: 2px;
+    padding: 4px 0;
+  }
+}
 @media (forced-colors: active) {
-  .interface-motion-options > .interface-motion-indicator {
+  :is(.settings-segments label, .theme-option)::before,
+  :is(.settings-segments label, .theme-option)::after {
+    display: none;
+  }
+  .settings-segments > .settings-indicator {
     outline: 2px solid Highlight;
     outline-offset: -2px;
   }
-  .interface-motion-options input:focus-visible + span {
+  .settings-segments input:focus-visible + span,
+  .theme-option:focus-visible {
     outline-color: CanvasText;
     outline-offset: -4px;
   }
+  .dimension-card:has(:checked) {
+    outline: 2px solid Highlight;
+    outline-offset: -2px;
+  }
+  .dimension-card:has(:focus-visible) {
+    outline: 2px solid CanvasText;
+    outline-offset: 3px;
+  }
+  .dimension-swatches {
+    forced-color-adjust: none;
+  }
 }
 @media (pointer: coarse) {
-  .interface-motion-options label > span {
+  :is(.settings-segments label, .theme-option) > span {
     min-height: 44px;
   }
 }
@@ -238,10 +464,6 @@
 .settings-section .setting-row-compact {
   padding: 0;
 }
-.settings-section .theme-options {
-  margin-top: 14px;
-  gap: 10px;
-}
 @media (max-width: 650px) {
   .settings-advanced-toggle {
     padding-inline: 14px;
@@ -271,7 +493,7 @@
     filter calc(180ms * var(--interface-motion-scale, 1)) ease,
     --pixel-field-border calc(180ms * var(--interface-motion-scale, 1)) ease;
 }
-/* Fields and theme cards keep their pixel contours aligned while pressed. */
+/* Fields and theme buttons keep their pixel contours aligned while pressed. */
 .settings-page
   button:not(
     [role="tab"],
@@ -302,22 +524,6 @@
   transition: background-color calc(180ms * var(--interface-motion-scale, 1))
     ease;
 }
-.settings-page .theme-option {
-  --theme-option-travel: calc(2px * var(--interface-motion-travel, 1));
-}
-.settings-page .theme-option:is(:hover, :focus-visible):not(:disabled) {
-  --surface-depth: calc(2px + var(--theme-option-travel));
-  --surface-edge: var(--accent);
-  --surface-fill: color-mix(in srgb, var(--panel), var(--soft) 68%);
-  transform: translateY(calc(-1 * var(--theme-option-travel)));
-}
-.settings-page .theme-option:active:not(:disabled) {
-  --surface-depth: calc(2px - var(--theme-option-travel));
-  --surface-fill: var(--soft);
-  transform: translateY(var(--theme-option-travel));
-  transition-duration: calc(90ms * var(--interface-motion-scale, 1));
-}
-
 .about-update-actions {
   display: flex;
   align-items: center;

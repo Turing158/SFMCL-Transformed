@@ -55,10 +55,22 @@ const nav = (name) =>
         .getByRole("navigation", { name: "主导航" })
         .getByRole("button", { name, exact: true })
         .click();
-const select = async (name, value) => {
-  await page.getByRole("combobox", { name, exact: true }).click();
-  await page.getByRole("option", { name: value, exact: true }).click();
-};
+const gallery = page.getByRole("radiogroup", { name: "主题配色" });
+const modes = page.getByRole("group", { name: "明暗模式" });
+const swatches = () =>
+  gallery
+    .locator(".dimension-card")
+    .evaluateAll((cards) =>
+      Object.fromEntries(
+        cards.map((card) => [
+          card.dataset.accent,
+          Array.from(
+            card.querySelectorAll(".dimension-swatches i"),
+            (chip) => getComputedStyle(chip).backgroundColor,
+          ),
+        ]),
+      ),
+    );
 const save = () => waitForAutoSave(page);
 const shot = async (name) => {
   await page.evaluate(() =>
@@ -239,6 +251,55 @@ try {
     "Cache: icon opens default and custom directories, folder picker edits save automatically, cancel/reopen work, write errors preserve input and previous settings, blank input restores default",
   );
 
+  await expect(gallery.getByRole("radio")).toHaveCount(4);
+  await expect(modes.getByRole("button")).toHaveCount(3);
+  await expect(page.getByRole("combobox", { name: "主题配色" })).toHaveCount(0);
+  const images = gallery.locator("img");
+  await expect(images).toHaveCount(8);
+  await images.evaluateAll((items) =>
+    Promise.all(items.map((img) => img.decode())),
+  );
+  const forest = gallery.getByRole("radio", { name: "主世界配色" });
+  for (const card of await gallery.locator(".dimension-card").all()) {
+    const scene = card.locator(".dimension-scene");
+    await card.hover();
+    await expect(scene).not.toHaveCSS("transform", "none");
+    expect(
+      await scene.evaluate((img) =>
+        parseFloat(getComputedStyle(img).transitionDuration),
+      ),
+    ).toBeGreaterThan(0);
+    await page.mouse.move(0, 0);
+    await expect(scene).toHaveCSS("transform", "none");
+    await expect(forest).toBeChecked();
+  }
+  await forest.focus();
+  await page.keyboard.press("ArrowRight");
+  const nether = gallery.getByRole("radio", { name: "地狱配色" });
+  await expect(nether).toBeFocused();
+  await expect(nether).toBeChecked();
+  await expect(
+    gallery.locator(".dimension-card:has(:focus-visible)"),
+  ).toHaveCSS("outline-style", "solid");
+  await page.keyboard.press("ArrowLeft");
+  await expect(forest).toBeChecked();
+  for (const width of [375, 768, 850, 1024, 1440, 1120]) {
+    await page.setViewportSize({ width, height: 640 });
+    await expect
+      .poll(() =>
+        gallery.evaluate(
+          (element) =>
+            getComputedStyle(element).gridTemplateColumns.split(" ").length,
+        ),
+      )
+      .toBe(width === 375 ? 2 : 4);
+    await layout();
+  }
+  checks.push(
+    "Theme artwork, hover animation without selection, keyboard focus and responsive layout",
+  );
+
+  const previews = {};
   for (const [accent, label, borders] of [
     ["forest", "主世界配色", ["#8a9f8e", "#526958"]],
     ["nether", "地狱配色", ["#ad8776", "#795145"]],
@@ -248,12 +309,28 @@ try {
     for (const [index, mode] of ["light", "dark"].entries()) {
       const key = `${accent}-${mode}`;
       await nav("设置");
-      await select("主题配色", label);
-      await page.locator(`.theme-option.${mode}`).click();
+      await gallery.getByRole("radio", { name: label }).check();
+      const button = modes.getByRole("button", {
+        name: mode === "light" ? "明亮" : "深色",
+      });
+      await button.click();
       await save();
+      await expect(button).toHaveAttribute("aria-pressed", "true");
+      await expect(gallery.locator(".dimension-check")).toHaveCount(0);
+      await expect(
+        gallery.getByRole("radio", { checked: true }),
+      ).toHaveAttribute("value", accent);
       await expect(page.locator("html")).toHaveAttribute("data-accent", accent);
       await expect(page.locator("html")).toHaveAttribute("data-theme", mode);
       const data = await readTheme();
+      const colors = await swatches();
+      previews[mode] ??= colors;
+      expect(colors).toEqual(previews[mode]);
+      expect(colors[accent]).toEqual(
+        ["sidebar", "accent", "panel"].map(
+          (name) => `rgb(${data.tokens[name].join(", ")})`,
+        ),
+      );
       expect(data.scheme).toBe(mode);
       expect(data.border).toContain(borders[index]);
       for (const [fg, bg] of [
@@ -409,12 +486,14 @@ try {
   }
   expect(new Set(themes.map((theme) => theme.launch)).size).toBe(8);
   expect(new Set(themes.map((theme) => theme.log.background)).size).toBe(8);
-  await page.locator(".theme-option.system").click();
+  await modes.getByRole("button", { name: "跟随系统" }).click();
   await save();
   await page.emulateMedia({ colorScheme: "light" });
   await expect(page.locator("html")).toHaveAttribute("data-theme", "light");
+  expect(await swatches()).toEqual(previews.light);
   await page.emulateMedia({ colorScheme: "dark" });
   await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
+  expect(await swatches()).toEqual(previews.dark);
   checks.push("System appearance follows OS changes after saving");
   expect(errors).toEqual([]);
   await writeFile(

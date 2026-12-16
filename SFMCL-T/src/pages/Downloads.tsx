@@ -29,7 +29,9 @@ import { DownloadMining } from "../DownloadMining";
 import { AnimatedSwap } from "../AnimatedSwap";
 import { useTabContentTransition } from "../useTabContentTransition";
 import { useApp } from "../store";
-import { useTasks, useTaskActions } from "../tasks";
+import { useVisibleTasks, useTaskActions } from "../tasks";
+import { usePageActive } from "../PageActivity";
+import { startPolling } from "../windowActivity";
 import { api, bytes, confirmAction, pick, statusLabel } from "../api";
 import {
   Badge,
@@ -91,7 +93,7 @@ function DownloadFileStatus({ status }: { status: Status }) {
 
 export function Downloads() {
   const app = useApp();
-  const tasks = useTasks();
+  const tasks = useVisibleTasks();
   const [filter, setFilter] = useSessionState("Downloads.filter", "all");
   const tabContent = useTabContentTransition(
     ["all", "active", "completed", "failed"].indexOf(filter),
@@ -653,7 +655,8 @@ function DownloadCard({
 }
 function FileDialog({ id, onClose }: { id: string; onClose: () => void }) {
   const app = useApp();
-  const tasks = useTasks();
+  const pageActive = usePageActive();
+  const tasks = useVisibleTasks();
   const [result, setResult] = useState<{
     offset: number;
     files: DownloadFile[];
@@ -685,8 +688,8 @@ function FileDialog({ id, onClose }: { id: string; onClose: () => void }) {
       ?.scrollTo({ top: 0 });
   }
   useEffect(() => {
+    if (!pageActive) return;
     let active = true;
-    let timer: ReturnType<typeof setTimeout>;
     const poll = async () => {
       try {
         const rows = await api<DownloadFile[]>("downloads.files", {
@@ -699,16 +702,14 @@ function FileDialog({ id, onClose }: { id: string; onClose: () => void }) {
         }
       } catch (e) {
         if (active) setError(String(e));
-      } finally {
-        if (active) timer = setTimeout(poll, 1000);
       }
     };
-    void poll();
+    const stop = startPolling(poll, 1000);
     return () => {
       active = false;
-      clearTimeout(timer);
+      stop();
     };
-  }, [id, pageOffset]);
+  }, [id, pageOffset, pageActive]);
   return (
     <Modal
       title="文件下载详情"

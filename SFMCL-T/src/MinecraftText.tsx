@@ -5,6 +5,8 @@ import {
 } from "./minecraftFormatting";
 import "./minecraft-text.css";
 import { useInterfaceMotion } from "./useInterfaceMotion";
+import { usePageActive } from "./PageActivity";
+import { useWindowVisible } from "./windowActivity";
 
 const glyphs = Array.from(
   "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789!@#$%&*+=?<>|/\\[]{}.,:;_-方块星光森林天空世界山水火木石矿云雨雪风金银铜钻红绿蓝黄紫黑白◆◇■□▲△",
@@ -12,12 +14,14 @@ const glyphs = Array.from(
 
 function ObfuscatedText({ text }: { text: string }) {
   const motion = useInterfaceMotion();
+  const pageActive = usePageActive();
+  const visible = useWindowVisible();
   const root = useRef<HTMLSpanElement>(null);
   const characters = useMemo(() => Array.from(text), [text]);
   const [scrambled, setScrambled] = useState<string[]>([]);
   useLayoutEffect(() => {
     const element = root.current;
-    if (!element || motion === "off") return;
+    if (!element || motion === "off" || !pageActive || !visible) return;
     const context = document.createElement("canvas").getContext("2d");
     const style = getComputedStyle(element);
     if (context)
@@ -37,12 +41,20 @@ function ObfuscatedText({ text }: { text: string }) {
       setScrambled(
         pools.map((pool) => pool[Math.floor(Math.random() * pool.length)]),
       );
-    shuffle();
-    const timer = window.setInterval(() => {
-      if (!document.hidden && element.getClientRects().length) shuffle();
-    }, motion === "reduced" ? 160 : 80);
-    return () => window.clearInterval(timer);
-  }, [characters, motion]);
+    let timer = 0;
+    const observer = new IntersectionObserver((entries) => {
+      window.clearInterval(timer);
+      if (!entries.at(-1)?.isIntersecting) return;
+      shuffle();
+      timer = window.setInterval(shuffle, motion === "reduced" ? 160 : 80);
+    });
+    observer.observe(element);
+    return () => {
+      observer.disconnect();
+      observer.takeRecords();
+      window.clearInterval(timer);
+    };
+  }, [characters, motion, pageActive, visible]);
   if (motion === "off") return text;
   return (
     <span ref={root} className="minecraft-obfuscated">

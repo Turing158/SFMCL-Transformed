@@ -110,6 +110,7 @@ await page.addInitScript(() => {
       tunnelReady: previous.tunnelReady,
       state: "preparing",
       sessionId: `prepare-${count}`,
+      localPlayerName: room ? "Alex" : undefined,
       componentJobId: jobId,
       role: room
         ? room.operation.endsWith("create")
@@ -173,6 +174,7 @@ await page.addInitScript(() => {
       ...idle,
       state: "ready",
       sessionId: "room-session",
+      localPlayerName: hostContext?.playerName || "Alex",
       componentReady: true,
       tunnelReady: state.snapshot.tunnelReady,
       role: args.operation.endsWith("create") ? "host" : "guest",
@@ -209,9 +211,31 @@ await page.addInitScript(() => {
       },
     },
   });
+  const [alex] = window.__pixelTest.data.players;
+  alex.skin = "C:/Pixel-Test/alex.png";
+  const hostPlayer = {
+    ...alex,
+    uuid: "host-player",
+    name: "HostAlex",
+    skin: "C:/Pixel-Test/host.png",
+  };
+  window.__pixelTest.data.players.push(hostPlayer);
+  const skinColors = new Map([
+    [alex.skin, "#ff0000"],
+    [hostPlayer.skin, "#0000ff"],
+  ]);
   const original = window.__TAURI_INTERNALS__.invoke;
   window.__TAURI_INTERNALS__.invoke = async (command, args) => {
     if (command !== "request") return original(command, args);
+    if (args.operation === "image" && skinColors.has(args.payload.path)) {
+      state.calls.push(args);
+      const skin = document.createElement("canvas");
+      skin.width = skin.height = 64;
+      const ctx = skin.getContext("2d");
+      ctx.fillStyle = skinColors.get(args.payload.path);
+      ctx.fillRect(8, 8, 8, 8);
+      return skin.toDataURL();
+    }
     if (args.operation === "launch") {
       state.calls.push(args);
       return "launch-fixture";
@@ -245,6 +269,8 @@ await page.addInitScript(() => {
       case "multiplayer.status":
         if (state.failStatus) throw Error("unavailable");
         return structuredClone(state.snapshot);
+      case "multiplayer.avatar":
+        return null;
       case "multiplayer.prepare":
         if (args.payload?.service === "terracotta") {
           state.snapshot = { ...idle, terracottaReady: true };
@@ -318,6 +344,14 @@ await page.addInitScript(() => {
                   latency: null,
                   local: false,
                 },
+                {
+                  id: "2",
+                  name: alex.name,
+                  connection: "local",
+                  ip: "",
+                  latency: null,
+                  local: true,
+                },
               ],
         };
         break;
@@ -361,6 +395,23 @@ const statusCalls = () =>
       ).length,
   );
 const go = (name) => nav.getByRole("button", { name, exact: true }).click();
+async function checkRoomActions(host = false) {
+  const layout = await main.locator(".multiplayer-submit").evaluate((row) => {
+    const buttons = row.querySelectorAll(":scope > .button");
+    const first = buttons[0].getBoundingClientRect();
+    const last = buttons[buttons.length - 1].getBoundingClientRect();
+    const bounds = row.getBoundingClientRect();
+    return {
+      left: first.left - bounds.left,
+      right: bounds.right - last.right,
+      gap: last.left - first.right,
+      count: buttons.length,
+    };
+  });
+  expect(Math.abs(layout.right)).toBeLessThan(1);
+  if (host) expect(Math.abs(layout.left)).toBeLessThan(1);
+  else if (layout.count === 2) expect(layout.gap).toBeCloseTo(12, 0);
+}
 function pass(name) {
   checks.push(name);
   console.log(`PASS ${name}`);
@@ -800,9 +851,144 @@ try {
     window.__multiplayerTest.prepareRoom = false;
   });
   await go("联机");
+  const memberList = main.getByRole("list", { name: "你的小伙伴" });
+  const memberRows = memberList.getByRole("listitem");
+  await expect(memberRows).toHaveCount(2);
+  await page.evaluate(() => {
+    window.__multiplayerTest.snapshot.members = [
+      {
+        id: "1",
+        name: "Alex",
+        ip: "10.45.76.1",
+        connection: "local",
+        latency: null,
+        local: true,
+      },
+      {
+        id: "2",
+        name: "Steve",
+        ip: "10.45.76.2",
+        connection: "direct",
+        latency: 32,
+        local: false,
+      },
+      {
+        id: "3",
+        name: "Notch",
+        ip: "10.45.76.3",
+        connection: "relay",
+        latency: 158,
+        local: false,
+      },
+      {
+        id: "4",
+        name: "Herobrine",
+        ip: "10.45.76.4",
+        connection: "tunnel",
+        latency: 268,
+        local: false,
+      },
+    ];
+  });
+  await expect(memberRows).toHaveCount(4);
+  await expect(memberRows.locator("canvas.skin-face")).toHaveCount(4);
+  const face = (row) => row.locator("canvas.skin-face");
+  const pixel = (row) =>
+    face(row).evaluate((canvas) => [
+      ...canvas.getContext("2d").getImageData(1, 1, 1, 1).data,
+    ]);
+  const faceImage = (row) => face(row).evaluate((canvas) => canvas.toDataURL());
+  await expect.poll(async () => (await pixel(memberRows.nth(1)))[3]).toBe(255);
+  const steve = await faceImage(memberRows.nth(1));
+  const checkRoomAvatars = async () => {
+    await expect.poll(() => pixel(memberRows.first())).toEqual([255, 0, 0, 255]);
+    const uploads = () =>
+      page.evaluate(() =>
+        window.__multiplayerTest.calls
+          .filter((call) => call.operation === "multiplayer.avatar")
+          .map((call) => call.payload),
+      );
+    const before = await uploads();
+    expect(before.at(-1)).toEqual({
+      sessionId: "room-session",
+      pixels: Array(64).fill([255, 0, 0, 255]).flat(),
+    });
+    await page.evaluate(() => {
+      const remote = window.__multiplayerTest.snapshot.members[1];
+      remote.name = "Alex";
+      remote.avatar = btoa(String.fromCharCode(0, 255, 0, 255).repeat(64));
+    });
+    const refresh = main.getByRole("button", { name: "刷新小伙伴列表" });
+    await refresh.click();
+    await expect.poll(() => pixel(memberRows.nth(1))).toEqual([0, 255, 0, 255]);
+    await page.evaluate(() => {
+      const remote = window.__multiplayerTest.snapshot.members[1];
+      remote.name = "Steve";
+      delete remote.avatar;
+    });
+    await refresh.click();
+    await expect.poll(() => faceImage(memberRows.nth(1))).toBe(steve);
+    expect(await uploads()).toEqual(before);
+  };
+  await checkRoomAvatars();
+  const checkTerracottaFaces = async (color) => {
+    const local = memberList.locator('[data-local="true"]');
+    const remote = memberList.locator("li:not([data-local])");
+    await expect.poll(() => pixel(local)).toEqual(color);
+    await expect.poll(() => faceImage(remote)).toBe(steve);
+  };
+  await expect(memberRows.nth(0).locator(".multiplayer-signal-tower")).toHaveAttribute(
+    "data-signal-tone",
+    "good",
+  );
+  await expect(memberRows.nth(0).locator(".multiplayer-signal-tower")).toHaveAttribute(
+    "data-signal-bars",
+    "4",
+  );
+  await expect(memberRows.nth(1).locator(".multiplayer-route-pill")).toHaveAttribute(
+    "data-route",
+    "direct",
+  );
+  await expect(memberRows.nth(1).locator(".multiplayer-route-pill")).toHaveText(
+    "直连",
+  );
+  await expect(memberRows.nth(1).locator(".multiplayer-signal-tower")).toHaveAttribute(
+    "data-signal-tone",
+    "good",
+  );
+  await expect(memberRows.nth(2).locator(".multiplayer-route-pill")).toHaveAttribute(
+    "data-route",
+    "relay",
+  );
+  await expect(memberRows.nth(2).locator(".multiplayer-route-pill")).toHaveText(
+    "中继",
+  );
+  await expect(memberRows.nth(2).locator(".multiplayer-signal-tower")).toHaveAttribute(
+    "data-signal-tone",
+    "warn",
+  );
+  await expect(memberRows.nth(2).locator(".multiplayer-signal-tower")).toHaveAttribute(
+    "data-signal-bars",
+    "2",
+  );
   await expect(
-    main.getByRole("list", { name: "你的小伙伴" }).getByRole("listitem"),
+    memberRows
+      .nth(2)
+      .locator('.multiplayer-signal-bar[data-active="true"]'),
   ).toHaveCount(2);
+  await expect(memberRows.nth(3).locator(".multiplayer-signal-tower")).toHaveAttribute(
+    "data-signal-tone",
+    "poor",
+  );
+  await expect(memberRows.nth(3).locator(".multiplayer-signal-tower")).toHaveAttribute(
+    "data-signal-bars",
+    "1",
+  );
+  await memberRows.nth(2).locator(".multiplayer-signal-tower").hover();
+  const memberTooltip = page.locator("#sfmcl-t-tooltip");
+  await expect(memberTooltip).toHaveAttribute("data-open", "true");
+  await expect(memberTooltip).toContainText("延迟 158 ms · 一般");
+  await page.mouse.move(10, 10);
   await expect(main.locator(".multiplayer-service-tabs")).toBeHidden();
   await main.getByRole("button", { name: "复制邀请码", exact: true }).click();
   expect(await page.evaluate(() => window.__multiplayerTest.copied)).toBe(
@@ -811,10 +997,11 @@ try {
   await go("开始游戏");
   await go("联机");
   await expect(main.getByRole("button", { name: "关闭房间" })).toBeVisible();
+  await checkRoomActions(true);
   await main.screenshot({ path: `${evidence}/room-light.png` });
   await main.getByRole("button", { name: "关闭房间" }).click();
   await expect(main.getByRole("tablist", { name: "联机服务" })).toBeVisible();
-  pass("端口验证、表单保留、创建房间、成员路由、复制邀请与关闭");
+  pass("端口验证、表单保留、创建房间、成员方块头像与像素信号塔延迟提示及直连中继胶囊、复制邀请与关闭");
   await connectionMode.focus();
   await page.keyboard.press("End");
   await expect(page.getByRole("option")).toHaveText([
@@ -1131,6 +1318,7 @@ try {
   await page.keyboard.press("ArrowRight");
   await expect(main.getByRole("tab", { name: "加入房间" })).toBeFocused();
   await main.getByLabel("联机邀请码").fill("invalid");
+  await checkRoomActions();
   await main.getByRole("button", { name: "查看房间" }).click();
   await expect(notification("邀请码无效")).toBeVisible();
   await expect(main.getByRole("alert")).toHaveCount(0);
@@ -1142,6 +1330,7 @@ try {
   await page.evaluate(() => {
     window.__multiplayerTest.prepareRoom = true;
   });
+  await checkRoomActions();
   await main.getByRole("button", { name: "加入房间", exact: true }).click();
   await expect(main.getByLabel("联机邀请码")).toBeDisabled();
   await expect(main.getByRole("progressbar")).toHaveCount(0);
@@ -1178,6 +1367,7 @@ try {
     document.documentElement.dataset.theme = "dark";
   });
   await expect(main.getByRole("button", { name: "启动并连接" })).toBeEnabled();
+  await checkRoomActions();
   await main.screenshot({ path: `${evidence}/room-dark.png` });
   await page.setViewportSize({ width: 850, height: 1000 });
   await main.screenshot({ path: `${evidence}/room-compact.png` });
@@ -1244,6 +1434,7 @@ try {
   ).toBeFocused();
   await clayInput.press("Enter");
   await expect(main.getByText("127.0.0.1:45678")).toBeVisible();
+  await checkTerracottaFaces([255, 0, 0, 255]);
   expect(
     await page.evaluate(() =>
       window.__multiplayerTest.calls
@@ -1258,6 +1449,15 @@ try {
   await expect(
     main.getByRole("heading", { name: "陶瓦联机房间" }),
   ).toBeVisible();
+  await checkTerracottaFaces([255, 0, 0, 255]);
+  expect(
+    await page.evaluate(() =>
+      window.__multiplayerTest.calls.filter(
+        (c) =>
+          c.operation === "image" && c.payload.path === "C:/Pixel-Test/alex.png",
+      ).length,
+    ),
+  ).toBe(1);
   await main.getByRole("button", { name: "复制地址" }).click();
   expect(await page.evaluate(() => window.__multiplayerTest.copied)).toBe(
     "127.0.0.1:45678",
@@ -1297,7 +1497,7 @@ try {
         versionId: version,
         gameVersion: version,
         directory: "C:/Pixel-Test/Minecraft",
-        playerName: "Alex",
+        playerName: "HostAlex",
         offlineLan: false,
         running: false,
       },
@@ -1385,6 +1585,24 @@ try {
       terracottaPhase: "host-ok",
       worldOpen: true,
       inviteCode: "U/7000-0000-0000-0000",
+      members: [
+        {
+          id: "1",
+          name: "HostAlex",
+          connection: "host",
+          ip: "",
+          latency: null,
+          local: true,
+        },
+        {
+          id: "2",
+          name: "Alex",
+          connection: "guest",
+          ip: "",
+          latency: null,
+          local: false,
+        },
+      ],
     }),
   );
   await main
@@ -1393,6 +1611,15 @@ try {
   expect(await page.evaluate(() => window.__multiplayerTest.copied)).toBe(
     "U/7000-0000-0000-0000",
   );
+  await checkTerracottaFaces([0, 0, 255, 255]);
+  expect(
+    await page.evaluate(() =>
+      window.__multiplayerTest.calls.some(
+        (c) => c.operation === "multiplayer.avatar" && c.payload.sessionId === "terracotta-session",
+      ),
+    ),
+  ).toBe(false);
+  pass("陶瓦访客复用缓存、同名好友使用默认头像、房主使用所选游戏的角色头像");
   for (const theme of ["light", "dark"]) {
     await page.evaluate(
       (theme) => (document.documentElement.dataset.theme = theme),
@@ -1602,6 +1829,8 @@ try {
     ),
   ).toBe("A1B2C3D4");
   const sfmclInvite = main.getByLabel("SFMCL联机房间邀请码");
+  await checkRoomAvatars();
+  pass("SFMCL 和自定义联机共享本机头像、同名远端头像、刷新去重与默认回退");
   await expect(sfmclInvite).toHaveCount(0);
   await expect(main.locator(".multiplayer-invite-copy")).toHaveCount(0);
   await main.getByRole("button", { name: "离开房间", exact: true }).click();

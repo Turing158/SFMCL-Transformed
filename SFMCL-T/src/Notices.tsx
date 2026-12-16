@@ -18,6 +18,8 @@ import {
 } from "lucide-react";
 import { api, desktop, external } from "./api";
 import { useApp } from "./store";
+import { usePageActive } from "./PageActivity";
+import { useWindowVisible } from "./windowActivity";
 import {
   Button,
   Empty,
@@ -90,7 +92,7 @@ function NoticeImage({ path, alt }: { path: string; alt: string }) {
     ? path
     : `${data.dataDir}/${path}`;
   const src = useImage(resolved);
-  return src ? <img src={src} alt={alt} loading="lazy" /> : <span>{alt}</span>;
+  return src ? <img src={src} alt={alt} loading="lazy" decoding="async" /> : <span>{alt}</span>;
 }
 export function NoticePanel({
   item,
@@ -302,6 +304,14 @@ export function NoticePanel({
 }
 export function useNotices(enabled: boolean) {
   const app = useApp();
+  const pageActive = usePageActive();
+  const visible = useWindowVisible();
+  const [readyRevision, setReadyRevision] = useState(-1);
+  const [nextRefresh, setNextRefresh] = useSessionState(
+    "Notices.nextRefresh",
+    0,
+  );
+  const refreshGeneration = useRef(0);
   const [items, setItems] = useState<Notice[]>([]);
   const [catalogReady, setCatalogReady] = useState(false);
   const [error, setError] = useState("");
@@ -323,28 +333,6 @@ export function useNotices(enabled: boolean) {
     if (!desktop || !enabled) return;
     let active = true;
     let stopWaiting = () => {};
-    let timer: ReturnType<typeof setInterval> | undefined;
-    let refreshing = false;
-    const force = forceRefresh.current;
-    forceRefresh.current = false;
-    const update = async (force: boolean) => {
-      if (!active || refreshing) return;
-      refreshing = true;
-      setLoading(true);
-      const version = catalogVersion.current;
-      try {
-        const value = await api<NoticeRefresh>("notices.refresh", { force });
-        if (active) {
-          if (version === catalogVersion.current) setItems(value.items);
-          setError(value.error);
-        }
-      } catch (error) {
-        if (active) setError(String(error));
-      } finally {
-        refreshing = false;
-        if (active) setLoading(false);
-      }
-    };
     setLoading(true);
     setError("");
     const version = catalogVersion.current;
@@ -373,18 +361,63 @@ export function useNotices(enabled: boolean) {
     void Promise.all([readItems, readHidden]).finally(() => {
       if (active) {
         setLoading(false);
-        stopWaiting = afterStartup(() => {
-          void update(force);
-          timer = setInterval(() => void update(false), 60 * 60 * 1000);
-        });
+        stopWaiting = afterStartup(() => setReadyRevision(revision));
       }
     });
     return () => {
       active = false;
       stopWaiting();
-      clearInterval(timer);
+      refreshGeneration.current++;
+      setReadyRevision(-1);
     };
   }, [enabled, revision]);
+
+  // The cached catalog is available immediately. Keep its refresh deadline
+  // across page eviction and only run overdue network work on a visible home.
+  useEffect(() => {
+    if (
+      !enabled ||
+      readyRevision !== revision ||
+      loading ||
+      !pageActive ||
+      !visible
+    )
+      return;
+    const timer = setTimeout(async () => {
+      const generation = refreshGeneration.current;
+      const force = forceRefresh.current;
+      forceRefresh.current = false;
+      setLoading(true);
+      const version = catalogVersion.current;
+      try {
+        const value = await api<NoticeRefresh>("notices.refresh", { force });
+        if (
+          generation === refreshGeneration.current &&
+          version === catalogVersion.current
+        ) {
+          setItems(value.items);
+          setError(value.error);
+        }
+      } catch (error) {
+        if (generation === refreshGeneration.current) setError(String(error));
+      } finally {
+        if (generation === refreshGeneration.current) {
+          setLoading(false);
+          setNextRefresh(Date.now() + 60 * 60 * 1000);
+        }
+      }
+    }, forceRefresh.current ? 0 : Math.max(0, nextRefresh - Date.now()));
+    return () => clearTimeout(timer);
+  }, [
+    enabled,
+    readyRevision,
+    revision,
+    loading,
+    pageActive,
+    visible,
+    nextRefresh,
+    setNextRefresh,
+  ]);
 
   const setVisible = async (item: Notice, hidden: boolean) => {
     if (
@@ -413,8 +446,7 @@ export function useNotices(enabled: boolean) {
       setChangingVisibility(false);
     }
   };
-  // Task polling re-renders Home every 500ms. Keep unchanged collections stable
-  // so it does not rebuild the notice layout while the user is scrolling.
+  // Keep unchanged collections stable while the user is scrolling.
   const visibleItems = useMemo(
     () =>
       items.filter(

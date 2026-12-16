@@ -2,7 +2,7 @@ import { useEffect, useId, useState } from "react";
 import { FolderOpen, TriangleAlert } from "lucide-react";
 import { api } from "./api";
 import { Button, ErrorBanner, Modal } from "./components";
-import { useTasks } from "./tasks";
+import { useTaskSelector } from "./tasks";
 import { useApp } from "./store";
 import { useSessionState } from "./windowSession";
 import type { Job } from "./types";
@@ -80,7 +80,7 @@ export function CrashAnalysisDialog({
 }
 
 export function CrashAnalysisDialogHost() {
-  const { jobs } = useTasks();
+  const jobs = useTaskSelector((tasks) => tasks.jobs);
   const app = useApp();
   const [dismissed, setDismissed] = useSessionState<string[]>(
     "CrashAnalysis.dismissed",

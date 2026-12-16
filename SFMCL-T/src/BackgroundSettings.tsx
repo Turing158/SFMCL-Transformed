@@ -1,12 +1,20 @@
 import { useState } from "react";
 import { FolderOpen, RefreshCw, RotateCcw } from "lucide-react";
-import { Input, Select, Slider } from "./controls";
+import { Input, Slider } from "./controls";
 import { Button, PixelFrame } from "./components";
+import { SettingsSegments } from "./SettingsSegments";
 import { useApp } from "./store";
 import { pick } from "./api";
 import { invalidateImages } from "./images";
 import { backgroundDefaults } from "./background";
 import type { Settings } from "./types";
+
+const backgroundOptions = [
+  ["none", "纯色背景"],
+  ["default", "配置目录", "使用配置目录中的 bg.png 或 bg.jpg"],
+  ["local", "本地图片"],
+  ["remote", "网络图片"],
+] as const;
 
 export function BackgroundSettings({
   draft,
@@ -35,17 +43,17 @@ export function BackgroundSettings({
       <PixelFrame />
       <h2 id="background-settings-title">背景</h2>
       <div className="background-settings-controls">
-        <div className="field">
-          <Select
-            aria-label="背景"
+        <div
+          className="field"
+          role="radiogroup"
+          aria-labelledby="background-settings-title"
+        >
+          <SettingsSegments
+            name="background-type"
+            options={backgroundOptions}
             value={draft.backgroundType}
-            onValueChange={(value) => onChange({ backgroundType: value })}
-          >
-            <option value="none">纯色背景</option>
-            <option value="default">配置目录中的 bg.png / bg.jpg</option>
-            <option value="local">本地图片</option>
-            <option value="remote">网络图片</option>
-          </Select>
+            onChange={(backgroundType) => onChange({ backgroundType })}
+          />
         </div>
         <div
           className="background-settings-disclosure background-settings-options"

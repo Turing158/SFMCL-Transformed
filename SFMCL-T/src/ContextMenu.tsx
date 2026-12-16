@@ -1,3 +1,4 @@
+import { visibleFrames } from "./windowActivity";
 import {
   useEffect,
   useId,
@@ -215,15 +216,7 @@ export function ContextMenu({
     if (presentation) {
       // The tutorial opens this menu during the page's slide-in. Keep its
       // anchor aligned with the moving login button, including resize/scroll.
-      let frame = 0;
-      const followAnchor = () => {
-        position();
-        frame = requestAnimationFrame(followAnchor);
-      };
-      frame = requestAnimationFrame(followAnchor);
-      return () => {
-        cancelAnimationFrame(frame);
-      };
+      return visibleFrames(position);
     }
     const outside = (event: PointerEvent) => {
       if (!layer.current?.contains(event.target as Node)) close(false);

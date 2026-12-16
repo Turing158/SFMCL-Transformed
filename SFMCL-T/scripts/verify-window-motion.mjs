@@ -4,7 +4,8 @@ import { pixelAppFixture } from "./fixtures/pixel-app.mjs";
 import { runtimePath } from "./lib/paths.mjs";
 import { assertSurfaceCorners } from "./lib/surface-corners.mjs";
 
-const evidence = runtimePath("evidence/window-motion");
+const evidence =
+  process.env.SFMCL_T_TEST_ARTIFACT_DIR || runtimePath("evidence/window-motion");
 await mkdir(evidence, { recursive: true });
 const browser = await chromium.launch({
   headless: true,
@@ -112,6 +113,7 @@ await page.addInitScript(() => {
 });
 
 const idle = async () => {
+  await expect(page.locator("html")).not.toHaveAttribute("data-window-hidden");
   await expect(page.locator("html")).not.toHaveAttribute("data-window-motion");
   await expect(page.locator("body")).toHaveCSS("transform", "none");
   await expect(page.locator("body")).toHaveCSS("opacity", "1");
@@ -214,6 +216,7 @@ try {
   await expect
     .poll(() => page.evaluate(() => window.__windowTest.minimized))
     .toBe(true);
+  await expect(page.locator("html")).toHaveAttribute("data-window-hidden", "");
   expect(
     await page.evaluate(() => window.__windowTest.operations[0].opacity),
   ).toBe(0);
@@ -283,6 +286,7 @@ try {
   await expect
     .poll(() => page.evaluate(() => window.__windowTest.visible))
     .toBe(false);
+  await expect(page.locator("html")).toHaveAttribute("data-window-hidden", "");
   await send("show");
   await expect
     .poll(() => page.evaluate(() => window.__windowTest.visible))
@@ -335,6 +339,7 @@ try {
     window.__windowTest.minimized = true;
     window.__windowTest.visibility(true);
   });
+  await expect(page.locator("html")).toHaveAttribute("data-window-hidden", "");
   await expect(page.locator("body")).toHaveCSS("opacity", "0");
   await page.evaluate(() => {
     window.__windowTest.minimized = false;
@@ -354,6 +359,7 @@ try {
     window.__windowTest.minimized = true;
     window.__windowTest.emit("tauri://resize", { width: 0, height: 0 });
   });
+  await expect(page.locator("html")).toHaveAttribute("data-window-hidden", "");
   await expect(page.locator("body")).toHaveCSS("opacity", "0");
   await page.evaluate(() => {
     window.__windowTest.minimized = false;

@@ -97,6 +97,7 @@ interface AppState {
   setPage: (p: Page, sourcePage?: Page) => void;
   route: NavigationEntry;
   pageRoutes: NavigationState["pages"];
+  recentPages: Page[];
   navigate: (entry: NavigationEntry, sourcePage?: Page) => void;
   openVersionPage: (kind: VersionPage, version: Version) => void;
   openResources: (tab: ResourceTab) => void;
@@ -348,9 +349,12 @@ export function Provider({ children }: { children: ReactNode }) {
             id: version.id,
             directory,
           });
+          // Selecting a version may reset LAN settings, but never edits the
+          // directory list. Preserve its identity so All keeps its focused row.
           settingsRef.current = {
             ...settingsRef.current,
             ...selected,
+            gameDirs: settingsRef.current.gameDirs,
             activeDir: directory,
             activeVersion: version.id,
           };
@@ -359,6 +363,7 @@ export function Provider({ children }: { children: ReactNode }) {
             settings: {
               ...current.settings,
               ...selected,
+              gameDirs: current.settings.gameDirs,
               activeDir: directory,
               activeVersion: version.id,
             },
@@ -637,6 +642,7 @@ export function Provider({ children }: { children: ReactNode }) {
       setPage,
       route,
       pageRoutes: navigation.pages,
+      recentPages: navigation.recent,
       navigate,
       openVersionPage,
       openResources,
@@ -673,6 +679,7 @@ export function Provider({ children }: { children: ReactNode }) {
       setPage,
       route,
       navigation.pages,
+      navigation.recent,
       navigate,
       openVersionPage,
       openResources,

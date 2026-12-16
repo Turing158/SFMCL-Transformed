@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   initialNavigation,
   entryLabel,
+  keepPageMounted,
   navigateTo,
   navigationPage,
   pagePath,
@@ -27,6 +28,24 @@ describe("retained page navigation", () => {
       version: { id: "1.20.1", type: "release", releaseTime: "", url: "" },
     },
   };
+
+  it("keeps three recently visited owners without dropping their older routes", () => {
+    let state = navigateTo(initialNavigation, install);
+    state = switchPage(state, "settings");
+    state = switchPage(state, "home");
+    state = switchPage(state, "versions");
+    expect(state.recent).toEqual(["versions", "home", "settings"]);
+    expect(keepPageMounted(install, state.recent)).toBe(false);
+    expect(switchPage(state, "resources").route).toBe(install);
+    expect(navigateTo(state, login, "players").recent).toBe(state.recent);
+  });
+
+  it("keeps sign-in alive while allowing offline drafts to be evicted", () => {
+    expect(keepPageMounted(login, [])).toBe(false);
+    expect(keepPageMounted({ page: "players", login: "microsoft" }, [])).toBe(
+      true,
+    );
+  });
 
   it("restores each page's child after repeated switches", () => {
     let state = navigateTo(initialNavigation, login);
@@ -321,6 +340,13 @@ describe("local resource detail navigation", () => {
       },
     },
   };
+
+  it("keeps modpack wizards alive outside the recent pages", () => {
+    for (const kind of ["modpack-export", "modpack-update"] as const) {
+      const detail = { kind, version: parent.detail!.version };
+      expect(keepPageMounted({ page: "versions", detail }, [])).toBe(true);
+    }
+  });
 
   it("returns from the named resource to its own version's list", () => {
     expect(pagePath(child)).toEqual([{ page: "versions" }, parent, child]);

@@ -11,6 +11,7 @@ import type { BufferGeometry, Material, Mesh } from "three";
 import type { CameraPose } from "./playerPreview";
 import { player3dFpsMin, player3dFpsMax } from "./playerPreview";
 import type { Player3DAction } from "./player3dActions";
+import { subscribeWindowActivity, windowVisible } from "./windowActivity";
 import {
   interfaceMotionDuration,
   interfaceMotionEnabled,
@@ -49,7 +50,7 @@ export class Player3DRenderer {
   private width = 0;
   private height = 0;
   private loaded = false;
-  private suspended = document.hidden;
+  private suspended = !windowVisible();
   private readonly removeListeners: (() => void)[] = [];
 
   constructor(
@@ -142,15 +143,12 @@ export class Player3DRenderer {
         this.controls.removeEventListener("change", changed),
       );
       const visibility = () => {
-        this.suspended = document.hidden;
+        this.suspended = !windowVisible();
         this.animationTime = undefined;
         if (this.suspended) this.cancel();
         else this.invalidate();
       };
-      document.addEventListener("visibilitychange", visibility);
-      this.removeListeners.push(() =>
-        document.removeEventListener("visibilitychange", visibility),
-      );
+      this.removeListeners.push(subscribeWindowActivity(visibility));
       this.removeListeners.push(
         subscribeInterfaceMotion(() => {
           this.animationTime = undefined;

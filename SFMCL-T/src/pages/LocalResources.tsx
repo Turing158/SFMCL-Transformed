@@ -42,7 +42,9 @@ import {
   resourceName,
 } from "../resourceNames";
 import { MinecraftText } from "../MinecraftText";
-import { usePageActive } from "../PageActivity";
+import { useKeepPageMounted, usePageActive } from "../PageActivity";
+import { useWindowVisible } from "../windowActivity";
+import { VirtualList } from "../VirtualList";
 import { useTaskSelector } from "../tasks";
 import { useTabContentTransition } from "../useTabContentTransition";
 import { LoadingState } from "../LoadingState";
@@ -126,6 +128,7 @@ export function LocalResources({
     () => new Set(),
   );
   const [batchPending, setBatchPending] = useState(false);
+  useKeepPageMounted(batchPending);
   const [lastBatchSelection, setLastBatchSelection] = useState<{
     count: number;
     enabled: number;
@@ -466,6 +469,16 @@ export function LocalResources({
     }
     previousDetail.current = detail;
   }, [detail]);
+
+  const visible = useWindowVisible();
+  const scan = useRef<{ enabled: boolean; resume?: () => void }>({
+    enabled: false,
+  });
+  useLayoutEffect(() => {
+    scan.current.enabled = pageActive && visible;
+    if (scan.current.enabled) scan.current.resume?.();
+  }, [pageActive, visible]);
+
   useEffect(() => {
     let active = true;
     setLoading(true);
@@ -500,35 +513,44 @@ export function LocalResources({
       const pending = Object.values(next)
         .flat()
         .filter((item) => item.sizePending);
-      // Limit disk work and stop queueing when the version changes or a refresh starts.
-      void Promise.all(
-        Array.from({ length: Math.min(2, pending.length) }, async () => {
-          while (active) {
-            const item = pending.shift();
-            if (!item) return;
-            const size = await api<number>("resources.localSize", {
-              kind: item.kind,
-              path: item.path,
-              versionId: version.id,
-              directory: version.directory,
-            }).catch(() => null);
-            if (!active) return;
-            setResources((current) => ({
-              ...current,
-              [item.kind]: (current[item.kind] || []).map((resource) =>
-                resource.path === item.path
-                  ? { ...resource, size, sizePending: false }
-                  : resource,
-              ),
-            }));
-          }
-        }),
-      );
+      // Finish in-flight directory reads, but only start new ones while
+      // visible. Keep the remaining queue and the two-reader limit on resume.
+      if (!pending.length) return;
+      let running = 0;
+      const measure = async (item: ListedResource) => {
+        const size = await api<number>("resources.localSize", {
+          kind: item.kind,
+          path: item.path,
+          versionId: version.id,
+          directory: version.directory,
+        }).catch(() => null);
+        if (!active) return;
+        setResources((current) => ({
+          ...current,
+          [item.kind]: (current[item.kind] || []).map((resource) =>
+            resource.path === item.path
+              ? { ...resource, size, sizePending: false }
+              : resource,
+          ),
+        }));
+        running--;
+        resume();
+      };
+      function resume() {
+        while (scan.current.enabled && running < 2 && pending.length) {
+          running++;
+          void measure(pending.shift()!);
+        }
+        if (!pending.length) scan.current.resume = undefined;
+      }
+      scan.current.resume = resume;
+      resume();
     });
     return () => {
       active = false;
+      scan.current.resume = undefined;
     };
-  }, [version.id, root, revision, lastUpdate]);
+  }, [version.id, version.directory, root, revision, lastUpdate]);
   const items = (resources[kind] || []).filter((item) =>
     (kind === "shader"
       ? `${item.name} ${localResourceTitle(item)}`
@@ -656,8 +678,13 @@ export function LocalResources({
           >
             {errors[kind] ? null : items.length ? (
               <>
-                <div className="resource-list">
-                  {visibleItems.map((item) => (
+                <VirtualList
+                  className="resource-list"
+                  items={visibleItems}
+                  getKey={(item) => item.listKey}
+                  estimateSize={compact ? 72 : 98}
+                >
+                  {(item) => (
                     <article
                       className={`catalog-project has-surface resource-row local ${compact ? "local-compact-row" : ""} ${kind === "mod" ? "local-mod-row" : ""} ${kind === "shader" ? "local-shader-row" : item.disabled ? "disabled-resource" : ""}`}
                       key={item.listKey}
@@ -831,8 +858,8 @@ export function LocalResources({
                         )}
                       </div>
                     </article>
-                  ))}
-                </div>
+                  )}
+                </VirtualList>
                 {kind === "mod" && (
                   <nav
                     className="pagination catalog-pagination local-mod-pagination"

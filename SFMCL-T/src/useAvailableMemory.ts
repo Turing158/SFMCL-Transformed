@@ -1,18 +1,19 @@
 import { useEffect, useState } from "react";
 import { api } from "./api";
+import { usePageActive } from "./PageActivity";
+import { startPolling } from "./windowActivity";
 
 export function useAvailableMemory() {
+  const pageActive = usePageActive();
   const [availableMb, setAvailableMb] = useState<number | null>(null);
   const [error, setError] = useState("");
   const [refreshing, setRefreshing] = useState(true);
   const [revision, setRevision] = useState(0);
 
   useEffect(() => {
+    if (!pageActive) return;
     let active = true;
-    let pending = false;
     const refresh = async () => {
-      if (pending || document.hidden) return;
-      pending = true;
       setRefreshing(true);
       try {
         const memory = await api<{ availableMb: number }>("system.memory");
@@ -25,21 +26,15 @@ export function useAvailableMemory() {
       } catch {
         if (active) setError("无法读取可用内存，暂时无法调整内存。");
       } finally {
-        pending = false;
         if (active) setRefreshing(false);
       }
     };
-    void refresh();
-    const timer = window.setInterval(refresh, 10000);
-    window.addEventListener("focus", refresh);
-    document.addEventListener("visibilitychange", refresh);
+    const stop = startPolling(refresh, 10000, { refreshOnFocus: true });
     return () => {
       active = false;
-      window.clearInterval(timer);
-      window.removeEventListener("focus", refresh);
-      document.removeEventListener("visibilitychange", refresh);
+      stop();
     };
-  }, [revision]);
+  }, [revision, pageActive]);
 
   const refresh = () => {
     setRefreshing(true);

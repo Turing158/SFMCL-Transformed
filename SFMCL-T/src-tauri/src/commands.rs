@@ -256,6 +256,11 @@ async fn dispatch(app: tauri::AppHandle, r: Arc<Runtime>, op: &str, p: Value) ->
     }
     match op {
         "multiplayer.status" => Ok(json!(r.multiplayer.snapshot())),
+        "multiplayer.avatar" => {
+            let pixels: Vec<u8> = decode(p["pixels"].clone())?;
+            r.multiplayer.set_avatar(text(&p, "sessionId")?, &pixels)?;
+            Ok(Value::Null)
+        }
         "multiplayer.prepare" => {
             let archive = p["archive"].as_str().map(PathBuf::from);
             Ok(json!(match p["service"].as_str() {

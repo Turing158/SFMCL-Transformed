@@ -113,7 +113,6 @@ try {
   });
   await nav("角色管理");
   await ui.getByRole("button", { name: "选择角色 Alex", exact: true }).click();
-  await ui.locator(".players-view-switch").click();
   await expect(ui).toHaveAttribute("data-view", "gallery");
   await enter("offline");
   await expect(path.locator("button, strong")).toHaveText([
@@ -449,7 +448,14 @@ try {
       [375, 600],
       [375, 450],
     ]) {
+      const wasWide = page.viewportSize().width >= 1280;
+      const wide = width >= 1280;
       await page.setViewportSize({ width, height });
+      if (wide !== wasWide)
+        await expect(ui).toHaveAttribute(
+          "data-view",
+          wide ? "gallery" : "grove",
+        );
       await page.evaluate((theme) => {
         document.documentElement.dataset.theme = theme;
       }, theme);

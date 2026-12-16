@@ -38,6 +38,9 @@ const requests = (operation) =>
     operation,
   );
 const choose = async (name) => {
+  // A tooltip for the view toggle can overlap the directory selector.
+  await page.mouse.move(0, 0);
+  await page.keyboard.press("Escape");
   await directory.click();
   await page.getByRole("option", { name, exact: true }).click();
 };
@@ -238,7 +241,10 @@ try {
   expect((await requests("path.open")).at(-1).payload.path).toBe(
     `${second}/.minecraft/versions/1.21.4`,
   );
-  await dialog.getByRole("textbox").fill("renamed-world");
+  await dialog
+    .getByRole("button", { name: "重命名版本 1.21.4", exact: true })
+    .click();
+  await dialog.getByRole("textbox", { name: "版本名称", exact: true }).fill("renamed-world");
   await dialog.getByRole("button", { name: "重命名", exact: true }).click();
   await expect(card("renamed-world", second)).toBeVisible();
   await expect(card("1.21.4", first)).toBeVisible();

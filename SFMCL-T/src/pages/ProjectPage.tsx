@@ -4,6 +4,7 @@ import { ExternalLink } from "lucide-react";
 import ReactMarkdown from "react-markdown";
 import { Input, Select } from "../controls";
 import { useApp } from "../store";
+import { usePageActive } from "../PageActivity";
 import { api, external } from "../api";
 import {
   Button,
@@ -56,6 +57,7 @@ export function ProjectPage({
   datapackTarget?: DatapackBrowseTarget;
 }) {
   const app = useApp();
+  const pageActive = usePageActive();
   const [detail, setDetail] = useState(project);
   const [files, setFiles] = useState<ResourceFile[]>([]);
   const [filePage, setFilePage] = useSessionState("ProjectPage.filePage", 0);
@@ -201,6 +203,14 @@ export function ProjectPage({
             <ReactMarkdown
               skipHtml
               components={{
+                img: ({ src, alt }) => (
+                  <img
+                    src={pageActive ? src : undefined}
+                    alt={alt ?? ""}
+                    loading="lazy"
+                    decoding="async"
+                  />
+                ),
                 a: ({ href, children }) => (
                   <button
                     className="inline-link"
@@ -274,6 +284,8 @@ export function ProjectPage({
                 />
               )}
               <CatalogItems
+                items={pageFiles}
+                getKey={(file) => file.id}
                 id="project-file-results"
                 className="project-file-results"
                 view={view}
@@ -281,7 +293,7 @@ export function ProjectPage({
                 label="下载列表"
                 busy={loading}
               >
-                {pageFiles.map((file) => (
+                {(file) => (
                   <ProjectFileItem
                     key={file.id}
                     resource={file}
@@ -291,7 +303,7 @@ export function ProjectPage({
                       setDownload(file);
                     }}
                   />
-                ))}
+                )}
               </CatalogItems>
               {!loading && !error && files.length > 0 && (
                 <nav

@@ -1,8 +1,10 @@
 import { useSessionState } from "../windowSession";
 import { Input, Select, Switch } from "../controls";
 import { useEffect, useLayoutEffect } from "react";
-import { Check, FolderOpen } from "lucide-react";
+import { FolderOpen } from "lucide-react";
 import { BackgroundSettings } from "../BackgroundSettings";
+import { SettingsSegments } from "../SettingsSegments";
+import { ThemePicker } from "../ThemePicker";
 import { PageHeader } from "../PageHeader";
 import { useApp } from "../store";
 import { useOnboarding } from "../Onboarding";
@@ -122,66 +124,22 @@ export function SettingsPage() {
           <div className="settings-stack">
             <section className="panel settings-section has-surface">
               <PixelFrame />
-              <h2>外观</h2>
-              <div className="theme-options">
-                {[
-                  ["system", "跟随系统"],
-                  ["light", "明亮"],
-                  ["dark", "深色"],
-                ].map(([value, label]) => (
-                  <button
-                    key={value}
-                    type="button"
-                    className={`has-surface theme-option ${value} ${draft.theme === value ? "selected" : ""}`}
-                    aria-pressed={draft.theme === value}
-                    onClick={() => change("theme", value)}
-                  >
-                    <PixelFrame />
-                    <div className="theme-preview">
-                      <i />
-                      <span />
-                    </div>
-                    <span>
-                      {label}
-                      {draft.theme === value && <Check size={15} />}
-                    </span>
-                  </button>
-                ))}
-              </div>
-              <label className="field">
-                主题配色
-                <Select
-                  value={draft.accent}
-                  onValueChange={(value) => change("accent", value)}
-                >
-                  <option value="forest">主世界配色</option>
-                  <option value="nether">地狱配色</option>
-                  <option value="end">末地配色</option>
-                  <option value="sift">筛界配色</option>
-                </Select>
-              </label>
+              <ThemePicker
+                theme={draft.theme}
+                accent={draft.accent}
+                onChange={change}
+              />
               <fieldset className="field interface-motion-setting">
                 <legend>界面动画</legend>
-                <div className="interface-motion-options has-surface">
-                  <PixelFrame />
-                  <span className="interface-motion-indicator has-surface" aria-hidden="true">
-                    <PixelFrame />
-                  </span>
-                  {interfaceMotionOptions.map(([value, label]) => (
-                    <label key={value}>
-                      <input
-                        type="radio"
-                        name="interface-motion"
-                        value={value}
-                        checked={draft.interfaceMotion === value}
-                        onChange={() => change("interfaceMotion", value)}
-                      />
-                      <span>{label}</span>
-                    </label>
-                  ))}
-                </div>
+                <SettingsSegments
+                  name="interface-motion"
+                  options={interfaceMotionOptions}
+                  value={draft.interfaceMotion}
+                  onChange={(value) => change("interfaceMotion", value)}
+                />
               </fieldset>
-              {app.data.desktopCapabilities?.hardwareAccelerationSetting !== false &&
+              {app.data.desktopCapabilities?.hardwareAccelerationSetting !==
+                false &&
                 toggle(
                   "hardwareAcceleration",
                   "硬件加速",

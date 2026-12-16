@@ -107,6 +107,29 @@ const modPagination = page.getByRole("navigation", {
   exact: true,
 });
 const modRows = page.locator(".local-resources .resource-list .resource-row");
+const modList = page.locator(".local-resources .resource-list");
+const expectFullPage = () => expect(modList).toHaveAttribute("data-total-items", "20");
+// Read through the viewport, checking overlap as well as the last row.
+async function readModNames() {
+  const names = [];
+  for (const fraction of [0, 0.5, 1]) {
+    await main.evaluate(async (element, fraction) => {
+      element.scrollTop = (element.scrollHeight - element.clientHeight) * fraction;
+      await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+    }, fraction);
+    const { start, titles } = await modList.evaluate(element => ({
+      start: Number(element.dataset.firstItem),
+      titles: [...element.querySelectorAll("h3")].map(node => node.textContent),
+    }));
+    expect(titles.length).toBeLessThan(20);
+    titles.forEach((title, index) => {
+      if (names[start + index]) expect(names[start + index]).toBe(title);
+      names[start + index] = title;
+    });
+  }
+  expect(names.filter(Boolean)).toHaveLength(20);
+  return names;
+}
 const nextModPage = () =>
   modPagination.getByRole("button", { name: "下一页", exact: true }).click();
 const refreshLocal = () =>
@@ -132,21 +155,21 @@ try {
   await page
     .getByRole("button", { name: "查看 1.20.1-Fabric 本地资源", exact: true })
     .click();
-  await expect(modRows).toHaveCount(20);
+  await expectFullPage();
   await expect(modPagination.getByRole("status")).toHaveText("第 1 / 3 页");
   await expect(
     modPagination.getByRole("button", { name: "上一页", exact: true }),
   ).toBeDisabled();
   const paginationRequests = await localRequestCount();
-  const firstPageNames = await modRows.locator("h3").allTextContents();
+  const firstPageNames = await readModNames();
   await main.evaluate((element) => {
     element.scrollTop = 650;
   });
   await nextModPage();
   await expect(modPagination.getByRole("status")).toHaveText("第 2 / 3 页");
-  await expect(modRows).toHaveCount(20);
+  await expectFullPage();
   expect(await main.evaluate((element) => element.scrollTop)).toBe(0);
-  const secondPageNames = await modRows.locator("h3").allTextContents();
+  const secondPageNames = await readModNames();
   expect(secondPageNames.some((name) => firstPageNames.includes(name))).toBe(
     false,
   );
@@ -163,8 +186,8 @@ try {
   await modPagination
     .getByRole("button", { name: "上一页", exact: true })
     .click();
-  await expect(modRows).toHaveCount(20);
-  expect(await modRows.locator("h3").allTextContents()).toEqual(
+  await expectFullPage();
+  expect(await readModNames()).toEqual(
     secondPageNames,
   );
   expect(await localRequestCount()).toBe(paginationRequests);
@@ -251,7 +274,7 @@ try {
   await back();
   await expect(search).toHaveValue("Sodium");
   await expect(modPagination.getByRole("status")).toHaveText("第 2 / 3 页");
-  await expect(modRows).toHaveCount(20);
+  await expectFullPage();
   await expect(page.getByRole("tab", { name: /^模组/ })).toHaveAttribute(
     "aria-selected",
     "true",
@@ -435,6 +458,9 @@ try {
     await notices.first().click();
     await expect(notices).toHaveCount(count - 1);
   }
+  // The shader tab scrolled the page to the top. Bring the second page's
+  // middle rows back into the virtual window before opening the same mod.
+  await main.evaluate((element) => { element.scrollTop = 650; });
   await trigger.click();
   await expect(details.locator(".local-mod-channel")).toHaveCount(2);
   for (const theme of ["light", "dark"]) {
@@ -495,7 +521,7 @@ try {
   await expect(toggleRow).not.toHaveClass(/disabled-resource/);
   await expect(toggleRow.getByText("已禁用", { exact: true })).toBeHidden();
   await expect(page.locator(".local-resources .loading-state")).toHaveCount(0);
-  await expect(modRows).toHaveCount(20);
+  await expectFullPage();
   await page.evaluate(() => {
     window.__localPageTest.pauseToggle = false;
     window.__localPageTest.releaseToggle();
@@ -625,7 +651,7 @@ try {
   await expect(modRows).toHaveCount(0);
   await expect(modPagination).toHaveCount(0);
   await page.getByRole("button", { name: "清空搜索", exact: true }).click();
-  await expect(modRows).toHaveCount(20);
+  await expectFullPage();
   await expect(modPagination.getByRole("status")).toHaveText("第 1 / 3 页");
   await nextModPage();
   await nextModPage();
@@ -638,7 +664,7 @@ try {
     window.__pixelTest.resources.localItems["1.20.1-Fabric"].mod.splice(20);
   });
   await refreshLocal();
-  await expect(modRows).toHaveCount(20);
+  await expectFullPage();
   await expect(modPagination.getByRole("status")).toHaveText("第 1 / 1 页");
   checks.push(
     "Mod search matches all pages and resets pagination; category changes and refresh preserve the page, empty searches hide controls, and a shorter refreshed list clamps to its final valid page.",

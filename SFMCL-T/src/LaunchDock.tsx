@@ -4,6 +4,7 @@ import {
   useEffect,
   useId,
   useLayoutEffect,
+  useMemo,
   useRef,
   useState,
 } from "react";
@@ -46,6 +47,8 @@ import { useVersionPickerPopup } from "./useVersionPickerPopup";
 import { VersionSwitchButton } from "./VersionSwitchButton";
 import type { Tasks, Version } from "./types";
 import "./launch-dock.css";
+import { VirtualList } from "./VirtualList";
+import { flushSync } from "react-dom";
 
 type PendingAction = {
   kind: "launch" | "cancel" | "resume";
@@ -976,8 +979,10 @@ function VersionPicker({
 }) {
   const app = useApp();
   const [query, setQuery] = useSessionState("VersionPicker.query", "");
+  const wasOpen = useRef(open);
   const panel = useRef<HTMLDivElement>(null);
   const list = useRef<HTMLDivElement>(null);
+  const jump = useRef<((index: number) => void) | null>(null);
   const [scrollEdges, setScrollEdges] = useState({ top: false, bottom: false });
   const needle = query.trim().toLowerCase();
   const settings = app.data.settings;
@@ -996,15 +1001,27 @@ function VersionPicker({
   const selected = (item: Version) =>
     item.id === settings.activeVersion &&
     (item.directory ?? settings.activeDir) === settings.activeDir;
-  const versions = catalog.filter((item) =>
-    `${item.id} ${item.version} ${item.loader === "Vanilla" ? "原版 Vanilla" : item.loader} Java ${item.javaMajor} ${showAll ? `${directoryName(item)} ${item.directory}` : ""}`
-      .toLowerCase()
-      .includes(needle),
+  const versions = useMemo(
+    () =>
+      needle
+        ? catalog.filter((item) =>
+            `${item.id} ${item.version} ${item.loader === "Vanilla" ? "原版 Vanilla" : item.loader} Java ${item.javaMajor} ${showAll ? `${directoryName(item)} ${item.directory}` : ""}`
+              .toLowerCase()
+              .includes(needle),
+          )
+        : catalog,
+    [catalog, needle, showAll, settings.gameDirs, settings.activeDir],
   );
-  const focusablePath =
-    versions.find((item) => !item.error && selected(item))?.path ||
-    versions.find((item) => !item.error)?.path;
-  const versionKeys = versions.map((item) => item.path).join("\n");
+  const options = useMemo(
+    () => versions.flatMap((item, index) => (item.error ? [] : [index])),
+    [versions],
+  );
+  const focusableIndex =
+    options.find((index) => selected(versions[index])) ?? options[0];
+  const versionKeys = useMemo(
+    () => versions.map((item) => item.path).join("\n"),
+    [versions],
+  );
   useVersionPickerPopup(panel, actions, open, onExited);
 
   useLayoutEffect(() => {
@@ -1035,11 +1052,17 @@ function VersionPicker({
   }, [versionKeys]);
 
   useLayoutEffect(() => {
+    // Reversing the close animation reuses the same popup and its old filter.
+    if (open && !wasOpen.current) {
+      setQuery("");
+      if (list.current) list.current.scrollTop = 0;
+    }
+    wasOpen.current = open;
     if (!open) return;
     panel.current
       ?.querySelector<HTMLInputElement>("input")
       ?.focus({ preventScroll: true });
-  }, [open]);
+  }, [open, setQuery]);
 
   useEffect(() => {
     if (!open) return;
@@ -1067,14 +1090,17 @@ function VersionPicker({
       onClose();
       return;
     }
-    const options = [
-      ...(panel.current?.querySelectorAll<HTMLButtonElement>(
-        '[role="option"]:not(:disabled)',
-      ) || []),
-    ];
-    if (!options.length) return;
+    if (disabled || !options.length) return;
+    // Let Tab enter a selected option even if it starts outside the window.
+    if (
+      event.key === "Tab" &&
+      !event.shiftKey &&
+      !list.current?.contains(event.target as Node) &&
+      !list.current?.querySelector('[role="option"][tabindex="0"]')
+    )
+      flushSync(() => jump.current?.(focusableIndex));
     const current = options.indexOf(
-      document.activeElement as HTMLButtonElement,
+      Number(document.activeElement?.getAttribute("aria-posinset")) - 1,
     );
     const inSearch = event.target instanceof HTMLInputElement;
     if (current < 0 && !inSearch) return;
@@ -1086,16 +1112,24 @@ function VersionPicker({
     else if (event.key === "End" && !inSearch) next = options.length - 1;
     else if (event.key === "Enter" && inSearch) {
       event.preventDefault();
-      options[0].click();
+      onSelect(versions[options[0]]);
       return;
     }
     if (next !== undefined) {
       event.preventDefault();
-      options.forEach((option, index) => {
-        option.tabIndex = index === next ? 0 : -1;
-      });
-      options[next].focus({ preventScroll: true });
-      options[next].scrollIntoView({ block: "nearest" });
+      const index = options[next];
+      const selector = `[role="option"][aria-posinset="${index + 1}"]`;
+      if (!list.current?.querySelector(selector))
+        flushSync(() => jump.current?.(index));
+      const option = list.current?.querySelector<HTMLButtonElement>(selector);
+      if (!option) return;
+      list.current
+        ?.querySelectorAll<HTMLButtonElement>('[role="option"]')
+        .forEach((item) => {
+          item.tabIndex = item === option ? 0 : -1;
+        });
+      option.focus({ preventScroll: true });
+      option.scrollIntoView({ block: "nearest" });
     }
   }
 
@@ -1153,54 +1187,66 @@ function VersionPicker({
         data-scroll-bottom={scrollEdges.bottom || undefined}
       >
         <div
-          ref={list}
           className="launch-version-list"
+          ref={list}
           role="listbox"
           aria-label="本地游戏版本"
           aria-busy={disabled || loading}
         >
-          {versions.map((item) => (
-            <button
-              key={item.path}
-              type="button"
-              className="launch-version-option has-surface"
-              role="option"
-              aria-selected={selected(item)}
-              disabled={disabled || !!item.error}
-              tabIndex={item.path === focusablePath ? 0 : -1}
-              data-directory={item.directory ?? settings.activeDir}
-              data-tooltip={
-                item.error ||
-                (showAll
-                  ? `${item.id}\n${gameDirectoryPath(item.directory ?? settings.activeDir, settings.gameDirs)}`
-                  : item.id)
-              }
-              onClick={() => onSelect(item)}
-            >
-              <PixelFrame />
-              <ResourceImage path={versionIcon(item)} alt="" />
-              <span className="launch-option-copy">
-                <strong>{item.id}</strong>
-                <small>
-                  {item.loader === "Vanilla" ? "原版" : item.loader} · Java{" "}
-                  {item.javaMajor}
-                  {showAll && ` · ${directoryName(item)}`}
-                </small>
-                {item.error && (
-                  <small className="launch-option-error">
-                    版本不可用：{item.error}
+          <VirtualList
+            items={versions}
+            itemSignature={versionKeys}
+            getKey={(item) => item.path}
+            estimateSize={52}
+            className="launch-version-rows"
+            scrollRef={list}
+            jumpRef={jump}
+          >
+            {(item, index) => (
+              <button
+                key={item.path}
+                type="button"
+                className="launch-version-option has-surface"
+                role="option"
+                aria-posinset={index + 1}
+                aria-setsize={versions.length}
+                aria-selected={selected(item)}
+                disabled={disabled || !!item.error}
+                tabIndex={index === focusableIndex ? 0 : -1}
+                data-directory={item.directory ?? settings.activeDir}
+                data-tooltip={
+                  item.error ||
+                  (showAll
+                    ? `${item.id}\n${gameDirectoryPath(item.directory ?? settings.activeDir, settings.gameDirs)}`
+                    : item.id)
+                }
+                onClick={() => onSelect(item)}
+              >
+                <PixelFrame />
+                <ResourceImage path={versionIcon(item)} alt="" />
+                <span className="launch-option-copy">
+                  <strong>{item.id}</strong>
+                  <small>
+                    {item.loader === "Vanilla" ? "原版" : item.loader} · Java{" "}
+                    {item.javaMajor}
+                    {showAll && ` · ${directoryName(item)}`}
                   </small>
+                  {item.error && (
+                    <small className="launch-option-error">
+                      版本不可用：{item.error}
+                    </small>
+                  )}
+                </span>
+                {selected(item) && (
+                  <Check
+                    size={17}
+                    className="launch-option-check"
+                    aria-hidden="true"
+                  />
                 )}
-              </span>
-              {selected(item) && (
-                <Check
-                  size={17}
-                  className="launch-option-check"
-                  aria-hidden="true"
-                />
-              )}
-            </button>
-          ))}
+              </button>
+            )}
+          </VirtualList>
         </div>
       </div>
       {loading && (

@@ -1,4 +1,5 @@
 //! Isolated, application-owned EasyTier sessions for Minecraft Java.
+mod avatars;
 mod components;
 mod engine;
 pub mod invitation;
@@ -42,6 +43,8 @@ use serde::{Deserialize, Serialize};
 use std::net::{IpAddr, Ipv4Addr, Ipv6Addr, SocketAddr};
 use std::time::Duration;
 use tokio::net::TcpStream;
+
+pub(crate) const MAX_RELAY_NODES: usize = 20;
 
 /// Resolve the launcher's actual live game, never a later global selection.
 pub fn host_launch(

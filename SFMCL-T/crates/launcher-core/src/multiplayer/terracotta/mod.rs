@@ -195,6 +195,7 @@ impl State {
                         connection: connection.into(),
                         latency: None,
                         local,
+                        avatar: None,
                     });
                 }
             }

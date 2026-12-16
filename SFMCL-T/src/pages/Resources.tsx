@@ -28,7 +28,8 @@ import { PageTitle } from "../PageHeader";
 import { ProjectPage } from "./ProjectPage";
 import { MinecraftInstallPage } from "./MinecraftInstallPage";
 import { MinecraftInstall } from "./MinecraftInstall";
-import { CatalogView, type ResourceView } from "./CatalogView";
+import { CatalogView } from "./CatalogView";
+import { useCardListView } from "../useCardListView";
 import { CatalogItems, CatalogResultCount } from "./CatalogMotion";
 import { LoadingState } from "../LoadingState";
 import { useApp } from "../store";
@@ -45,7 +46,6 @@ const kinds = [
   { id: "datapack", label: "数据包", icon: Package },
   { id: "modpack", label: "整合包", icon: Package },
 ] as const;
-const viewKey = "sfmcl-t.resources.view";
 const pageSize = 20;
 const initialFilters = {
   source: "modrinth",
@@ -92,16 +92,7 @@ export function Resources() {
     "Resources.versionInput",
     "",
   );
-  const [view, setView] = useSessionState<ResourceView>(
-    "Resources.view",
-    () => {
-      try {
-        return localStorage.getItem(viewKey) === "grid" ? "grid" : "list";
-      } catch {
-        return "list";
-      }
-    },
-  );
+  const [view, setView] = useCardListView("grid", "list");
   const [filtersOpen, setFiltersOpen] = useSessionState(
     "Resources.filtersOpen",
     false,
@@ -111,11 +102,10 @@ export function Resources() {
   );
   const [categoryError, setCategoryError] = useState("");
   const [categoryRetry, setCategoryRetry] = useState(0);
-  const [projects, setProjects] = useSessionState<Project[]>(
-    "Resources.projects",
-    [],
-  );
-  const [total, setTotal] = useSessionState("Resources.total", 0);
+  // A remount searches again using the saved filters. Release the result
+  // payload with the list instead of copying it into the interface snapshot.
+  const [projects, setProjects] = useState<Project[]>([]);
+  const [total, setTotal] = useState(0);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [retry, setRetry] = useState(0);
@@ -209,13 +199,6 @@ export function Resources() {
     }
   };
 
-  useEffect(() => {
-    try {
-      localStorage.setItem(viewKey, view);
-    } catch {
-      /* Storage can be unavailable in restricted webviews. */
-    }
-  }, [view]);
   useEffect(() => {
     if (!pageActive) return;
     const handleKey = (event: KeyboardEvent) => {
@@ -598,8 +581,13 @@ export function Resources() {
                     </section>
                   ) : projects.length ? (
                     <>
-                      <CatalogItems view={view} revision={projects}>
-                        {projects.map((project) => (
+                      <CatalogItems
+                        view={view}
+                        revision={projects}
+                        items={projects}
+                        getKey={(project) => `${project.source}-${project.id}`}
+                      >
+                        {(project) => (
                           <article
                             key={`${project.source}-${project.id}`}
                             className="catalog-project has-surface"
@@ -643,7 +631,7 @@ export function Resources() {
                               </div>
                             </button>
                           </article>
-                        ))}
+                        )}
                       </CatalogItems>
                       <nav
                         className="pagination catalog-pagination"

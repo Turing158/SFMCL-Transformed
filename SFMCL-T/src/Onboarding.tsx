@@ -1,3 +1,4 @@
+import { visibleFrames } from "./windowActivity";
 import {
   createContext,
   useContext,
@@ -356,7 +357,6 @@ function TourDialog({
   useLayoutEffect(() => {
     if (closing) return;
     heading.current?.focus({ preventScroll: true });
-    let frame = 0;
     let scrolled: Element | undefined;
     let transition: {
       from: MotionLayout;
@@ -375,7 +375,6 @@ function TourDialog({
     // Keep the last drawn geometry through navigation. A new step or resize
     // starts from that exact frame, including when a previous move is interrupted.
     const measure = (now: number) => {
-      frame = requestAnimationFrame(measure);
       if (!content.current) return;
       const targets = (step?.targets ?? []).flatMap((selector) =>
         [...document.querySelectorAll<HTMLElement>(selector)].filter(
@@ -486,8 +485,7 @@ function TourDialog({
       setMoving(transition !== null);
       setMeasuredIndex(index);
     };
-    frame = requestAnimationFrame(measure);
-    return () => cancelAnimationFrame(frame);
+    return visibleFrames(measure);
   }, [index, step, closing]);
 
   const motion = useInterfaceMotion();

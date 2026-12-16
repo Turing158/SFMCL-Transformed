@@ -55,6 +55,12 @@ export class InterfaceState {
       if (this.mounted.get(key) === read) this.mounted.delete(key);
     };
   }
+  preserve(scope: string) {
+    const prefix = scope + "/";
+    for (const [key, read] of this.mounted) {
+      if (key.startsWith(prefix)) this.restored.set(key, read());
+    }
+  }
   capture() {
     return Object.fromEntries([
       ...this.restored,
@@ -127,25 +133,34 @@ function selectorFor(element: Element): string {
   return `body > ${parts.join(" > ")}`;
 }
 
-const positions = new Map<HTMLElement, { top: number; left: number }>();
-export function captureInterface(): InterfaceSnapshot {
-  const scroll = new Map<string, ScrollPosition>();
-  for (const [element, position] of positions) {
-    if (element.isConnected) {
+// Scroll tracking must never keep a detached React subtree alive.
+const positions = new WeakMap<HTMLElement, { top: number; left: number }>();
+const savedScroll = new Map(
+  restored?.scroll.map((position) => [position.selector, position]),
+);
+
+function collectScroll(root: HTMLElement, scroll: Map<string, ScrollPosition>) {
+  const collect = (element: HTMLElement) => {
+    const position = positions.get(element);
+    const top = element.scrollTop || position?.top || 0;
+    const left = element.scrollLeft || position?.left || 0;
+    if (top || left) {
       const selector = selectorFor(element);
-      scroll.set(selector, { selector, ...position });
-    } else positions.delete(element);
-  }
-  for (const element of document.querySelectorAll<HTMLElement>("body *")) {
-    if (element.scrollTop || element.scrollLeft) {
-      const selector = selectorFor(element);
-      scroll.set(selector, {
-        selector,
-        top: element.scrollTop,
-        left: element.scrollLeft,
-      });
+      scroll.set(selector, { selector, top, left });
     }
-  }
+  };
+  collect(root);
+  root.querySelectorAll<HTMLElement>("*").forEach(collect);
+}
+
+export function preservePage(scope: string, root: HTMLElement) {
+  state.preserve(scope);
+  collectScroll(root, savedScroll);
+}
+
+export function captureInterface(): InterfaceSnapshot {
+  const scroll = new Map(savedScroll);
+  collectScroll(document.body, scroll);
   const active = document.activeElement;
   const input =
     active instanceof HTMLInputElement || active instanceof HTMLTextAreaElement
@@ -167,9 +182,10 @@ export function captureInterface(): InterfaceSnapshot {
 }
 
 export function restoreInterfaceLayout() {
-  for (const position of restored?.scroll ?? []) {
+  for (const position of savedScroll.values()) {
     const element = document.querySelector<HTMLElement>(position.selector);
-    if (!element) continue;
+    if (!element || element.closest("main[data-page]")) continue;
+    savedScroll.delete(position.selector);
     positions.set(element, { top: position.top, left: position.left });
     element.scrollTop = position.top;
     element.scrollLeft = position.left;
@@ -177,12 +193,54 @@ export function restoreInterfaceLayout() {
 }
 
 export function restorePageScroll(root: HTMLElement) {
-  for (const [element, position] of positions) {
-    if (root === element || root.contains(element)) {
+  const prefix = selectorFor(root);
+  const pending = [...savedScroll.values()].filter(
+    ({ selector }) => selector === prefix || selector.startsWith(prefix + " > "),
+  );
+  const restore = (element: HTMLElement) => {
+    const position = positions.get(element);
+    if (position) {
       element.scrollTop = position.top;
       element.scrollLeft = position.left;
     }
+  };
+  restore(root);
+  root.querySelectorAll<HTMLElement>("*").forEach(restore);
+  if (!pending.length) return;
+
+  // Cold pages can populate their lists asynchronously. Stop retrying as
+  // soon as the target fits or the user starts interacting with the page.
+  const observer = new ResizeObserver(apply);
+  const controller = new AbortController();
+  const timeout = window.setTimeout(stop, 5000);
+  function disconnect() {
+    clearTimeout(timeout);
+    observer.disconnect();
+    controller.abort();
   }
+  function stop() {
+    disconnect();
+    for (const position of pending) savedScroll.delete(position.selector);
+  }
+  function apply() {
+    for (const position of pending) {
+      if (!savedScroll.has(position.selector)) continue;
+      const element = document.querySelector<HTMLElement>(position.selector);
+      if (!element || element.scrollHeight - element.clientHeight < position.top ||
+          element.scrollWidth - element.clientWidth < position.left) continue;
+      positions.set(element, position);
+      restore(element);
+      savedScroll.delete(position.selector);
+    }
+    if (pending.every(({ selector }) => !savedScroll.has(selector))) stop();
+  }
+  for (const event of ["wheel", "pointerdown", "keydown"])
+    root.addEventListener(event, stop, { signal: controller.signal });
+  // Home masonry and images can grow after their elements have been inserted.
+  observer.observe(root);
+  for (const child of root.children) observer.observe(child);
+  apply();
+  return disconnect;
 }
 
 export function restoreInterfaceFocus() {

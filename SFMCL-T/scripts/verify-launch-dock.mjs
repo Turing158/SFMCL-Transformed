@@ -150,6 +150,7 @@ try {
   );
 
   await change.click();
+  await page.mouse.move(0, 0);
   await search.fill("not-installed");
   await expect(
     picker.getByText("没有找到这个版本", { exact: true }),
@@ -823,6 +824,13 @@ try {
   ).toHaveCount(0);
   await page.keyboard.press("Escape");
   await nav("版本管理");
+  // The install action is in the empty-directory placeholder.
+  await page.evaluate(() => {
+    const invoke = window.__TAURI_INTERNALS__.invoke;
+    window.__TAURI_INTERNALS__.invoke = (command, args) =>
+      args?.operation === "versions.list" ? Promise.resolve([]) : invoke(command, args);
+  });
+  await page.getByRole("button", { name: "刷新版本", exact: true }).click();
   await page
     .locator(".version-management")
     .getByRole("button", { name: "安装新版本", exact: true })
@@ -912,6 +920,15 @@ try {
         document.documentElement.dataset.theme = value;
         document.querySelector("main").scrollTop = 0;
       }, theme);
+      // Finish responsive dock and sidebar transitions before measuring scroll.
+      await dock.evaluate(async (element) => {
+        await new Promise(requestAnimationFrame);
+        await Promise.allSettled(
+          element.closest(".app").getAnimations({ subtree: true })
+            .filter((animation) => animation.effect.getTiming().iterations !== Infinity)
+            .map((animation) => animation.finished),
+        );
+      });
       const before = await dock.boundingBox();
       await page
         .locator("main")
@@ -941,7 +958,7 @@ try {
       });
       expect(geometry.bottom).toBe(height);
       expect(geometry.top).toBe(before.y);
-      expect(geometry.mainBottom).toBe(geometry.statusTop);
+      expect(geometry.mainBottom).toBeCloseTo(geometry.statusTop, 2);
       expect(geometry.last).toBeLessThanOrEqual(geometry.top);
       expect(geometry.overflow).toBe(false);
       await page.locator("main").evaluate((main) => (main.scrollTop = 0));
@@ -1044,13 +1061,15 @@ try {
   await expect.poll(() => edgeOpacity("::before")).toBe(0);
   await expect.poll(() => edgeOpacity("::after")).toBe(0);
   await search.fill("");
-  await expect(picker.getByRole("option")).toHaveCount(26);
+  await expect(picker.getByRole("option").first()).toHaveAttribute("aria-setsize", "26");
+  expect(await picker.getByRole("option").count()).toBeLessThan(26);
   await expect(viewport).toHaveAttribute("data-scroll-bottom", "true");
   checks.push(
     "List edge fades match favorites: both show mid-list, the reached edge hides with intermediate animation frames, and filtering to a non-scrollable list removes both fades even under reduced-motion preference",
   );
   await search.press("ArrowDown");
   await page.keyboard.press("End");
+  await expect(picker.getByRole("option").last()).toHaveAttribute("aria-posinset", "26");
   await expect(picker.getByRole("option").last()).toBeFocused();
   const lastOption = await picker.getByRole("option").last().boundingBox();
   const menu = await picker.boundingBox();

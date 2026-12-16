@@ -11,6 +11,7 @@ struct Viewport {
 struct FrameState {
     enabled: Option<bool>,
     changing: bool,
+    minimized: bool,
     viewport: Option<Viewport>,
     restore: Option<Viewport>,
 }
@@ -264,12 +265,60 @@ pub fn set_visible(window: &tauri::WebviewWindow, enabled: bool) -> tauri::Resul
     result
 }
 
+// Use the actual native state for both taskbar and in-app minimization.
+// The memory hint leaves scripts, downloads and network connections running.
+fn set_memory_target(window: &tauri::WebviewWindow, minimized: bool) {
+    use webview2_com::Microsoft::Web::WebView2::Win32::{
+        ICoreWebView2_19, COREWEBVIEW2_MEMORY_USAGE_TARGET_LEVEL_LOW,
+        COREWEBVIEW2_MEMORY_USAGE_TARGET_LEVEL_NORMAL,
+    };
+    use windows_core::Interface;
+
+    let target = if minimized {
+        COREWEBVIEW2_MEMORY_USAGE_TARGET_LEVEL_LOW
+    } else {
+        COREWEBVIEW2_MEMORY_USAGE_TARGET_LEVEL_NORMAL
+    };
+    if let Err(error) = window.with_webview(move |platform| {
+        // Keep COM access on the WebView thread. Older runtimes lack this interface.
+        let Ok(core) = (unsafe { platform.controller().CoreWebView2() }) else {
+            return;
+        };
+        let Ok(webview) = core.cast::<ICoreWebView2_19>() else {
+            return;
+        };
+        if let Err(error) = unsafe { webview.SetMemoryUsageTargetLevel(target) } {
+            eprintln!("Cannot set WebView2 memory target: {error}");
+        } else {
+            #[cfg(debug_assertions)]
+            {
+                let mut actual = Default::default();
+                if unsafe { webview.MemoryUsageTargetLevel(&mut actual) }.is_ok() {
+                    eprintln!("WebView2 memory target: {}", actual.0);
+                }
+            }
+        }
+    }) {
+        eprintln!("Cannot access WebView2 memory settings: {error}");
+    }
+}
+
 pub fn observe(window: &tauri::WebviewWindow) -> tauri::Result<()> {
     let state = window.state::<WindowFrame>();
-    if state.0.lock().unwrap_or_else(|e| e.into_inner()).changing {
+    let minimized = window.is_minimized()?;
+    let (changed, changing) = {
+        let mut state = state.0.lock().unwrap_or_else(|e| e.into_inner());
+        let changed = state.minimized != minimized;
+        state.minimized = minimized;
+        (changed, state.changing)
+    };
+    if changed {
+        set_memory_target(window, minimized);
+    }
+    if changing {
         return Ok(());
     }
-    if window.is_minimized()? {
+    if minimized {
         return set_visible(window, false);
     }
     if window.is_maximized()? {
