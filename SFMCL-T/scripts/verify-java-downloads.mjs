@@ -50,6 +50,25 @@ try {
   await page.getByRole("button", { name: "切换为列表视图", exact: true }).click();
   await page.waitForTimeout(400);
   await page.screenshot({ path: `${evidence}/catalog-desktop.png` });
+  await page.setViewportSize({ width: 1440, height: 500 });
+  const sidebar = page.locator(".java-downloads .catalog-sidebar");
+  const sidebarContent = sidebar.locator(".java-sidebar-content");
+  await sidebarContent.evaluate((node) => { node.scrollTop = node.scrollHeight; });
+  await expect.poll(() => sidebarContent.evaluate((node) => node.scrollTop)).toBeGreaterThan(0);
+  const sidebarBox = await sidebar.boundingBox();
+  const frameBox = await sidebar.locator(":scope > .surface-frame").boundingBox();
+  const refreshBox = await sidebar.getByRole("button", { name: "刷新", exact: true }).boundingBox();
+  expect(Math.abs(frameBox.y - sidebarBox.y)).toBeLessThan(1);
+  expect(Math.abs(frameBox.height - sidebarBox.height)).toBeLessThan(1);
+  const pageBottom = await sidebar.evaluate((node) => node.closest(".page").getBoundingClientRect().bottom);
+  expect(frameBox.y + frameBox.height).toBeLessThanOrEqual(pageBottom);
+  expect(refreshBox.y).toBeGreaterThanOrEqual(frameBox.y);
+  expect(refreshBox.y + refreshBox.height).toBeLessThanOrEqual(frameBox.y + frameBox.height);
+  await expect(sidebar.getByRole("button", { name: "刷新", exact: true })).toBeInViewport();
+  await page.screenshot({ path: `${evidence}/catalog-sidebar-scrolled.png` });
+  await sidebarContent.evaluate((node) => { node.scrollTop = 0; });
+  await page.setViewportSize({ width: 1440, height: 1000 });
+  checks.push("Short-window sidebar scrolls inside its stationary frame and keeps Refresh within the panel.");
   await page.setViewportSize({ width: 850, height: 900 });
   await expect(filterToggle()).toHaveAttribute("aria-expanded", "false");
   await expect(page.getByRole("combobox", { name: "Java 主版本", exact: true })).toBeHidden();
@@ -58,7 +77,7 @@ try {
   await expect(page.locator("#java-filters")).toHaveCSS("transition-property", /grid-template-rows/);
   await select("Java 发行版", "Eclipse Temurin");
   await expect(list().locator(".java-package")).toHaveCount(2);
-  await expect(filterToggle()).toHaveText("筛选1");
+  await expect(filterToggle()).toHaveText("筛选4");
   await page.screenshot({ path: `${evidence}/catalog-filters.png` });
   await page.getByRole("combobox", { name: "Java 发行版", exact: true }).focus();
   await page.keyboard.press("Escape");
@@ -67,7 +86,7 @@ try {
   await expect(page.getByRole("button", { name: "移除筛选 Eclipse Temurin", exact: true })).toBeVisible();
   await page.getByRole("button", { name: "移除筛选 Eclipse Temurin", exact: true }).click();
   await expect(list().locator(".java-package")).toHaveCount(3);
-  await expect(filterToggle()).toHaveText("筛选");
+  await expect(filterToggle()).toHaveText("筛选3");
   await select("Java 发行版", "Eclipse Temurin");
   checks.push("Resource-center filter panel animates, counts active conditions, retains them when collapsed, restores keyboard focus on Escape and supports removal chips.");
   await page.getByRole("button", { name: "下一页", exact: true }).click();
@@ -131,12 +150,42 @@ try {
   await page.keyboard.press("Escape");
   await select("Java 主版本", "Java 17");
   await select("Java 发行版", "Eclipse Temurin");
-  await expect(filterToggle()).toHaveText("筛选2");
+  await expect(filterToggle()).toHaveText("筛选4");
   await page.getByRole("button", { name: "重置筛选", exact: true }).click();
   await expect(list().locator(".java-package")).toHaveCount(3);
   await expect(filterToggle()).toHaveText("筛选");
   await expect(page.getByRole("button", { name: "重置筛选", exact: true })).toBeDisabled();
-  checks.push("Global Java entry has no recommendation, including in version options; reset restores the default query and local architecture.");
+  await expect.poll(() => page.evaluate(() => window.__pixelTest.requests.filter((r) => r.operation === "java.packages.search").at(-1).payload)).toMatchObject({ major: 0, architecture: "all", packageType: "all", distribution: "all", page: 0 });
+  await page.evaluate(() => {
+    const base = window.__pixelTest.javaPackages[0];
+    window.__pixelTest.javaPackages.push(
+      { ...base, id: "temurin:17-arm64-jdk", distribution: "temurin", major: 17, version: "17.0.13+11", architecture: "arm64", packageType: "jdk", name: "OpenJDK17U-jdk_aarch64_windows_hotspot_17.0.13_11.zip" },
+      { ...base, id: "zulu:21-x86-jdk", major: 21, architecture: "x86", packageType: "jdk", name: "zulu-ca-jdk21.0.13.1-win_i686.zip" },
+    );
+  });
+  await page.getByRole("button", { name: "刷新", exact: true }).click();
+  await expect(list().locator(".java-package")).toHaveCount(5);
+  await expect(page.getByRole("combobox", { name: "Java 主版本", exact: true })).toHaveText("全部版本");
+  await expect(page.getByRole("combobox", { name: "Java 架构", exact: true })).toHaveText("全部架构");
+  await expect(page.getByRole("combobox", { name: "Java 包类型", exact: true })).toHaveText("全部包类型");
+  await page.screenshot({ path: `${evidence}/catalog-all-filters.png` });
+  await select("Java 主版本", "Java 21");
+  await expect(list().locator(".java-package")).toHaveCount(4);
+  await select("Java 主版本", "全部版本");
+  await select("Java 架构", "x64");
+  await expect(list().locator(".java-package")).toHaveCount(3);
+  await select("Java 架构", "全部架构");
+  await select("Java 包类型", "JDK");
+  await expect(list().locator(".java-package")).toHaveCount(2);
+  await select("Java 包类型", "全部包类型");
+  await expect(list().locator(".java-package")).toHaveCount(5);
+  await select("Java 发行版", "Eclipse Temurin");
+  await expect(list().locator(".java-package")).toHaveCount(3);
+  await select("Java 发行版", "全部发行版");
+  await list().getByRole("button", { name: "下载安装 OpenJDK17U-jdk_aarch64_windows_hotspot_17.0.13_11.zip", exact: true }).click();
+  await expect.poll(() => page.evaluate(() => window.__pixelTest.requests.filter((r) => r.operation === "java.packages.install").at(-1).payload)).toMatchObject({ id: "temurin:17-arm64-jdk", query: { major: 0, architecture: "all", packageType: "all", distribution: "temurin" } });
+  await page.evaluate(() => window.__pixelTest.finishJava("java-2", "cancelled"));
+  checks.push("Global entry has no recommendation; all four filters can clear constraints, reset selects all, refresh preserves all, mixed majors/architectures/JRE/JDK remain installable.");
   await page.getByRole("button", { name: "返回上一级", exact: true }).click();
   await page.getByRole("tab", { name: "启动器设置", exact: true }).click();
   await select("下载源策略", "镜像优先");

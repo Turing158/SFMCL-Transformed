@@ -226,15 +226,17 @@ export function JavaDownloads() {
       query.major,
       ...(info?.majors ?? [8, 11, 16, 17, 21, 25]),
     ]),
-  ].sort((a, b) => b - a);
+  ]
+    .filter((major) => major > 0)
+    .sort((a, b) => b - a);
   const activeFilters = [
-    ...(query.major !== defaultMajor
+    ...(query.major !== 0
       ? [
           {
             label: `Java ${query.major}`,
             reset: () => {
               setSearch("");
-              change({ major: defaultMajor, version: "" });
+              change({ major: 0, version: "" });
             },
           },
         ]
@@ -247,24 +249,29 @@ export function JavaDownloads() {
           },
         ]
       : []),
-    ...(info && query.architecture !== info.architecture
+    ...(query.architecture && query.architecture !== "all"
       ? [
           {
             label: query.architecture.toUpperCase(),
-            reset: () => change({ architecture: info.architecture }),
+            reset: () => change({ architecture: "all" }),
           },
         ]
       : []),
-    ...(query.packageType !== "jre"
-      ? [{ label: "JDK", reset: () => change({ packageType: "jre" }) }]
+    ...(query.packageType !== "all"
+      ? [
+          {
+            label: query.packageType.toUpperCase(),
+            reset: () => change({ packageType: "all" }),
+          },
+        ]
       : []),
   ];
   const resetFilters = () => {
     setSearch("");
     change({
-      major: defaultMajor,
-      architecture: info?.architecture || query.architecture,
-      packageType: "jre",
+      major: 0,
+      architecture: "all",
+      packageType: "all",
       distribution: "all",
       version: "",
     });
@@ -318,139 +325,163 @@ export function JavaDownloads() {
       <div className="catalog-layout">
         <div className="catalog-sidebar has-surface">
           <PixelFrame />
-          <div className="catalog-toolbar">
-            <CatalogResultCount
-              text={
-                loading
-                  ? "正在获取 Java…"
-                  : `第 ${query.page + 1} 页 · ${packages.length} 个安装包`
-              }
-            />
-            <div className="catalog-actions">
-              <button
-                ref={filterButton}
-                className="catalog-filter-toggle"
-                aria-expanded={filtersOpen}
-                aria-controls="java-filters"
-                onClick={() => setFiltersOpen((value) => !value)}
-              >
-                <SlidersHorizontal size={16} aria-hidden="true" />
-                筛选
-                {activeFilters.length > 0 && (
-                  <Badge>{activeFilters.length}</Badge>
-                )}
-                <ChevronDown
-                  className="catalog-filter-chevron"
-                  size={14}
-                  aria-hidden="true"
-                />
-              </button>
-              <CatalogView
-                value={view}
-                onValueChange={setView}
-                aria-controls="java-packages"
+          <div className="java-sidebar-content">
+            <div className="catalog-toolbar">
+              <CatalogResultCount
+                text={
+                  loading
+                    ? "正在获取 Java…"
+                    : `第 ${query.page + 1} 页 · ${packages.length} 个安装包`
+                }
               />
-            </div>
-          </div>
-          <aside
-            id="java-filters"
-            className={`catalog-filters ${filtersOpen ? "is-open" : ""}`}
-            aria-label="Java 筛选"
-            onKeyDown={(event) => {
-              if (
-                event.key === "Escape" &&
-                !event.defaultPrevented &&
-                filterButton.current?.getClientRects().length
-              ) {
-                setFiltersOpen(false);
-                filterButton.current.focus();
-              }
-            }}
-          >
-            <div className="catalog-filters-clip">
-              <div className="catalog-filter-panel has-surface">
-                <PixelFrame />
-                <div className="catalog-filter-fields">
-                  <label>
-                    Java 主版本
-                    <Select
-                      aria-label="Java 主版本"
-                      value={String(query.major)}
-                      onValueChange={(value) => {
-                        setSearch("");
-                        change({ major: Number(value), version: "" });
-                      }}
-                    >
-                      {majors.map((major) => (
-                        <option key={major} value={major}>
-                          Java {major}
-                          {major === recommended ? "（推荐）" : ""}
-                        </option>
-                      ))}
-                    </Select>
-                  </label>
-                  <label>
-                    发行版
-                    <Select
-                      aria-label="Java 发行版"
-                      value={query.distribution}
-                      onValueChange={(distribution) => change({ distribution })}
-                    >
-                      <option value="all">全部发行版</option>
-                      <option value="zulu">Azul Zulu</option>
-                      <option value="temurin">Eclipse Temurin</option>
-                    </Select>
-                  </label>
-                  <label>
-                    处理器架构
-                    <Select
-                      aria-label="Java 架构"
-                      value={query.architecture}
-                      disabled={!info}
-                      onValueChange={(architecture) => change({ architecture })}
-                    >
-                      {!query.architecture && (
-                        <option value="">正在识别…</option>
-                      )}
-                      <option value="x64">x64</option>
-                      <option value="arm64">ARM64</option>
-                      <option value="x86">x86（32 位）</option>
-                    </Select>
-                  </label>
-                  <label>
-                    包类型
-                    <Select
-                      aria-label="Java 包类型"
-                      value={query.packageType}
-                      onValueChange={(packageType) => change({ packageType })}
-                    >
-                      <option value="jre">JRE</option>
-                      <option value="jdk">JDK</option>
-                    </Select>
-                  </label>
-                  <button
-                    type="button"
-                    className="catalog-reset"
-                    disabled={!activeFilters.length && !query.version}
-                    onClick={resetFilters}
-                  >
-                    重置筛选
-                  </button>
-                  <Button
-                    onClick={() => setRevision((value) => value + 1)}
-                    disabled={loading}
-                  >
-                    <RefreshCw size={16} />
-                    刷新
-                  </Button>
-                </div>
-                <p className="helper java-filter-help">
-                  安装完成后加入共享 Java 列表。部分版本或架构仅提供
-                  JDK，可切换包类型查找。
-                </p>
+              <div className="catalog-actions">
+                <button
+                  type="button"
+                  className="catalog-reset java-toolbar-reset"
+                  disabled={!activeFilters.length && !query.version}
+                  onClick={resetFilters}
+                >
+                  重置筛选
+                </button>
+                <button
+                  ref={filterButton}
+                  className="catalog-filter-toggle"
+                  aria-expanded={filtersOpen}
+                  aria-controls="java-filters"
+                  onClick={() => setFiltersOpen((value) => !value)}
+                >
+                  <SlidersHorizontal size={16} aria-hidden="true" />
+                  筛选
+                  {activeFilters.length > 0 && (
+                    <Badge>{activeFilters.length}</Badge>
+                  )}
+                  <ChevronDown
+                    className="catalog-filter-chevron"
+                    size={14}
+                    aria-hidden="true"
+                  />
+                </button>
+                <button
+                  type="button"
+                  className="icon-button java-toolbar-refresh"
+                  aria-label="刷新"
+                  data-tooltip="刷新"
+                  disabled={loading}
+                  onClick={() => setRevision((value) => value + 1)}
+                >
+                  <RefreshCw size={16} aria-hidden="true" />
+                </button>
+                <CatalogView
+                  value={view}
+                  onValueChange={setView}
+                  aria-controls="java-packages"
+                />
               </div>
             </div>
-          </aside>
+            <aside
+              id="java-filters"
+              className={`catalog-filters ${filtersOpen ? "is-open" : ""}`}
+              aria-label="Java 筛选"
+              onKeyDown={(event) => {
+                if (
+                  event.key === "Escape" &&
+                  !event.defaultPrevented &&
+                  filterButton.current?.getClientRects().length
+                ) {
+                  setFiltersOpen(false);
+                  filterButton.current.focus();
+                }
+              }}
+            >
+              <div className="catalog-filters-clip">
+                <div className="catalog-filter-panel has-surface">
+                  <PixelFrame />
+                  <div className="catalog-filter-fields">
+                    <label>
+                      Java 主版本
+                      <Select
+                        aria-label="Java 主版本"
+                        value={String(query.major)}
+                        onValueChange={(value) => {
+                          setSearch("");
+                          change({ major: Number(value), version: "" });
+                        }}
+                      >
+                        <option value="0">全部版本</option>
+                        {majors.map((major) => (
+                          <option key={major} value={major}>
+                            Java {major}
+                            {major === recommended ? "（推荐）" : ""}
+                          </option>
+                        ))}
+                      </Select>
+                    </label>
+                    <label>
+                      发行版
+                      <Select
+                        aria-label="Java 发行版"
+                        value={query.distribution}
+                        onValueChange={(distribution) =>
+                          change({ distribution })
+                        }
+                      >
+                        <option value="all">全部发行版</option>
+                        <option value="zulu">Azul Zulu</option>
+                        <option value="temurin">Eclipse Temurin</option>
+                      </Select>
+                    </label>
+                    <label>
+                      处理器架构
+                      <Select
+                        aria-label="Java 架构"
+                        value={query.architecture}
+                        disabled={!info}
+                        onValueChange={(architecture) =>
+                          change({ architecture })
+                        }
+                      >
+                        {!query.architecture && (
+                          <option value="">正在识别…</option>
+                        )}
+                        <option value="all">全部架构</option>
+                        <option value="x64">x64</option>
+                        <option value="arm64">ARM64</option>
+                        <option value="x86">x86（32 位）</option>
+                      </Select>
+                    </label>
+                    <label>
+                      包类型
+                      <Select
+                        aria-label="Java 包类型"
+                        value={query.packageType}
+                        onValueChange={(packageType) => change({ packageType })}
+                      >
+                        <option value="all">全部包类型</option>
+                        <option value="jre">JRE</option>
+                        <option value="jdk">JDK</option>
+                      </Select>
+                    </label>
+                    <button
+                      type="button"
+                      className="catalog-reset java-sidebar-reset"
+                      disabled={!activeFilters.length && !query.version}
+                      onClick={resetFilters}
+                    >
+                      重置筛选
+                    </button>
+                    <Button
+                      className="java-sidebar-refresh"
+                      onClick={() => setRevision((value) => value + 1)}
+                      disabled={loading}
+                    >
+                      <RefreshCw size={16} />
+                      刷新
+                    </Button>
+                  </div>
+                </div>
+              </div>
+            </aside>
+          </div>
         </div>
         <div className="catalog-results" aria-busy={loading}>
           {activeFilters.length > 0 && (

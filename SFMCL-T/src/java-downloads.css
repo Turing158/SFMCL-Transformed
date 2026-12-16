@@ -31,9 +31,18 @@
   gap: 8px;
   font-size: 11px;
 }
-.java-filter-help {
-  margin: 16px 0 0;
-  line-height: 1.6;
+.java-sidebar-content {
+  display: contents;
+}
+.java-sidebar-reset {
+  display: none;
+}
+.java-downloads .java-sidebar-refresh {
+  display: none;
+}
+.java-toolbar-refresh {
+  width: var(--button-height);
+  height: var(--button-height);
 }
 .java-package {
   display: flex;
@@ -67,6 +76,44 @@
   justify-content: center;
   gap: 16px;
   margin-top: 20px;
+}
+@container resource-center (min-width: 1100px) {
+  .java-downloads .catalog-sidebar {
+    max-height: calc(
+      100dvh - var(--topbar-height) - var(--footer-status-height) - 100px
+    );
+    overflow: visible;
+    padding: 0;
+  }
+  .java-sidebar-content {
+    display: block;
+    max-height: inherit;
+    overflow: auto;
+    scrollbar-width: thin;
+    padding: 12px 16px;
+  }
+  .java-downloads .catalog-toolbar {
+    gap: 8px;
+    padding-bottom: 10px;
+    margin-bottom: 12px;
+  }
+  .java-downloads .catalog-filter-fields {
+    --button-height: 32px;
+    gap: 12px;
+  }
+  .java-downloads .catalog-filter-fields label {
+    gap: 6px;
+  }
+  .java-toolbar-reset,
+  .java-toolbar-refresh {
+    display: none;
+  }
+  .java-sidebar-reset {
+    display: block;
+  }
+  .java-downloads .java-sidebar-refresh {
+    display: inline-flex;
+  }
 }
 @container resource-center (max-width: 620px) {
   .java-downloads .catalog-header {

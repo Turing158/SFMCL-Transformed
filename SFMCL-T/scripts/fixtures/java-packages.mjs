@@ -32,7 +32,7 @@ export function javaPackagesFixture() {
     if (failure) throw Error(failure);
     if (operation === "java.packages.info") return { majors: [8, 11, 16, 17, 21, 25], platform: "windows", architecture: "x64" };
     if (operation === "java.packages.search") {
-      const matches = test.javaPackages.filter((p) => p.major === payload.major && p.architecture === payload.architecture && p.packageType === payload.packageType && (payload.distribution === "all" || p.distribution === payload.distribution) && (!payload.version || p.version.startsWith(payload.version)));
+      const matches = test.javaPackages.filter((p) => (!payload.major || p.major === payload.major) && (payload.architecture === "all" || p.architecture === payload.architecture) && (payload.packageType === "all" || p.packageType === payload.packageType) && (payload.distribution === "all" || p.distribution === payload.distribution) && (!payload.version || p.version.startsWith(payload.version)));
       return { items: matches, hasMore: payload.page === 0 && matches.length > 0, warnings: test.javaWarnings || [] };
     }
     if (operation === "java.packages.install") {

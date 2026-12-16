@@ -30,13 +30,16 @@ pub struct Query {
 }
 impl Query {
     fn validate(&self) -> Result<()> {
-        ensure!((6..=100).contains(&self.major), "Java 主版本无效");
         ensure!(
-            matches!(self.architecture.as_str(), "x64" | "x86" | "arm64"),
+            self.major == 0 || (6..=100).contains(&self.major),
+            "Java 主版本无效"
+        );
+        ensure!(
+            matches!(self.architecture.as_str(), "all" | "x64" | "x86" | "arm64"),
             "Java 架构无效"
         );
         ensure!(
-            matches!(self.package_type.as_str(), "jre" | "jdk"),
+            matches!(self.package_type.as_str(), "all" | "jre" | "jdk"),
             "Java 包类型无效"
         );
         ensure!(
@@ -53,15 +56,33 @@ impl Query {
                         .version
                         .split('.')
                         .all(|part| !part.is_empty() && part.parse::<u32>().is_ok())
-                    && self
-                        .version
-                        .split('.')
-                        .next()
-                        .and_then(|v| v.parse::<u32>().ok())
-                        == Some(self.major)),
+                    && (self.major == 0
+                        || self
+                            .version
+                            .split('.')
+                            .next()
+                            .and_then(|v| v.parse::<u32>().ok())
+                            == Some(self.major))),
             "Java 版本筛选无效"
         );
         Ok(())
+    }
+
+    fn matches_package(&self, major: u32, architecture: &str, package_type: &str) -> bool {
+        (6..=100).contains(&major)
+            && (self.major == 0 || self.major == major)
+            && (self.architecture == "all" || self.architecture == architecture)
+            && (self.package_type == "all" || self.package_type == package_type)
+    }
+
+    fn for_package(&self, package: &Package) -> Self {
+        Self {
+            major: package.major,
+            architecture: package.architecture.clone(),
+            package_type: package.package_type.clone(),
+            distribution: package.distribution.clone(),
+            ..self.clone()
+        }
     }
 }
 #[derive(Clone, Debug, Deserialize, Serialize)]
@@ -211,7 +232,11 @@ impl Manager {
         ensure!(!id.is_empty() && id.len() <= 200, "Java 包标识无效");
         let job = self.jobs.create(
             JobKind::Other,
-            format!("安装 Java {}", query.major),
+            if query.major == 0 {
+                "安装 Java".into()
+            } else {
+                format!("安装 Java {}", query.major)
+            },
             &["获取版本信息", "下载与校验", "解压与验证", "登记运行环境"],
         );
         let job_id = job.snapshot().id;
@@ -238,6 +263,9 @@ impl Manager {
             .into_iter()
             .find(|p| p.id == id)
             .context("该 Java 包已变化，请刷新列表后重试")?;
+        // Broad catalog filters must not relax verification of the selected runtime.
+        let selected_query = query.for_package(&package);
+        selected_query.validate()?;
         if package.distribution == "zulu" {
             let uuid = package.id.strip_prefix("zulu:").context("Zulu 标识无效")?;
             ensure!(
@@ -275,7 +303,7 @@ impl Manager {
             &hash[..16]
         ));
         if destination.exists() {
-            let java = install::inspect(&destination, query).await?;
+            let java = install::inspect(&destination, &selected_query).await?;
             job.begin_commit()?;
             job.step(3, "登记已安装的运行环境");
             self.register(&java.path, target)?;
@@ -321,11 +349,11 @@ impl Manager {
         let root = extracted.clone();
         let cancel = job.cancel.clone();
         tokio::task::spawn_blocking(move || install::extract(&archive, &root, &cancel)).await??;
-        install::inspect(&extracted, query).await?;
+        install::inspect(&extracted, &selected_query).await?;
         job.begin_commit()?;
         job.step(3, "保存到共享 Java 目录并加入运行环境列表");
         std::fs::rename(&extracted, &destination)?;
-        let java = match install::inspect(&destination, query).await {
+        let java = match install::inspect(&destination, &selected_query).await {
             Ok(java) => java,
             Err(error) => {
                 let _ = std::fs::remove_dir_all(&destination);
@@ -430,6 +458,8 @@ fn search_url(query: &Query, vendor: &str, platform: &str) -> Result<Url> {
     };
     let mut url = if vendor == "zulu" {
         Url::parse("https://api.azul.com/metadata/v1/zulu/packages/")?
+    } else if query.version.is_empty() && query.major == 0 {
+        Url::parse("https://api.adoptium.net/v3/assets/version/%5B6,101)")?
     } else if query.version.is_empty() {
         Url::parse(&format!(
             "https://api.adoptium.net/v3/assets/feature_releases/{}/ga",
@@ -449,7 +479,7 @@ fn search_url(query: &Query, vendor: &str, platform: &str) -> Result<Url> {
             .collect::<Vec<_>>()
             .join(".");
         Url::parse(&format!(
-            "https://api.adoptium.net/v3/assets/version/[{},{end})",
+            "https://api.adoptium.net/v3/assets/version/%5B{},{end})",
             query.version
         ))?
     };
@@ -461,48 +491,60 @@ fn search_url(query: &Query, vendor: &str, platform: &str) -> Result<Url> {
         if platform == "linux" {
             params.append_pair("libc_type", "glibc");
         }
-        params
-            .append_pair(
+        if query.major != 0 || !query.version.is_empty() {
+            params.append_pair(
                 "java_version",
                 &if query.version.is_empty() {
                     query.major.to_string()
                 } else {
                     query.version.clone()
                 },
-            )
-            .append_pair("archive_type", archive)
-            .append_pair(
-                "arch",
-                if query.architecture == "arm64" {
-                    "arm"
-                } else {
-                    "x86"
-                },
-            )
-            .append_pair(
-                "hw_bitness",
-                if query.architecture == "x86" {
-                    "32"
-                } else {
-                    "64"
-                },
-            )
-            .append_pair("java_package_type", &query.package_type)
+            );
+        }
+        params.append_pair("archive_type", archive);
+        if query.architecture != "all" {
+            params
+                .append_pair(
+                    "arch",
+                    if query.architecture == "arm64" {
+                        "arm"
+                    } else {
+                        "x86"
+                    },
+                )
+                .append_pair(
+                    "hw_bitness",
+                    if query.architecture == "x86" {
+                        "32"
+                    } else {
+                        "64"
+                    },
+                );
+        }
+        if query.package_type != "all" {
+            params.append_pair("java_package_type", &query.package_type);
+        }
+        params
             .append_pair("javafx_bundled", "false")
             .append_pair("release_status", "ga")
             .append_pair("availability_types", "CA")
             .append_pair("page", &(query.page + 1).to_string());
     } else {
-        params
-            .append_pair(
+        if query.architecture != "all" {
+            params.append_pair(
                 "architecture",
                 if query.architecture == "arm64" {
                     "aarch64"
                 } else {
                     &query.architecture
                 },
-            )
-            .append_pair("image_type", &query.package_type)
+            );
+        }
+        if query.package_type != "all" {
+            params.append_pair("image_type", &query.package_type);
+        }
+        params
+            .append_pair("release_type", "ga")
             .append_pair("jvm_impl", "hotspot")
             .append_pair("vendor", "eclipse")
             .append_pair("page", &query.page.to_string())
@@ -545,38 +587,67 @@ fn file_name(value: &Value) -> Result<String> {
 fn parse_zulu(rows: &[Value], query: &Query) -> Result<Vec<Package>> {
     rows.iter()
         .filter(|row| !row["name"].as_str().unwrap_or_default().contains("-fx-"))
-        .map(|row| {
-            let uuid = row["package_uuid"].as_str().context("Zulu 包标识缺失")?;
-            ensure!(
-                uuid.len() == 36 && uuid.bytes().all(|c| c.is_ascii_hexdigit() || c == b'-'),
-                "Zulu 包标识无效"
-            );
-            let version = row["java_version"]
-                .as_array()
-                .context("Zulu 版本缺失")?
-                .iter()
-                .filter_map(Value::as_u64)
-                .map(|n| n.to_string())
-                .collect::<Vec<_>>()
-                .join(".");
-            ensure!(
-                row["java_version"][0].as_u64() == Some(query.major as u64),
-                "Zulu 版本不匹配"
-            );
-            Ok(Package {
-                id: format!("zulu:{uuid}"),
-                distribution: "zulu".into(),
-                version,
-                major: query.major,
-                architecture: query.architecture.clone(),
-                package_type: query.package_type.clone(),
-                name: file_name(&row["name"])?,
-                size: None,
-                url: checked_url(&row["download_url"], "zulu")?,
-                sha256: None,
-            })
+        .filter_map(|row| {
+            // Zulu's summary metadata encodes package type and architecture in
+            // the archive name, including when those filters are omitted.
+            let name = row["name"].as_str().unwrap_or_default();
+            let package_type = if name.contains("-jre") {
+                "jre"
+            } else if name.contains("-jdk") {
+                "jdk"
+            } else {
+                return None;
+            };
+            let stem = name
+                .strip_suffix(".zip")
+                .or_else(|| name.strip_suffix(".tar.gz"))?;
+            let architecture = match stem.rsplit_once('_')?.1 {
+                "x64" => "x64",
+                "aarch64" => "arm64",
+                "i686" => "x86",
+                _ => return None,
+            };
+            let major = row["java_version"][0]
+                .as_u64()
+                .and_then(|v| u32::try_from(v).ok())?;
+            if !query.matches_package(major, architecture, package_type) {
+                return None;
+            }
+            Some(parse_zulu_package(row, major, architecture, package_type))
         })
         .collect()
+}
+fn parse_zulu_package(
+    row: &Value,
+    major: u32,
+    architecture: &str,
+    package_type: &str,
+) -> Result<Package> {
+    let uuid = row["package_uuid"].as_str().context("Zulu 包标识缺失")?;
+    ensure!(
+        uuid.len() == 36 && uuid.bytes().all(|c| c.is_ascii_hexdigit() || c == b'-'),
+        "Zulu 包标识无效"
+    );
+    let version = row["java_version"]
+        .as_array()
+        .context("Zulu 版本缺失")?
+        .iter()
+        .filter_map(Value::as_u64)
+        .map(|n| n.to_string())
+        .collect::<Vec<_>>()
+        .join(".");
+    Ok(Package {
+        id: format!("zulu:{uuid}"),
+        distribution: "zulu".into(),
+        version,
+        major,
+        architecture: architecture.into(),
+        package_type: package_type.into(),
+        name: file_name(&row["name"])?,
+        size: None,
+        url: checked_url(&row["download_url"], "zulu")?,
+        sha256: None,
+    })
 }
 fn parse_temurin(rows: &[Value], query: &Query) -> Result<Vec<Package>> {
     let mut result = vec![];
@@ -587,14 +658,32 @@ fn parse_temurin(rows: &[Value], query: &Query) -> Result<Vec<Package>> {
         {
             continue;
         }
+        let major = row["version_data"]["major"]
+            .as_u64()
+            .and_then(|v| u32::try_from(v).ok())
+            .context("Temurin 主版本缺失")?;
+        ensure!(
+            query.major == 0 || major == query.major,
+            "Temurin 版本不匹配"
+        );
         for binary in row["binaries"].as_array().context("Temurin 文件列表缺失")? {
+            let architecture = match binary["architecture"].as_str() {
+                Some("x64") => "x64",
+                Some("x86") => "x86",
+                Some("aarch64") => "arm64",
+                _ => continue,
+            };
+            let package_type = match binary["image_type"].as_str() {
+                Some("jre") => "jre",
+                Some("jdk") => "jdk",
+                _ => continue,
+            };
+            if !query.matches_package(major, architecture, package_type) {
+                continue;
+            }
             let package = &binary["package"];
             let name = file_name(&package["name"])?;
             let url = checked_url(&package["link"], "temurin")?;
-            ensure!(
-                row["version_data"]["major"].as_u64() == Some(query.major as u64),
-                "Temurin 版本不匹配"
-            );
             result.push(Package {
                 id: format!("temurin:{name}"),
                 distribution: "temurin".into(),
@@ -602,9 +691,9 @@ fn parse_temurin(rows: &[Value], query: &Query) -> Result<Vec<Package>> {
                     .as_str()
                     .context("Temurin 版本缺失")?
                     .into(),
-                major: query.major,
-                architecture: query.architecture.clone(),
-                package_type: query.package_type.clone(),
+                major,
+                architecture: architecture.into(),
+                package_type: package_type.into(),
                 name,
                 size: package["size"].as_u64(),
                 url,

@@ -52,7 +52,7 @@ fn rejects_untrusted_downloads_file_names_and_filters() {
 fn temurin_packages_keep_official_hash_size_and_identity() {
     assert!(version_key("21.0.13.1+2-LTS") > version_key("21+35-LTS"));
     let rows = vec![
-        json!({"version_data":{"major":21,"openjdk_version":"21.0.13+8"},"binaries":[{"package":{"name":"OpenJDK21U-jre_x64_windows_hotspot_21.0.13_8.zip","link":"https://github.com/adoptium/temurin21-binaries/releases/download/jdk-21.0.13%2B8/OpenJDK21U-jre_x64_windows_hotspot_21.0.13_8.zip","checksum":"a".repeat(64),"size":123}}]}),
+        json!({"version_data":{"major":21,"openjdk_version":"21.0.13+8"},"binaries":[{"architecture":"x64","image_type":"jre","package":{"name":"OpenJDK21U-jre_x64_windows_hotspot_21.0.13_8.zip","link":"https://github.com/adoptium/temurin21-binaries/releases/download/jdk-21.0.13%2B8/OpenJDK21U-jre_x64_windows_hotspot_21.0.13_8.zip","checksum":"a".repeat(64),"size":123}}]}),
     ];
     let values = parse_temurin(&rows, &query()).unwrap();
     assert_eq!(values[0].sha256.as_deref(), Some("a".repeat(64).as_str()));
@@ -63,6 +63,140 @@ fn temurin_packages_keep_official_hash_size_and_identity() {
     let mut q = query();
     q.major = 17;
     assert!(parse_temurin(&rows, &q).is_err());
+}
+
+fn all_query() -> Query {
+    Query {
+        major: 0,
+        architecture: "all".into(),
+        package_type: "all".into(),
+        ..query()
+    }
+}
+
+#[test]
+fn all_filters_omit_vendor_constraints_but_keep_paging_and_version_validation() {
+    let mut q = all_query();
+    q.page = 3;
+    q.validate().unwrap();
+    let zulu = search_url(&q, "zulu", "windows").unwrap();
+    let pairs: std::collections::HashMap<_, _> = zulu.query_pairs().collect();
+    for key in ["java_version", "arch", "hw_bitness", "java_package_type"] {
+        assert!(!pairs.contains_key(key));
+    }
+    assert_eq!(pairs["page"], "4");
+    let temurin = search_url(&q, "temurin", "windows").unwrap();
+    assert!(temurin.path().ends_with("/%5B6,101)"));
+    let pairs: std::collections::HashMap<_, _> = temurin.query_pairs().collect();
+    assert!(!pairs.contains_key("architecture"));
+    assert!(!pairs.contains_key("image_type"));
+    assert_eq!(pairs["release_type"], "ga");
+    assert_eq!(pairs["page"], "3");
+    q.version = "21.bad".into();
+    assert!(q.validate().is_err());
+    q.version = "21.0.11".into();
+    q.validate().unwrap();
+    assert!(search_url(&q, "temurin", "windows")
+        .unwrap()
+        .path()
+        .contains("21.0.11,21.0.12)"));
+}
+
+#[test]
+fn mixed_vendor_catalogs_keep_each_packages_concrete_identity() {
+    let rows: Vec<Value> = [(21, "x64", "jre"), (17, "aarch64", "jdk"), (8, "i686", "jre")]
+        .into_iter().map(|(major, arch, kind)| {
+            let name = format!("zulu-ca-{kind}{major}.0.1-win_{arch}.zip");
+            json!({"package_uuid":"00000000-0000-0000-0000-000000000001", "java_version":[major,0,1], "name":name, "download_url":format!("https://cdn.azul.com/zulu/bin/{name}")})
+        }).collect();
+    let packages = parse_zulu(&rows, &all_query()).unwrap();
+    assert_eq!(packages.len(), 3);
+    assert_eq!(
+        (
+            packages[1].major,
+            packages[1].architecture.as_str(),
+            packages[1].package_type.as_str()
+        ),
+        (17, "arm64", "jdk")
+    );
+    assert_eq!(packages[2].architecture, "x86");
+    assert_eq!(parse_zulu(&rows, &query()).unwrap().len(), 1);
+
+    let binaries: Vec<Value> = [("x64", "jre"), ("aarch64", "jdk"), ("x86", "jdk"), ("ppc64", "jdk"), ("x64", "debugimage")]
+        .into_iter().map(|(arch, kind)| {
+            let name = format!("OpenJDK17U-{kind}_{arch}_windows_hotspot_17.0.13_11.zip");
+            json!({"architecture":arch,"image_type":kind,"package":{"name":name,"link":format!("https://github.com/adoptium/temurin17-binaries/releases/download/jdk-17.0.13%2B11/{name}"),"checksum":"a".repeat(64),"size":123}})
+        }).collect();
+    let rows = vec![
+        json!({"release_type":"ga","version_data":{"major":17,"openjdk_version":"17.0.13+11"},"binaries":binaries}),
+    ];
+    let packages = parse_temurin(&rows, &all_query()).unwrap();
+    assert_eq!(packages.len(), 3);
+    assert_eq!(
+        (
+            packages[1].major,
+            packages[1].architecture.as_str(),
+            packages[1].package_type.as_str()
+        ),
+        (17, "arm64", "jdk")
+    );
+    let mut q = all_query();
+    q.architecture = "arm64".into();
+    q.package_type = "jdk".into();
+    assert_eq!(parse_temurin(&rows, &q).unwrap().len(), 1);
+    let install_query = all_query().for_package(&packages[1]);
+    install_query.validate().unwrap();
+    assert_eq!(
+        (
+            install_query.major,
+            install_query.architecture.as_str(),
+            install_query.package_type.as_str(),
+            install_query.distribution.as_str()
+        ),
+        (17, "arm64", "jdk", "temurin")
+    );
+}
+
+#[tokio::test]
+#[ignore = "queries official Java catalogs without downloading or executing packages"]
+async fn live_all_filters_keep_real_versions_architectures_and_package_types() {
+    let tmp = scratch();
+    let settings = Arc::new(ConfigStore::open(tmp.path()).unwrap());
+    let downloads = DownloadManager::open(&tmp.path().join("downloads"), 1).unwrap();
+    let manager = Manager::new(
+        downloads,
+        Arc::new(Jobs::default()),
+        settings,
+        tmp.path().into(),
+    )
+    .unwrap();
+    for vendor in ["zulu", "temurin"] {
+        for major in [0, 21] {
+            let q = Query {
+                major,
+                distribution: vendor.into(),
+                ..all_query()
+            };
+            let result = manager.list(&q).await.unwrap();
+            assert!(!result.items.is_empty(), "{vendor} major {major}");
+            assert!(result.items.iter().all(|p| q.matches_package(
+                p.major,
+                &p.architecture,
+                &p.package_type
+            )));
+            assert!(result.items.iter().any(|p| p.package_type == "jre"));
+            assert!(result.items.iter().any(|p| p.package_type == "jdk"));
+            if major == 21 {
+                assert!(result.items.iter().any(|p| p.architecture == "arm64"));
+                assert!(result.items.iter().any(|p| p.architecture == "x64"));
+            }
+            println!(
+                "{vendor} major {major}: {} concrete packages, has_more={}",
+                result.items.len(),
+                result.has_more
+            );
+        }
+    }
 }
 fn scratch() -> tempfile::TempDir {
     let base =
