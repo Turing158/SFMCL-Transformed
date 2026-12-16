@@ -44,6 +44,22 @@ try {
   await expect(page.getByRole("heading", { name: "下载 Java", exact: true })).toBeVisible();
   await expect(page.getByText("1.21.4 · 推荐 Java 21", { exact: true })).toHaveCount(0);
   await expect(page.locator(".java-source-policy")).toHaveText("推荐 Java 21");
+  await expect(page.locator(".java-source-policy-label")).toHaveText("推荐");
+  for (const theme of ["light", "dark"]) {
+    await page.evaluate((value) => { document.documentElement.dataset.theme = value; }, theme);
+    for (const width of [1440, 850, 375]) {
+      await page.setViewportSize({ width, height: 1000 });
+      await expect.poll(async () => {
+        const search = await page.locator(".java-downloads .catalog-search").boundingBox();
+        const recommendation = await page.locator(".java-source-policy").boundingBox();
+        return Math.abs(search.height - recommendation.height);
+      }).toBeLessThan(1);
+      await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+    }
+  }
+  await page.evaluate(() => { document.documentElement.dataset.theme = "light"; });
+  await page.setViewportSize({ width: 1440, height: 1000 });
+  checks.push("Recommendation uses the plaque design and matches the search height in light/dark themes at 1440, 850 and 375 pixels without overflow.");
   await expect(page.locator(".java-downloads").getByRole("button", { name: "下载中心", exact: true })).toHaveCount(0);
   await expect(list().locator(".java-package")).toHaveCount(3);
   checks.push("Version entry precedes Scan; opens a Java subpage with the recommended major and preserved parent breadcrumbs.");
@@ -145,12 +161,17 @@ try {
   await expect(list().locator(".java-package")).toHaveCount(3);
   await expect(page.locator(".java-source-policy")).toHaveCount(0);
   await openFilters();
+  await expect(page.getByRole("combobox", { name: "Java 主版本", exact: true })).toHaveText("全部版本");
+  await expect(page.getByRole("combobox", { name: "Java 架构", exact: true })).toHaveText("全部架构");
+  await expect(page.getByRole("combobox", { name: "Java 包类型", exact: true })).toHaveText("全部包类型");
+  await expect(filterToggle()).toHaveText("筛选");
+  await expect.poll(() => page.evaluate(() => window.__pixelTest.requests.filter((r) => r.operation === "java.packages.search").at(-1).payload)).toMatchObject({major:0,architecture:"all",packageType:"all",distribution:"all"});
   await page.getByRole("combobox", { name: "Java 主版本", exact: true }).click();
   await expect(page.getByRole("listbox", { name: "Java 主版本", exact: true })).not.toContainText("推荐");
   await page.keyboard.press("Escape");
   await select("Java 主版本", "Java 17");
   await select("Java 发行版", "Eclipse Temurin");
-  await expect(filterToggle()).toHaveText("筛选4");
+  await expect(filterToggle()).toHaveText("筛选2");
   await page.getByRole("button", { name: "重置筛选", exact: true }).click();
   await expect(list().locator(".java-package")).toHaveCount(3);
   await expect(filterToggle()).toHaveText("筛选");

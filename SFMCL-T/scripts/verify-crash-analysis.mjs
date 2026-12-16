@@ -217,6 +217,7 @@ try {
   ).toBeVisible();
   await expect(page.locator(".java-source-policy")).toHaveText("推荐 Java 17");
   await page.getByRole("button", { name: /^筛选/ }).click();
+  await expect(page.getByRole("button", { name: /^筛选/ })).toHaveText("筛选3");
   await expect(
     page.getByRole("combobox", { name: "Java 主版本", exact: true }),
   ).toContainText("Java 17（推荐）");

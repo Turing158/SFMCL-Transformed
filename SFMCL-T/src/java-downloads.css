@@ -2,13 +2,47 @@
   gap: 18px;
 }
 .java-source-policy {
-  --surface-fill: var(--panel);
-  --surface-edge: var(--line);
   display: flex;
+  align-self: stretch;
   align-items: center;
-  padding: 0 16px;
+  gap: 7px;
+  padding: 0 12px 0 10px;
   min-height: var(--button-height);
+  border: 1px solid var(--line);
+  border-radius: 9px;
+  background: color-mix(in srgb, var(--panel) 88%, transparent);
+  box-shadow:
+    0 2px 6px color-mix(in srgb, var(--ink) 3%, transparent),
+    inset 0 1px 0 color-mix(in srgb, white 15%, transparent);
+  backdrop-filter: blur(14px);
+  color: var(--accent);
+  font-size: 13px;
+  line-height: 1;
   white-space: nowrap;
+}
+.java-source-policy-label {
+  color: var(--muted);
+  font-size: 11px;
+}
+.java-source-policy-divider {
+  flex: 0 0 1px;
+  height: 15px;
+  background: var(--line);
+}
+.java-source-policy strong {
+  font-weight: 650;
+  font-variant-numeric: tabular-nums;
+}
+@media (prefers-reduced-transparency: reduce), (prefers-contrast: more) {
+  .java-source-policy {
+    background: var(--panel);
+    backdrop-filter: none;
+  }
+}
+@media (prefers-contrast: more) {
+  .java-source-policy {
+    border-color: var(--muted);
+  }
 }
 .java-downloads .catalog-results {
   justify-content: flex-start;
@@ -17,6 +51,7 @@
   flex: 0 0 auto;
 }
 .java-downloads .catalog-header {
+  grid-template-columns: minmax(0, 1fr) auto;
   margin-bottom: 0;
 }
 .java-downloads .catalog-header.java-search-only {
@@ -122,8 +157,6 @@
   }
   .java-source-policy {
     justify-self: start;
-    min-height: 28px;
-    font-size: 11px;
   }
   .java-package {
     flex-wrap: wrap;

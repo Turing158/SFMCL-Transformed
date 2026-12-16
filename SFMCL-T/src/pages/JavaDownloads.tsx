@@ -51,12 +51,12 @@ export function JavaDownloads() {
     app.route.page === "resources" ? app.route.returnTo : undefined;
   const version = parent?.detail?.version;
   const recommended = version?.javaMajor;
-  const defaultMajor = recommended || 21;
+  const defaultMajor = recommended || 0;
   const [info, setInfo] = useState<Info | null>(null);
   const [query, setQuery] = useState<Query>({
     major: defaultMajor,
-    architecture: "",
-    packageType: "jre",
+    architecture: version ? "" : "all",
+    packageType: version ? "jre" : "all",
     distribution: "all",
     version: "",
     page: 0,
@@ -111,9 +111,10 @@ export function JavaDownloads() {
       .then((value) => {
         if (!current) return;
         setInfo(value);
-        setQuery((q) =>
-          q.architecture ? q : { ...q, architecture: value.architecture },
-        );
+        if (version)
+          setQuery((q) =>
+            q.architecture ? q : { ...q, architecture: value.architecture },
+          );
       })
       .catch((reason) => {
         if (current) {
@@ -124,7 +125,7 @@ export function JavaDownloads() {
     return () => {
       current = false;
     };
-  }, [revision]);
+  }, [revision, version]);
   useEffect(() => {
     if (!query.architecture) return;
     let current = true;
@@ -316,9 +317,10 @@ export function JavaDownloads() {
           </button>
         </form>
         {recommended && (
-          <div className="java-source-policy has-surface">
-            <PixelFrame />
-            推荐 Java {recommended}
+          <div className="java-source-policy">
+            <span className="java-source-policy-label">推荐</span>
+            <span className="java-source-policy-divider" aria-hidden="true" />{" "}
+            <strong>Java {recommended}</strong>
           </div>
         )}
       </header>
