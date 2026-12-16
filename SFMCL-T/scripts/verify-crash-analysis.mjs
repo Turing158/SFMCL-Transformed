@@ -225,7 +225,7 @@ try {
   ).toContainText("x64");
   await expect(
     page.getByRole("combobox", { name: "Java 包类型", exact: true }),
-  ).toContainText("JDK · 开发工具包");
+  ).toContainText("JDK");
   await expect(page.locator("#java-packages .java-package")).toHaveCount(1);
   await expect
     .poll(() =>

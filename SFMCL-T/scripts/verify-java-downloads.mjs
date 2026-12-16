@@ -80,9 +80,9 @@ try {
   await expect(list().locator(".java-package")).toHaveCount(1);
   await page.getByRole("searchbox", { name: "搜索 Java" }).fill("");
   await expect(list().locator(".java-package")).toHaveCount(2);
-  await select("Java 包类型", "JDK · 开发工具包");
+  await select("Java 包类型", "JDK");
   await expect(page.getByText("没有匹配的 Java", { exact: true })).toBeVisible();
-  await select("Java 包类型", "JRE · 运行环境");
+  await select("Java 包类型", "JRE");
   await select("Java 架构", "ARM64");
   await expect(page.getByText("没有匹配的 Java", { exact: true })).toBeVisible();
   await select("Java 架构", "x64");

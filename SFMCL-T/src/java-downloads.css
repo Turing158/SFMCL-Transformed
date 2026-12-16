@@ -22,6 +22,15 @@
 .java-downloads .catalog-header.java-search-only {
   grid-template-columns: minmax(0, 1fr);
 }
+.java-downloads .catalog-filter-fields label {
+  flex-grow: 0;
+}
+.java-downloads .catalog-filter-fields .pixel-select-trigger {
+  min-height: 32px;
+  padding: 4px 10px;
+  gap: 8px;
+  font-size: 11px;
+}
 .java-filter-help {
   margin: 16px 0 0;
   line-height: 1.6;

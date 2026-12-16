@@ -424,8 +424,8 @@ export function JavaDownloads() {
                       value={query.packageType}
                       onValueChange={(packageType) => change({ packageType })}
                     >
-                      <option value="jre">JRE · 运行环境</option>
-                      <option value="jdk">JDK · 开发工具包</option>
+                      <option value="jre">JRE</option>
+                      <option value="jdk">JDK</option>
                     </Select>
                   </label>
                   <button
