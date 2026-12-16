@@ -1,10 +1,12 @@
 import { useEffect, useRef, useState } from "react";
 import {
   ArrowRight,
+  ChevronDown,
   Coffee,
   Download,
   RefreshCw,
   SlidersHorizontal,
+  X,
 } from "lucide-react";
 import { SearchField, Select } from "../controls";
 import { Badge, Button, Empty, PixelFrame } from "../components";
@@ -48,10 +50,11 @@ export function JavaDownloads() {
   const parent =
     app.route.page === "resources" ? app.route.returnTo : undefined;
   const version = parent?.detail?.version;
-  const recommended = version?.javaMajor || 21;
+  const recommended = version?.javaMajor;
+  const defaultMajor = recommended || 21;
   const [info, setInfo] = useState<Info | null>(null);
   const [query, setQuery] = useState<Query>({
-    major: recommended,
+    major: defaultMajor,
     architecture: "",
     packageType: "jre",
     distribution: "all",
@@ -65,6 +68,7 @@ export function JavaDownloads() {
     hasMore: false,
     warnings: [],
   });
+  const [searchedKey, setSearchedKey] = useState("");
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [revision, setRevision] = useState(0);
@@ -73,6 +77,7 @@ export function JavaDownloads() {
   const [installed, setInstalled] = useState<string[]>([]);
   const [starting, setStarting] = useState<string[]>([]);
   const jobs = useTaskSelector((tasks) => tasks.jobs);
+  const autoJdkFallback = useRef(!!version);
   useEffect(() => {
     const finished = Object.entries(pending).filter(([, id]) =>
       jobs.some((job) => job.id === id && job.clearable),
@@ -98,13 +103,8 @@ export function JavaDownloads() {
     );
   }, [jobs, pending]);
   const searchForm = useRef<HTMLFormElement>(null);
-  const mode = app.data.settings.minecraftDownloadSource;
-  const strategy =
-    mode === "official"
-      ? "官网优先"
-      : mode === "bmclapi"
-        ? "镜像优先"
-        : "速度优先";
+  const filterButton = useRef<HTMLButtonElement>(null);
+  const queryKey = JSON.stringify([query, revision]);
   useEffect(() => {
     let current = true;
     void api<Info>("java.packages.info")
@@ -133,7 +133,10 @@ export function JavaDownloads() {
     // Keep old content hidden until the matching request finishes.
     void api<Result>("java.packages.search", query)
       .then((value) => {
-        if (current) setResult(value);
+        if (current) {
+          setResult(value);
+          setSearchedKey(queryKey);
+        }
       })
       .catch((reason) => {
         if (current) setError(String(reason));
@@ -144,7 +147,37 @@ export function JavaDownloads() {
     return () => {
       current = false;
     };
-  }, [query, revision]);
+  }, [query, queryKey, revision]);
+  useEffect(() => {
+    if (
+      !version ||
+      !autoJdkFallback.current ||
+      loading ||
+      error ||
+      searchedKey !== queryKey ||
+      query.page !== 0 ||
+      query.packageType !== "jre" ||
+      result.items.length > 0 ||
+      result.hasMore
+    )
+      return;
+    autoJdkFallback.current = false;
+    setQuery((current) =>
+      current.packageType === "jre"
+        ? { ...current, packageType: "jdk", page: 0 }
+        : current,
+    );
+  }, [
+    version,
+    loading,
+    error,
+    searchedKey,
+    queryKey,
+    query.page,
+    query.packageType,
+    result.items.length,
+    result.hasMore,
+  ]);
   useEffect(() => {
     if (!active) return;
     const handler = (event: KeyboardEvent) => {
@@ -157,6 +190,7 @@ export function JavaDownloads() {
     return () => window.removeEventListener("keydown", handler);
   }, [active]);
   const change = (values: Partial<Query>) => {
+    autoJdkFallback.current = false;
     setResult({ items: [], hasMore: false, warnings: [] });
     setQuery((q) => ({ ...q, ...values, page: values.page ?? 0 }));
   };
@@ -188,25 +222,59 @@ export function JavaDownloads() {
   };
   const majors = [
     ...new Set([
-      recommended,
+      defaultMajor,
       query.major,
       ...(info?.majors ?? [8, 11, 16, 17, 21, 25]),
     ]),
   ].sort((a, b) => b - a);
+  const activeFilters = [
+    ...(query.major !== defaultMajor
+      ? [
+          {
+            label: `Java ${query.major}`,
+            reset: () => {
+              setSearch("");
+              change({ major: defaultMajor, version: "" });
+            },
+          },
+        ]
+      : []),
+    ...(query.distribution !== "all"
+      ? [
+          {
+            label: distributionName(query.distribution),
+            reset: () => change({ distribution: "all" }),
+          },
+        ]
+      : []),
+    ...(info && query.architecture !== info.architecture
+      ? [
+          {
+            label: query.architecture.toUpperCase(),
+            reset: () => change({ architecture: info.architecture }),
+          },
+        ]
+      : []),
+    ...(query.packageType !== "jre"
+      ? [{ label: "JDK", reset: () => change({ packageType: "jre" }) }]
+      : []),
+  ];
+  const resetFilters = () => {
+    setSearch("");
+    change({
+      major: defaultMajor,
+      architecture: info?.architecture || query.architecture,
+      packageType: "jre",
+      distribution: "all",
+      version: "",
+    });
+  };
   return (
-    <section
-      className="resource-center java-downloads"
-      data-filters-open={filtersOpen}
-    >
-      <PageHeader
-        title="下载 Java"
-        description={
-          version
-            ? `${version.id} · 推荐 Java ${recommended}`
-            : "下载并安装 Java 运行环境"
-        }
-      />
-      <header className="catalog-header">
+    <section className="resource-center java-downloads">
+      <PageHeader title="下载 Java" />
+      <header
+        className={`catalog-header${recommended ? "" : " java-search-only"}`}
+      >
         <form
           className="catalog-search has-surface"
           ref={searchForm}
@@ -240,106 +308,17 @@ export function JavaDownloads() {
             <ArrowRight size={18} />
           </button>
         </form>
-        <div className="java-source-policy has-surface">
-          <PixelFrame />
-          {strategy}
-        </div>
+        {recommended && (
+          <div className="java-source-policy has-surface">
+            <PixelFrame />
+            推荐 Java {recommended}
+          </div>
+        )}
       </header>
       <div className="catalog-layout">
-        <aside className="catalog-sidebar has-surface">
+        <div className="catalog-sidebar has-surface">
           <PixelFrame />
           <div className="catalog-toolbar">
-            <strong>筛选 Java</strong>
-            <button
-              className="catalog-filter-toggle java-filter-toggle"
-              aria-expanded={filtersOpen}
-              aria-controls="java-filter-fields"
-              onClick={() => setFiltersOpen((value) => !value)}
-            >
-              <SlidersHorizontal size={16} />
-              筛选
-            </button>
-            <CatalogView
-              value={view}
-              onValueChange={setView}
-              aria-controls="java-packages"
-            />
-          </div>
-          <div className="java-filters-body" id="java-filter-fields">
-            <label className="field">
-              Java 主版本
-              <Select
-                aria-label="Java 主版本"
-                value={String(query.major)}
-                onValueChange={(value) => {
-                  setSearch("");
-                  change({ major: Number(value), version: "" });
-                }}
-              >
-                {majors.map((major) => (
-                  <option key={major} value={major}>
-                    Java {major}
-                    {major === recommended ? "（推荐）" : ""}
-                  </option>
-                ))}
-              </Select>
-            </label>
-            <label className="field">
-              发行版
-              <Select
-                aria-label="Java 发行版"
-                value={query.distribution}
-                onValueChange={(distribution) => change({ distribution })}
-              >
-                <option value="all">全部发行版</option>
-                <option value="zulu">Azul Zulu</option>
-                <option value="temurin">Eclipse Temurin</option>
-              </Select>
-            </label>
-            <label className="field">
-              处理器架构
-              <Select
-                aria-label="Java 架构"
-                value={query.architecture}
-                disabled={!info}
-                onValueChange={(architecture) => change({ architecture })}
-              >
-                {!query.architecture && <option value="">正在识别…</option>}
-                <option value="x64">x64</option>
-                <option value="arm64">ARM64</option>
-                <option value="x86">x86（32 位）</option>
-              </Select>
-            </label>
-            <label className="field">
-              包类型
-              <Select
-                aria-label="Java 包类型"
-                value={query.packageType}
-                onValueChange={(packageType) => change({ packageType })}
-              >
-                <option value="jre">JRE · 运行环境</option>
-                <option value="jdk">JDK · 开发工具包</option>
-              </Select>
-            </label>
-            <p className="helper">
-              Zulu 使用官方 CDN；Temurin
-              根据下载源策略选择官方或清华镜像，失败后自动换源。
-            </p>
-            <p className="helper">
-              安装完成后加入共享 Java 列表。部分版本或架构仅提供
-              JDK，可切换包类型查找。
-            </p>
-            <Button
-              onClick={() => setRevision((value) => value + 1)}
-              disabled={loading}
-            >
-              <RefreshCw size={16} />
-              刷新
-            </Button>
-          </div>
-        </aside>
-        <div className="catalog-results">
-          <div className="java-result-heading">
             <CatalogResultCount
               text={
                 loading
@@ -347,8 +326,147 @@ export function JavaDownloads() {
                   : `第 ${query.page + 1} 页 · ${packages.length} 个安装包`
               }
             />
-            <Button onClick={() => app.setPage("downloads")}>下载中心</Button>
+            <div className="catalog-actions">
+              <button
+                ref={filterButton}
+                className="catalog-filter-toggle"
+                aria-expanded={filtersOpen}
+                aria-controls="java-filters"
+                onClick={() => setFiltersOpen((value) => !value)}
+              >
+                <SlidersHorizontal size={16} aria-hidden="true" />
+                筛选
+                {activeFilters.length > 0 && (
+                  <Badge>{activeFilters.length}</Badge>
+                )}
+                <ChevronDown
+                  className="catalog-filter-chevron"
+                  size={14}
+                  aria-hidden="true"
+                />
+              </button>
+              <CatalogView
+                value={view}
+                onValueChange={setView}
+                aria-controls="java-packages"
+              />
+            </div>
           </div>
+          <aside
+            id="java-filters"
+            className={`catalog-filters ${filtersOpen ? "is-open" : ""}`}
+            aria-label="Java 筛选"
+            onKeyDown={(event) => {
+              if (
+                event.key === "Escape" &&
+                !event.defaultPrevented &&
+                filterButton.current?.getClientRects().length
+              ) {
+                setFiltersOpen(false);
+                filterButton.current.focus();
+              }
+            }}
+          >
+            <div className="catalog-filters-clip">
+              <div className="catalog-filter-panel has-surface">
+                <PixelFrame />
+                <div className="catalog-filter-fields">
+                  <label>
+                    Java 主版本
+                    <Select
+                      aria-label="Java 主版本"
+                      value={String(query.major)}
+                      onValueChange={(value) => {
+                        setSearch("");
+                        change({ major: Number(value), version: "" });
+                      }}
+                    >
+                      {majors.map((major) => (
+                        <option key={major} value={major}>
+                          Java {major}
+                          {major === recommended ? "（推荐）" : ""}
+                        </option>
+                      ))}
+                    </Select>
+                  </label>
+                  <label>
+                    发行版
+                    <Select
+                      aria-label="Java 发行版"
+                      value={query.distribution}
+                      onValueChange={(distribution) => change({ distribution })}
+                    >
+                      <option value="all">全部发行版</option>
+                      <option value="zulu">Azul Zulu</option>
+                      <option value="temurin">Eclipse Temurin</option>
+                    </Select>
+                  </label>
+                  <label>
+                    处理器架构
+                    <Select
+                      aria-label="Java 架构"
+                      value={query.architecture}
+                      disabled={!info}
+                      onValueChange={(architecture) => change({ architecture })}
+                    >
+                      {!query.architecture && (
+                        <option value="">正在识别…</option>
+                      )}
+                      <option value="x64">x64</option>
+                      <option value="arm64">ARM64</option>
+                      <option value="x86">x86（32 位）</option>
+                    </Select>
+                  </label>
+                  <label>
+                    包类型
+                    <Select
+                      aria-label="Java 包类型"
+                      value={query.packageType}
+                      onValueChange={(packageType) => change({ packageType })}
+                    >
+                      <option value="jre">JRE · 运行环境</option>
+                      <option value="jdk">JDK · 开发工具包</option>
+                    </Select>
+                  </label>
+                  <button
+                    type="button"
+                    className="catalog-reset"
+                    disabled={!activeFilters.length && !query.version}
+                    onClick={resetFilters}
+                  >
+                    重置筛选
+                  </button>
+                  <Button
+                    onClick={() => setRevision((value) => value + 1)}
+                    disabled={loading}
+                  >
+                    <RefreshCw size={16} />
+                    刷新
+                  </Button>
+                </div>
+                <p className="helper java-filter-help">
+                  安装完成后加入共享 Java 列表。部分版本或架构仅提供
+                  JDK，可切换包类型查找。
+                </p>
+              </div>
+            </div>
+          </aside>
+        </div>
+        <div className="catalog-results" aria-busy={loading}>
+          {activeFilters.length > 0 && (
+            <div className="catalog-active-filters" aria-label="已选筛选">
+              {activeFilters.map(({ label, reset }) => (
+                <button
+                  key={label}
+                  onClick={reset}
+                  aria-label={`移除筛选 ${label}`}
+                >
+                  {label}
+                  <X size={13} />
+                </button>
+              ))}
+            </div>
+          )}
           <LoadingState loading={loading} label="正在获取 Java 安装包…">
             {error ? (
               <section className="panel has-surface">

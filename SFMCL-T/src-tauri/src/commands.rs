@@ -813,6 +813,13 @@ async fn dispatch(app: tauri::AppHandle, r: Arc<Runtime>, op: &str, p: Value) ->
             });
             Ok(json!(id))
         }
+        "crash.javaTarget" => {
+            let job = r.jobs.get(text(&p, "id")?)?;
+            let settings = r.settings.get();
+            Ok(json!(tokio::task::spawn_blocking(move || {
+                crash::java_download_target(&settings, &job)
+            }).await??))
+        }
         "crash.acknowledge" => {
             let job = r.jobs.get(text(&p, "id")?)?;
             crash::acknowledge(&r.directory, &job)?;

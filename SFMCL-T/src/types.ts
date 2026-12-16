@@ -178,6 +178,7 @@ export interface Step {
 }
 export interface CrashReport {
   category: string;
+  requiredJavaMajor?: number;
   title: string;
   description: string;
   suggestions: string[];

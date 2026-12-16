@@ -4,7 +4,7 @@ use crate::{
     jobs::{Job, JobSnapshot, Jobs},
     paths::{atomic_write, safe_join},
 };
-use anyhow::{Context, Result};
+use anyhow::{ensure, Context, Result};
 use regex::Regex;
 use serde::{Deserialize, Serialize};
 use std::{
@@ -23,6 +23,8 @@ const RETAIN_REPORTS: usize = 20;
 #[serde(rename_all = "camelCase")]
 pub struct CrashReport {
     pub category: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub required_java_major: Option<u32>,
     pub title: String,
     pub description: String,
     pub suggestions: Vec<String>,
@@ -204,6 +206,7 @@ impl Capture {
 fn finding(category: &str, title: &str, description: &str, suggestions: &[&str]) -> CrashReport {
     CrashReport {
         category: category.into(),
+        required_java_major: None,
         title: title.into(),
         description: description.into(),
         suggestions: suggestions.iter().map(|s| (*s).into()).collect(),
@@ -221,18 +224,17 @@ fn analyze(text: &str) -> Option<(u8, CrashReport)> {
         || text.contains("游戏需要 Java")
         || text.contains("找不到 Java")
     {
-        return Some((
-            100,
-            finding(
-                "java",
-                "Java 版本不兼容或未安装",
-                "当前 Java 无法运行此游戏或其中的模组。",
-                &[
-                    "在版本设置中选择游戏与加载器要求的 Java 版本。",
-                    "如果本机没有兼容版本，请先安装对应的 64 位 Java，再重新启动。",
-                ],
-            ),
-        ));
+        let mut report = finding(
+            "java",
+            "Java 版本不兼容或未安装",
+            "当前 Java 无法运行此游戏或其中的模组。",
+            &[
+                "在版本设置中选择游戏与加载器要求的 Java 版本。",
+                "如果本机没有兼容版本，请先安装对应的 64 位 Java，再重新启动。",
+            ],
+        );
+        report.required_java_major = required_java_major(text);
+        return Some((100, report));
     }
     if text.contains("32 位 Java 不支持所选内存")
         || lower.contains("could not reserve enough space")
@@ -455,6 +457,61 @@ pub fn startup_failure(data: &Path, job: &Job, error: &str, secrets: &[String]) 
     }
     let text = redact(&format!("{}\n{error}", snapshot.log.join("\n")), secrets);
     publish(data, job, vec![(None, text)], None, true, secrets);
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct JavaDownloadTarget {
+    #[serde(flatten)]
+    pub version: super::versions::VersionInfo,
+    pub directory: String,
+}
+
+/// Resolve the failed game's own directory and inherited metadata. The active
+/// selection may have changed since this launch, especially for restored reports.
+pub fn java_download_target(
+    settings: &crate::config::Settings,
+    job: &Job,
+) -> Result<JavaDownloadTarget> {
+    let snapshot = job.snapshot();
+    ensure!(
+        snapshot
+            .crash_report
+            .as_ref()
+            .is_some_and(|report| report.category == "java"),
+        "此任务不属于 Java 版本问题"
+    );
+    let launch = snapshot.launch.context("此任务没有关联的游戏版本")?;
+    let root = settings.registered_game_root(Path::new(&launch.directory))?;
+    let mut version = super::versions::scan(&root)?
+        .into_iter()
+        .find(|version| version.id == launch.version_id)
+        .context("本次启动的游戏版本已不存在，请先检查游戏目录")?;
+    ensure!(
+        version.error.is_none(),
+        "无法读取游戏的 Java 要求：{}",
+        version.error.as_deref().unwrap_or_default()
+    );
+    // A loader or mod can require a higher JVM than the vanilla metadata.
+    if let Some(required) = snapshot
+        .crash_report
+        .as_ref()
+        .and_then(|report| report.required_java_major)
+    {
+        version.java_major = version.java_major.max(required);
+    }
+    Ok(JavaDownloadTarget {
+        version,
+        directory: launch.directory,
+    })
+}
+
+fn required_java_major(text: &str) -> Option<u32> {
+    Regex::new(r"(?:找不到 Java|游戏需要 Java)\s+(\d+)")
+        .ok()?
+        .captures(text)
+        .and_then(|captures| captures[1].parse::<u32>().ok())
+        .filter(|major| (6..=100).contains(major))
 }
 
 fn saved_reports(data: &Path) -> Vec<(PathBuf, JobSnapshot)> {

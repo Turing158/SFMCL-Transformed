@@ -31,10 +31,10 @@ export function javaPackagesFixture() {
     if (delay) await new Promise((resolve) => setTimeout(resolve, delay));
     if (failure) throw Error(failure);
     if (operation === "java.packages.info") return { majors: [8, 11, 16, 17, 21, 25], platform: "windows", architecture: "x64" };
-    if (operation === "java.packages.search") return {
-      items: items.filter((p) => payload.major === 21 && payload.architecture === "x64" && payload.packageType === "jre" && (payload.distribution === "all" || p.distribution === payload.distribution) && (!payload.version || p.version.startsWith(payload.version))),
-      hasMore: payload.page === 0, warnings: test.javaWarnings || [],
-    };
+    if (operation === "java.packages.search") {
+      const matches = test.javaPackages.filter((p) => p.major === payload.major && p.architecture === payload.architecture && p.packageType === payload.packageType && (payload.distribution === "all" || p.distribution === payload.distribution) && (!payload.version || p.version.startsWith(payload.version)));
+      return { items: matches, hasMore: payload.page === 0 && matches.length > 0, warnings: test.javaWarnings || [] };
+    }
     if (operation === "java.packages.install") {
       const id = `java-${test.tasks.jobs.length}`;
       test.tasks.jobs.push({ id, title: "安装 Java 21", status: "running", steps: [{ name: "下载与校验", status: "running", detail: "正在下载" }], currentStep: 0, downloadId: null, log: [], createdAt: Date.now(), target: payload.versionId });

@@ -75,14 +75,26 @@ function ProjectDownloads({ count }: { count: number }) {
 
 export function Resources() {
   const app = useApp();
-  return app.route.page === "resources" && app.route.tab === "java" ? <JavaDownloads /> : <ResourceCatalog />;
+  if (app.route.page === "resources" && app.route.tab === "java") {
+    const version = app.route.returnTo?.detail?.version;
+    return (
+      <JavaDownloads
+        key={JSON.stringify([
+          version?.directory,
+          version?.id,
+          version?.javaMajor,
+        ])}
+      />
+    );
+  }
+  return <ResourceCatalog />;
 }
 
 function ResourceCatalog() {
   const app = useApp();
   const pageActive = usePageActive();
   const route = app.route.page === "resources" ? app.route : undefined;
-  const tab = route?.tab === "java" ? "minecraft" : route?.tab ?? "minecraft";
+  const tab = route?.tab === "java" ? "minecraft" : (route?.tab ?? "minecraft");
   const datapackTarget = tab === "datapack" ? route?.datapackTarget : undefined;
   const isMinecraft = tab === "minecraft";
   const [filters, setFilters] = useSessionState(

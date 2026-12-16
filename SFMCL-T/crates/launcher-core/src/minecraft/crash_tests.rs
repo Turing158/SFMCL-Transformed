@@ -144,6 +144,57 @@ fn reports_survive_restart_and_acknowledgement_is_persistent() {
 }
 
 #[test]
+fn java_download_target_uses_the_failed_games_metadata_and_required_major() {
+    let temp = tempfile::tempdir().unwrap();
+    let directory = temp.path().join("Minecraft");
+    let root = directory.join(".minecraft");
+    let version_dir = root.join("versions/1.20.1");
+    fs::create_dir_all(&version_dir).unwrap();
+    fs::write(
+        version_dir.join("1.20.1.json"),
+        r#"{"id":"1.20.1","type":"release","javaVersion":{"majorVersion":17}}"#,
+    )
+    .unwrap();
+
+    let mut settings = crate::config::Settings::default();
+    settings.game_dirs = vec![crate::config::GameDirectory {
+        name: "Minecraft".into(),
+        path: directory.to_string_lossy().into_owned(),
+        direct_root: false,
+    }];
+    let jobs = Jobs::default();
+    let failed = jobs.create(JobKind::Launch, "启动 1.20.1".into(), &["游戏运行"]);
+    failed.set_launch_context(LaunchContext {
+        direct_root: false,
+        version_id: "1.20.1".into(),
+        game_version: "1.20.1".into(),
+        directory: directory.to_string_lossy().into_owned(),
+        player_name: "Alex".into(),
+        offline_lan: false,
+        running: false,
+    });
+    startup_failure(temp.path(), &failed, "找不到 Java 21", &[]);
+
+    let target = java_download_target(&settings, &failed).unwrap();
+    assert_eq!(target.version.id, "1.20.1");
+    assert_eq!(target.version.java_major, 21);
+    assert_eq!(target.directory, directory.to_string_lossy().into_owned());
+
+    let unrelated = jobs.create(JobKind::Launch, "启动其他版本".into(), &["游戏运行"]);
+    unrelated.set_launch_context(LaunchContext {
+        direct_root: false,
+        version_id: "1.20.1".into(),
+        game_version: "1.20.1".into(),
+        directory: directory.to_string_lossy().into_owned(),
+        player_name: "Alex".into(),
+        offline_lan: false,
+        running: false,
+    });
+    startup_failure(temp.path(), &unrelated, MISSING, &[]);
+    assert!(java_download_target(&settings, &unrelated).is_err());
+}
+
+#[test]
 fn cancellation_and_download_failure_do_not_create_crash_reports() {
     let temp = tempfile::tempdir().unwrap();
     let jobs = Jobs::default();

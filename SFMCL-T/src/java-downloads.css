@@ -10,44 +10,6 @@
   min-height: var(--button-height);
   white-space: nowrap;
 }
-.java-downloads .catalog-layout {
-  grid-template-areas: "filters results";
-  grid-template-columns: 230px minmax(0, 1fr);
-  grid-template-rows: 1fr;
-  gap: 20px;
-}
-.java-downloads .catalog-sidebar {
-  grid-area: filters;
-  display: flex;
-  flex-direction: column;
-  gap: 16px;
-  padding: 18px;
-  --surface-fill: var(--panel);
-  --surface-edge: var(--line);
-}
-.java-downloads .catalog-sidebar > .surface-frame {
-  display: block;
-}
-.java-downloads .catalog-sidebar .field {
-  display: grid;
-  gap: 6px;
-  min-width: 0;
-  margin: 0;
-}
-.java-filters-body {
-  display: flex;
-  flex-direction: column;
-  gap: 16px;
-}
-.java-filter-toggle {
-  display: none;
-}
-.java-downloads .catalog-toolbar {
-  margin: 0;
-}
-.java-downloads .catalog-toolbar .catalog-view {
-  margin-left: auto;
-}
 .java-downloads .catalog-results {
   justify-content: flex-start;
 }
@@ -57,16 +19,12 @@
 .java-downloads .catalog-header {
   margin-bottom: 0;
 }
-.java-downloads .catalog-sidebar .helper {
-  margin: 0;
-  line-height: 1.6;
+.java-downloads .catalog-header.java-search-only {
+  grid-template-columns: minmax(0, 1fr);
 }
-.java-result-heading {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-  margin-bottom: 16px;
+.java-filter-help {
+  margin: 16px 0 0;
+  line-height: 1.6;
 }
 .java-package {
   display: flex;
@@ -102,23 +60,6 @@
   margin-top: 20px;
 }
 @container resource-center (max-width: 620px) {
-  .java-downloads .catalog-layout {
-    grid-template-areas: "filters" "results";
-    grid-template-columns: minmax(0, 1fr);
-    grid-template-rows: auto 1fr;
-  }
-  .java-downloads .catalog-sidebar {
-    position: relative;
-  }
-  .java-filter-toggle {
-    display: inline-flex;
-  }
-  .java-downloads .catalog-toolbar > strong {
-    display: none;
-  }
-  .java-downloads[data-filters-open="false"] .java-filters-body {
-    display: none;
-  }
   .java-downloads .catalog-header {
     grid-template-columns: minmax(0, 1fr);
     gap: 10px;

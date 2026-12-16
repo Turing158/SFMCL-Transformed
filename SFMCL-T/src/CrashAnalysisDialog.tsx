@@ -1,11 +1,11 @@
-import { useEffect, useId, useState } from "react";
-import { FolderOpen, TriangleAlert } from "lucide-react";
+import { useEffect, useId, useRef, useState } from "react";
+import { Download, FolderOpen, TriangleAlert } from "lucide-react";
 import { api } from "./api";
 import { Button, ErrorBanner, Modal } from "./components";
 import { useTaskSelector } from "./tasks";
 import { useApp } from "./store";
 import { useSessionState } from "./windowSession";
-import type { Job } from "./types";
+import type { Job, Version } from "./types";
 import "./crash-analysis.css";
 
 export function CrashAnalysisDialog({
@@ -15,10 +15,29 @@ export function CrashAnalysisDialog({
   job: Job;
   onClose: () => void;
 }) {
+  const app = useApp();
   const descriptionId = useId();
   const [opening, setOpening] = useState(false);
   const [error, setError] = useState("");
   const report = job.crashReport!;
+  const javaIssue = report.category === "java";
+  const downloadTarget = useRef<Version | null>(null);
+  async function openDownload(requestClose: () => boolean) {
+    if (opening) return;
+    setOpening(true);
+    setError("");
+    try {
+      downloadTarget.current = await api<Version>("crash.javaTarget", {
+        id: job.id,
+      });
+      // Keep the target until the dialog's exit animation has finished.
+      requestClose();
+    } catch (error) {
+      setError(String(error));
+    } finally {
+      setOpening(false);
+    }
+  }
   async function openLog() {
     if (opening) return;
     setOpening(true);
@@ -37,7 +56,19 @@ export function CrashAnalysisDialog({
       className="crash-analysis-dialog"
       descriptionId={descriptionId}
       showError={false}
-      onClose={onClose}
+      onClose={() => {
+        onClose();
+        const version = downloadTarget.current;
+        if (version)
+          app.navigate({
+            page: "resources",
+            tab: "java",
+            returnTo: {
+              page: "versions",
+              detail: { kind: "settings", version },
+            },
+          });
+      }}
     >
       {(requestClose) => (
         <>
@@ -65,11 +96,29 @@ export function CrashAnalysisDialog({
           </section>
           <ErrorBanner message={error} />
           <div className="dialog-actions">
-            <Button disabled={opening} onClick={() => void openLog()}>
-              <FolderOpen size={16} aria-hidden="true" />
-              {opening ? "正在打开…" : "前往日志所在位置"}
+            <Button
+              disabled={opening}
+              onClick={() =>
+                javaIssue ? void openDownload(requestClose) : void openLog()
+              }
+            >
+              {javaIssue ? (
+                <Download size={16} aria-hidden="true" />
+              ) : (
+                <FolderOpen size={16} aria-hidden="true" />
+              )}
+              {opening
+                ? "正在打开…"
+                : javaIssue
+                  ? "前往下载"
+                  : "前往日志所在位置"}
             </Button>
-            <Button primary data-modal-autofocus onClick={requestClose}>
+            <Button
+              primary
+              data-modal-autofocus
+              disabled={opening}
+              onClick={requestClose}
+            >
               确认
             </Button>
           </div>
