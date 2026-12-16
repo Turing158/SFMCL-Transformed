@@ -34,7 +34,7 @@ try {
   await page.goto(process.env.SFMCL_T_UI_URL || "http://127.0.0.1:1420/");
   await nav("版本管理");
   await page.getByRole("button", { name: "游戏设置 1.21.4", exact: true }).click();
-  const actions = page.locator('[data-setting-group="java"] .input-action');
+  const actions = page.locator('[data-setting-group="java"] .settings-card-actions');
   await expect(actions.getByRole("button", { name: /^(下载 Java|扫描|手动添加)$/ })).toHaveText(["下载 Java", "扫描", "手动添加"]);
   const downloadBox = await entry().boundingBox();
   const scanBox = await page.getByRole("button", { name: "扫描", exact: true }).boundingBox();

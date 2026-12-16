@@ -448,7 +448,7 @@ export function GameSettingsFields({
       <SettingsCard
         group="java"
         title="Java 运行环境"
-        actions={!version && javaActions}
+        actions={javaActions}
         {...cardProps}
       >
         <div className="input-action">
@@ -488,7 +488,6 @@ export function GameSettingsFields({
               );
             })}
           </Select>
-          {version && javaActions}
         </div>
         {javaInfoError && (
           <p className="inline-error" role="alert">
