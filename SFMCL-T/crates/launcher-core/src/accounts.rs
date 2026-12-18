@@ -553,6 +553,11 @@ impl Accounts {
             player = self.refresh(id).await?;
         }
         Ok(LaunchIdentity {
+            offline_skin: (!player.online && player.yggdrasil.is_none() && !player.skin.is_empty())
+                .then(|| crate::minecraft::offline_skin::OfflineSkin {
+                    path: player.skin.clone(),
+                    slim: player.slim,
+                }),
             name: player.name,
             uuid: player
                 .yggdrasil
@@ -742,6 +747,37 @@ mod tests {
             Arc::new(Jobs::default()),
         )
         .unwrap()
+    }
+
+    #[tokio::test]
+    async fn saved_offline_skin_is_carried_through_reopen_rename_and_reset() {
+        let dir = tempfile::tempdir().unwrap();
+        let accounts = open_accounts(dir.path());
+        let player = accounts.add_offline("SkinQA").unwrap();
+        let source = dir.path().join("chosen.png");
+        let mut png = vec![0; 33];
+        png[..8].copy_from_slice(b"\x89PNG\r\n\x1a\n");
+        png[12..16].copy_from_slice(b"IHDR");
+        png[16..20].copy_from_slice(&64u32.to_be_bytes());
+        png[20..24].copy_from_slice(&64u32.to_be_bytes());
+        std::fs::write(&source, &png).unwrap();
+        let saved = accounts.skin(&player.uuid, Some(&source), true).unwrap();
+        std::fs::remove_file(source).unwrap();
+        let reopened = open_accounts(dir.path());
+        let renamed = reopened.rename(&player.uuid, "SkinRenamed").unwrap();
+        let identity = reopened.launch_identity(&renamed.uuid).await.unwrap();
+        let skin = identity.offline_skin.unwrap();
+        assert_eq!(identity.uuid, offline_uuid("SkinRenamed"));
+        assert_eq!(skin.path, saved.skin);
+        assert!(skin.slim);
+        assert_eq!(std::fs::read(skin.path).unwrap(), png);
+        reopened.skin(&renamed.uuid, None, false).unwrap();
+        assert!(reopened
+            .launch_identity(&renamed.uuid)
+            .await
+            .unwrap()
+            .offline_skin
+            .is_none());
     }
 
     #[tokio::test]

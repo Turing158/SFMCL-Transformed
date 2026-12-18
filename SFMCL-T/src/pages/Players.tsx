@@ -24,7 +24,7 @@ import { usePointerReorder } from "../usePointerReorder";
 import type { PointerReorderOptions } from "../usePointerReorder";
 import { usePlayerAppearanceTransition } from "../usePlayerAppearanceTransition";
 import { usePlayerIdentityTransition } from "../usePlayerIdentityTransition";
-import { confirmAction, pick, external } from "../api";
+import { confirmAction, external } from "../api";
 import { Badge, Button, Skin, PixelFrame } from "../components";
 import { PageTitle } from "../PageHeader";
 import { usePlayerLogin } from "../usePlayerLogin";
@@ -633,26 +633,12 @@ export function Players() {
                           onClick={() =>
                             void app.run(async () => {
                               if (!selected) return;
-                              if (selected.online) {
-                                app.clearError();
-                                setModal({
-                                  kind: "skin",
-                                  player: selected,
-                                  previewMode: mode,
-                                });
-                                return;
-                              }
-                              const path = await pick(false, ["png"]);
-                              if (path)
-                                await app.update(
-                                  "players.skin",
-                                  {
-                                    id: selected.uuid,
-                                    path,
-                                    slim: selected.slim,
-                                  },
-                                  "皮肤已更新",
-                                );
+                              app.clearError();
+                              setModal({
+                                kind: "skin",
+                                player: selected,
+                                previewMode: mode,
+                              });
                             })
                           }
                         >

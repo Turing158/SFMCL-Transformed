@@ -122,7 +122,31 @@ try {
     "Front/back renders different skin pixels and model updates reach the account API",
   );
 
+  await page.evaluate(() => {
+    const skin = document.createElement("canvas");
+    skin.width = skin.height = 64;
+    const context = skin.getContext("2d");
+    context.fillStyle = "#e61e3c";
+    context.fillRect(0, 0, 64, 64);
+    window.__pixelTest.image = skin.toDataURL();
+  });
   await ui.getByRole("button", { name: "更换皮肤", exact: true }).click();
+  const offlineSkin = page.getByRole("dialog", {
+    name: "更换离线皮肤",
+    exact: true,
+  });
+  await expect(offlineSkin).toContainText("断网也可显示");
+  await offlineSkin
+    .getByRole("button", { name: "选择皮肤文件", exact: true })
+    .click();
+  await expect(offlineSkin).toContainText("skin.png");
+  await expect(
+    offlineSkin.getByRole("switch", { name: "纤细模型" }),
+  ).toBeChecked();
+  await offlineSkin
+    .getByRole("button", { name: "保存皮肤", exact: true })
+    .click();
+  await expect(offlineSkin).toHaveCount(0);
   await expect
     .poll(() => last("players.skin"))
     .toEqual({ id: "steve", path: "C:/Test/skin.png", slim: true });
@@ -146,6 +170,14 @@ try {
   ).toBeEnabled();
   const skinRequests = await count("players.skin");
   await ui.getByRole("button", { name: "更换皮肤", exact: true }).click();
+  await expect(offlineSkin).toBeVisible();
+  await offlineSkin
+    .getByRole("button", { name: "选择皮肤文件", exact: true })
+    .click();
+  await expect(
+    offlineSkin.getByRole("button", { name: "保存皮肤", exact: true }),
+  ).toBeDisabled();
+  await offlineSkin.getByRole("button", { name: "取消", exact: true }).click();
   await expect(
     ui.getByRole("button", { name: "更换皮肤", exact: true }),
   ).toBeEnabled();

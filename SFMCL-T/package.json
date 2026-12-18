@@ -10,6 +10,8 @@
     "dev": "vite --host 127.0.0.1",
     "build": "npm run check:corners && tsc -b && vite build",
     "build:offline-lan-agent": "node scripts/build-offline-lan-agent.mjs",
+    "build:offline-skin-agent": "node scripts/build-offline-skin-agent.mjs",
+    "test:offline-skin-agent": "node scripts/test-offline-skin-agent.mjs",
     "test:offline-lan-agent": "node scripts/test-offline-lan-agent.mjs",
     "test:offline-lan-ui": "node scripts/verify-offline-lan-ui.mjs",
     "preview": "vite preview --host 127.0.0.1",

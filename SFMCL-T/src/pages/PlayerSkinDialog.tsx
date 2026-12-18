@@ -72,7 +72,7 @@ export function PlayerSkinDialog({
 
   return (
     <Modal
-      title="更换正版皮肤"
+      title={player.online ? "更换正版皮肤" : "更换离线皮肤"}
       onClose={onClose}
       closeDisabled={saving}
       className="player-profile-dialog player-skin-dialog"
@@ -124,6 +124,11 @@ export function PlayerSkinDialog({
                   disabled={disabled}
                 />
               </div>
+              {!player.online && (
+                <p className="helper">
+                  保存后下次启动游戏生效，断网也可显示。此皮肤仅在本机游戏中显示。
+                </p>
+              )}
             </div>
           </div>
           <div className="dialog-actions">
@@ -131,7 +136,7 @@ export function PlayerSkinDialog({
               取消
             </Button>
             <Button primary type="submit" disabled={disabled || !draft}>
-              {saving ? "正在保存…" : "上传皮肤"}
+              {saving ? "正在保存…" : player.online ? "上传皮肤" : "保存皮肤"}
             </Button>
           </div>
         </form>

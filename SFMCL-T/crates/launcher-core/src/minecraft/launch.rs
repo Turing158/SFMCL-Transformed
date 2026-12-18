@@ -19,6 +19,7 @@ pub struct LaunchIdentity {
     pub access_token: String,
     pub online: bool,
     pub auth_server: Option<String>,
+    pub offline_skin: Option<super::offline_skin::OfflineSkin>,
 }
 
 struct LaunchOptions {
@@ -214,6 +215,10 @@ impl Installer {
             yggdrasil: player.auth_server.is_some(),
         };
         let mut args = build_for(root, id, &version, &settings, &identity, memory, &libs)?;
+        if let Some(argument) = super::offline_skin::prepare(root, &player).await? {
+            job.log("已准备游戏内离线皮肤，服务随游戏运行".into());
+            args.insert(0, argument);
+        }
         if settings.offline_lan {
             let argument =
                 super::offline_lan::prepare(self, root, &version, &java.path, &job).await?;
@@ -345,6 +350,7 @@ mod tests {
                     access_token: String::new(),
                     online: false,
                     auth_server: None,
+                    offline_skin: None,
                 },
             )
             .await
@@ -403,6 +409,7 @@ mod tests {
             access_token: String::new(),
             online: false,
             auth_server: None,
+            offline_skin: None,
         };
         // This single-thread runtime hasn't polled either workflow yet, so
         // both jobs retain their guards while we try the deletion lock.
