@@ -20,14 +20,14 @@ use sfmcl_t_core::{
     minecraft::{
         crash,
         installer::{InstallRequest, Installer},
-        java, loaders, version_settings, versions,
+        java, loader_modify, loaders, version_settings, versions,
     },
     paths::{atomic_write, safe_join},
     resources::{
         community::Community,
         datapacks,
         install::{ModInstaller, Target as ModInstallTarget},
-        local,
+        local, world_backups,
         modpacks::export::{ExportDraft, ExportPlanRequest, ExportTarget, ModpackExporter},
         modpacks::update::{self as modpack_update, ApplyRequest, PrepareRequest},
         modpacks::{ModpackRequest, Modpacks, UrlResolver},
@@ -101,6 +101,8 @@ impl Runtime {
     pub fn new(directory: PathBuf) -> Result<Self> {
         std::fs::create_dir_all(&directory)?;
         let settings = Arc::new(ConfigStore::open(&directory)?);
+        // Existing clients keep this policy for the lifetime of the launcher.
+        sfmcl_t_core::proxy::configure(&settings.get().network_proxy)?;
         let vault = Arc::new(Vault::open(&directory)?);
         let downloads = DownloadManager::open(
             &directory.join("downloads"),
@@ -659,6 +661,33 @@ async fn dispatch(app: tauri::AppHandle, r: Arc<Runtime>, op: &str, p: Value) ->
             Ok(json!(value))
         }
         "versions.detail" => versions::resolve(&r.target_root(&p)?, text(&p, "id")?),
+        "versions.loader.info" => {
+            let root = r.target_root(&p)?;
+            let id = text(&p, "id")?.to_owned();
+            let installer = r.installer.clone();
+            Ok(json!(
+                tokio::task::spawn_blocking(move || loader_modify::info(&installer, &root, &id))
+                    .await??
+            ))
+        }
+        "versions.loader.preview" | "versions.loader.start" => {
+            let root = r.target_root(&p)?;
+            let mut request: loader_modify::ModifyRequest = decode(p)?;
+            request.root = root;
+            if op == "versions.loader.preview" {
+                Ok(json!(loader_modify::preview(&r.installer, &request).await?))
+            } else {
+                Ok(json!(r.installer.modify_loader(request).await?))
+            }
+        }
+        "versions.loader.restore" => {
+            let root = r.target_root(&p)?;
+            let id = text(&p, "id")?.to_owned();
+            let backup = text(&p, "backup")?.to_owned();
+            tokio::task::spawn_blocking(move || loader_modify::restore(&root, &id, &backup))
+                .await??;
+            Ok(json!(true))
+        }
         "versions.select" => {
             let id = text(&p, "id")?;
             let settings = r.settings.get();
@@ -906,6 +935,39 @@ async fn dispatch(app: tauri::AppHandle, r: Arc<Runtime>, op: &str, p: Value) ->
                 .await??
             ))
         }
+        "resources.worldBackups.list"
+        | "resources.worldBackups.create"
+        | "resources.worldBackups.restore"
+        | "resources.worldBackups.delete"
+        | "resources.worldBackups.open" => {
+            let selection = decode(p["target"].clone())?;
+            let settings = r.settings.get();
+            let jobs = r.jobs.clone();
+            let action = op.strip_prefix("resources.worldBackups.").unwrap().to_owned();
+            let result = tokio::task::spawn_blocking(move || -> Result<Value> {
+                let target = datapacks::Target::resolve(&settings, selection)?;
+                match action.as_str() {
+                    "list" => Ok(json!(world_backups::list(&target)?)),
+                    "create" => Ok(json!(world_backups::create(&target, &settings, &jobs)?)),
+                    "restore" => Ok(json!(world_backups::restore(&target, &settings, &jobs, text(&p, "name")?)?)),
+                    "delete" => {
+                        world_backups::delete(&target, &settings, &jobs, text(&p, "name")?)?;
+                        Ok(json!(true))
+                    }
+                    "open" => {
+                        let folder = world_backups::folder(&target)?;
+                        std::fs::create_dir_all(&folder)?;
+                        Ok(json!(folder))
+                    }
+                    _ => unreachable!(),
+                }
+            }).await??;
+            if op == "resources.worldBackups.open" {
+                app.opener().open_path(result.as_str().context("备份目录无效")?, None::<&str>)?;
+                return Ok(json!(true));
+            }
+            Ok(result)
+        }
         "resources.datapacks.list"
         | "resources.datapacks.open"
         | "resources.datapacks.import"
@@ -1021,6 +1083,12 @@ async fn dispatch(app: tauri::AppHandle, r: Arc<Runtime>, op: &str, p: Value) ->
             let _guard = sfmcl_t_core::resources::install::launch_guard(&root)?;
             let path = PathBuf::from(text(&p, "path")?);
             local::delete_pack(&root, &path.strip_prefix(&root)?.to_string_lossy())?;
+            Ok(json!(true))
+        }
+        "resources.deleteScreenshot" => {
+            let root = r.resource_root(&p)?;
+            let path = PathBuf::from(text(&p, "path")?);
+            local::delete_screenshot(&root, &path.strip_prefix(&root)?.to_string_lossy())?;
             Ok(json!(true))
         }
         "resources.search" => Ok(json!(r.community.search(&decode(p)?).await?)),
@@ -1326,10 +1394,17 @@ async fn dispatch(app: tauri::AppHandle, r: Arc<Runtime>, op: &str, p: Value) ->
             } else {
                 let path = PathBuf::from(source);
                 r.allowed_path(&path)?;
-                if std::fs::metadata(&path)?.len() > 8 * 1024 * 1024 {
-                    bail!("图片超过 8 MB");
+                let limit = if path.parent().and_then(Path::file_name).is_some_and(|name| name == "screenshots") {
+                    64 * 1024 * 1024
+                } else { 8 * 1024 * 1024 };
+                if std::fs::metadata(&path)?.len() > limit {
+                    bail!("图片超过 {} MB", limit / 1024 / 1024);
                 }
-                std::fs::read(&path)?
+                use std::io::Read;
+                let mut bytes = Vec::new();
+                std::fs::File::open(&path)?.take(limit + 1).read_to_end(&mut bytes)?;
+                if bytes.len() as u64 > limit { bail!("图片过大"); }
+                bytes
             };
             let mime = if bytes.starts_with(b"\x89PNG") {
                 "image/png"

@@ -1,0 +1,106 @@
+.loader-modify-page {
+  display: grid;
+  gap: 18px;
+  min-width: 0;
+}
+.loader-modify-page form {
+  display: grid;
+  gap: 18px;
+  min-width: 0;
+}
+.loader-modify-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+.loader-modify-heading h2,
+.loader-modify-heading p {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+.loader-modify-heading p,
+.loader-comparison small {
+  color: var(--muted);
+}
+.loader-comparison {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+  align-items: center;
+  gap: 16px;
+  padding: 16px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+}
+.loader-comparison div {
+  display: grid;
+  gap: 6px;
+  overflow-wrap: anywhere;
+}
+.loader-save-options {
+  min-width: 0;
+  padding: 16px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+}
+.loader-save-toggle {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  min-height: 24px;
+  cursor: pointer;
+}
+.loader-save-toggle > span {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.loader-save-toggle:has(input:disabled) {
+  cursor: default;
+}
+.loader-save-details {
+  opacity: 0;
+  transform: translateY(calc(-6px * var(--interface-motion-travel, 1)));
+  transition:
+    grid-template-rows calc(260ms * var(--interface-motion-scale, 1)) ease,
+    opacity calc(180ms * var(--interface-motion-scale, 1)) ease,
+    transform calc(260ms * var(--interface-motion-scale, 1)) ease;
+}
+.loader-save-details[aria-hidden="false"] {
+  opacity: 1;
+  transform: translateY(0);
+}
+.loader-save-details .field {
+  min-width: 0;
+  margin: 0;
+  padding: 12px 3px 3px;
+}
+.loader-backups {
+  display: grid;
+  gap: 12px;
+}
+.loader-backup {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 12px;
+}
+.loader-backup span {
+  overflow-wrap: anywhere;
+}
+.loader-backups h3 {
+  margin: 0;
+}
+@media (max-width: 540px) {
+  .loader-save-options {
+    padding: 12px;
+  }
+  .loader-comparison {
+    gap: 10px;
+    padding: 12px;
+  }
+  .loader-comparison strong {
+    font-size: 13px;
+  }
+}

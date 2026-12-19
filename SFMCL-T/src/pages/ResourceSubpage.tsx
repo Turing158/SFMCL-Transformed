@@ -13,7 +13,7 @@ export function ResourceSubpage({
 }: {
   title: string;
   titleContent?: ReactNode;
-  tab: ResourceTab | "world";
+  tab: ResourceTab | "world" | "screenshot";
   action?: ReactNode;
   children: ReactNode;
   afterBody?: ReactNode;

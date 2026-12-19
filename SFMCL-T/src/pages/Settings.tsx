@@ -24,6 +24,7 @@ import { previewInterfaceMotion } from "../interfaceMotion";
 import { useUpdateCheck } from "../UpdateCheckButton";
 import { About } from "./About";
 import { LocalDataSettings } from "../LocalDataSettings";
+import { NetworkProxyFields } from "../NetworkProxyFields";
 import { previewModeLabel } from "../playerPreview";
 import type {
   Player3DBackgroundType,
@@ -67,7 +68,7 @@ export function SettingsPage() {
   const change = <K extends keyof Settings>(key: K, value: Settings[K]) =>
     setDraft((s) => ({ ...s, [key]: value }));
   const toggle = (
-    key: "hardwareAcceleration" | "homeCleanMode",
+    key: "hardwareAcceleration" | "homeCleanMode" | "autoDownloadJava",
     title: string,
     description?: string,
   ) => (
@@ -151,6 +152,10 @@ export function SettingsPage() {
               onChange={(changes) =>
                 setDraft((current) => ({ ...current, ...changes }))
               }
+            />
+            <NetworkProxyFields
+              value={draft.networkProxy}
+              onChange={(value) => change("networkProxy", value)}
             />
             <section className="panel settings-section has-surface">
               <PixelFrame />
@@ -287,6 +292,11 @@ export function SettingsPage() {
             <section className="panel settings-section has-surface">
               <PixelFrame />
               <h2>下载</h2>
+              {toggle(
+                "autoDownloadJava",
+                "自动下载 Java",
+                "启动游戏时没有兼容的 Java，按当前下载源策略自动安装并继续启动。",
+              )}
               <div className="field">
                 <label htmlFor="download-cache-dir">下载缓存文件夹</label>
                 <div className="input-action cache-directory-actions">

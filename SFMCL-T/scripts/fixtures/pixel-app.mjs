@@ -70,6 +70,7 @@ export function pixelAppFixture({
     homeNoticeLayout: "single",
     downloadTaskDisplay: components ? "always" : "off",
     minecraftDownloadSource: "auto",
+    autoDownloadJava: true,
     downloadConcurrency: 8,
     downloadConnectionLimit: 16,
     downloadCacheDir: "",

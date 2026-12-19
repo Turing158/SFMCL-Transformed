@@ -168,12 +168,13 @@ impl Installer {
             mod_check::check(directory.clone(), version.clone(), settings.isolation).await?;
             job.step(0, "解析版本与兼容 Java");
         }
-        let java = java::select_with_store(
-            &self.settings,
-            &settings.java_path,
-            &settings.java_paths,
-            versions::required_java(&version),
-        )
+        let java = java::packages::Manager::new(
+            self.downloads.clone(),
+            self.jobs.clone(),
+            self.settings.clone(),
+            self.settings.directory().into(),
+        )?
+        .select_for_launch(&settings, versions::required_java(&version), &job)
         .await?;
         let memory = java::memory_mb(settings.auto_memory, settings.memory_mb);
         let libs = versions::GamePlatform::for_jvm(&java.architecture).libraries(&version)?;

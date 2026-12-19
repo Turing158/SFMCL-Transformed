@@ -657,7 +657,7 @@ try {
   await nextModPage();
   const beforeRefresh = await localRequestCount();
   await refreshLocal();
-  await expect.poll(localRequestCount).toBe(beforeRefresh + 4);
+  await expect.poll(localRequestCount).toBe(beforeRefresh + 5);
   await expect(modRows).toHaveCount(6);
   await expect(modPagination.getByRole("status")).toHaveText("第 3 / 3 页");
   await page.evaluate(() => {
@@ -698,13 +698,30 @@ try {
     .getByRole("button", { name: "打开所在目录", exact: true })
     .click();
   expect((await last("path.open")).path).toContain("/saves/test.zip");
-  const datapacks = details.getByRole("region", { name: "数据包", exact: true });
+  await expect(details.locator(".world-datapacks")).toHaveCount(0);
+  await back();
+  const packButton = page.getByRole("button", {
+    name: "数据包 1.20.1-Fabric 我的世界",
+    exact: true,
+  });
+  await expect(packButton).toBeVisible();
+  await page.setViewportSize({ width: 375, height: 960 });
+  const worldRow = page.locator('.local-compact-row[data-kind="world"]').filter({ has: packButton });
+  await expect.poll(async () => (await worldRow.boundingBox())?.width).toBeGreaterThan(250);
+  await worldRow.screenshot({ path: `${evidence}/world-actions.png` });
+  await packButton.click();
+  const datapacks = page.getByRole("dialog", { name: "数据包", exact: true });
   await expect(datapacks).toContainText("此存档暂无数据包");
   await page.evaluate(() => {
     window.__pixelTest.resources.selectedDirectory = "C:/Pixel-Test/local.zip";
   });
   await datapacks.getByRole("button", { name: "导入本地 ZIP" }).click();
   await expect(datapacks).toContainText("待游戏加载");
+  await expect
+    .poll(() => datapacks.evaluate((el) => el.getBoundingClientRect().right))
+    .toBe(page.viewportSize().width);
+  await page.screenshot({ path: `${evidence}/world-datapacks.png` });
+  await page.setViewportSize({ width: 1440, height: 960 });
   const localPack = datapacks.getByRole("listitem").filter({ hasText: "local.zip" });
   await localPack.getByRole("button", { name: "启用 local.zip" }).click();
   await expect(localPack).toContainText("已启用");
@@ -721,7 +738,7 @@ try {
     target: { versionId: "1.20.1-Fabric", worldId: "test.zip" },
   });
   await datapacks.getByRole("button", { name: "浏览数据包" }).click();
-  await expect(breadcrumbs).toContainText("1.20.1-Fabric 我的世界");
+  await expect(datapacks).toBeHidden();
   await page.getByRole("button", { name: "查看 Sodium 详情", exact: true }).click();
   await page.getByRole("tab", { name: /^下载/ }).click();
   await expect(page.locator("button.project-file")).toHaveCount(1);
@@ -737,7 +754,12 @@ try {
   await back();
   await back();
   await expect(datapacks).toContainText("test-0.zip");
-  checks.push("World details can import, enable, disable and delete packs, then browse with a preselected world and refresh after an online install.");
+  await datapacks.getByRole("button", { name: "关闭对话框" }).click();
+  await expect(datapacks).toHaveCount(0);
+  await page
+    .getByRole("button", { name: "1.20.1-Fabric 我的世界 详情", exact: true })
+    .click();
+  checks.push("World drawer can import, enable, disable and delete packs, then browse with a preselected world and refresh after an online install.");
   for (const theme of ["light", "dark"]) {
     await page.evaluate((value) => {
       document.documentElement.dataset.theme = value;

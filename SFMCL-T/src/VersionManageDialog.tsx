@@ -7,6 +7,7 @@ import {
   Cpu,
   FolderOpen,
   ImagePlus,
+  Images,
   Package,
   Pencil,
   RefreshCw,
@@ -124,7 +125,9 @@ export function VersionManageDialog({
                 className="icon-button has-surface inspector-rename-confirm"
                 aria-label="重命名"
                 data-tooltip="确认重命名"
-                disabled={trimmedName === version.id || !trimmedName || app.busy}
+                disabled={
+                  trimmedName === version.id || !trimmedName || app.busy
+                }
               >
                 <PixelFrame />
                 <Check size={16} aria-hidden="true" />
@@ -165,6 +168,65 @@ export function VersionManageDialog({
 
       <p className="drawer-section-label">实例操作</p>
       <div className="inspector-action-list">
+        <button
+          type="button"
+          className="inspector-row inspector-row-action has-surface"
+          aria-label="截图管理"
+          disabled={app.busy}
+          onClick={() => {
+            app.navigate({
+              page: "versions",
+              detail: {
+                kind: "resources",
+                version,
+                resourceKind: "screenshot",
+              },
+            });
+            onClose();
+          }}
+        >
+          <PixelFrame />
+          <span className="inspector-row-icon" aria-hidden="true">
+            <Images size={17} />
+          </span>
+          <span className="inspector-row-copy">
+            <span className="inspector-row-title">截图管理</span>
+            <span className="inspector-row-subtitle">
+              在本地资源中预览、打开和删除游戏截图
+            </span>
+          </span>
+          <ChevronRight
+            size={16}
+            className="inspector-row-chevron"
+            aria-hidden="true"
+          />
+        </button>
+        <button
+          type="button"
+          className="inspector-row inspector-row-action has-surface"
+          aria-label="修改加载器"
+          disabled={app.busy || !!version.error}
+          onClick={() => {
+            app.openVersionPage("loader-modify", version);
+            onClose();
+          }}
+        >
+          <PixelFrame />
+          <span className="inspector-row-icon" aria-hidden="true">
+            <Cpu size={17} />
+          </span>
+          <span className="inspector-row-copy">
+            <span className="inspector-row-title">修改加载器</span>
+            <span className="inspector-row-subtitle">
+              添加、更换或移除加载器，保留存档与配置
+            </span>
+          </span>
+          <ChevronRight
+            size={16}
+            className="inspector-row-chevron"
+            aria-hidden="true"
+          />
+        </button>
         <div
           className="inspector-row inspector-row-group has-surface"
           role="group"

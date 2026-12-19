@@ -140,9 +140,20 @@ impl Installer {
         offset: usize,
         platform: &versions::GamePlatform,
     ) -> Result<()> {
+        self.install_in_job_reusing(request, job, offset, platform, None)
+            .await
+    }
+    pub(crate) async fn install_in_job_reusing(
+        &self,
+        request: &InstallRequest,
+        job: Arc<Job>,
+        offset: usize,
+        platform: &versions::GamePlatform,
+        reuse: Option<(&Path, &str)>,
+    ) -> Result<()> {
         let work = work::InstallWork::create(&request.root, &job.snapshot().id)?;
         let result = self
-            .install_with_work(request, job.clone(), offset, work.path(), platform)
+            .install_with_work(request, job.clone(), offset, work.path(), platform, reuse)
             .await;
         // Clear download records and drain their workers before removing the
         // installer JARs/processor scratch files, on every completion path.
@@ -172,6 +183,7 @@ impl Installer {
         offset: usize,
         work: &Path,
         platform: &versions::GamePlatform,
+        reuse: Option<(&Path, &str)>,
     ) -> Result<()> {
         job.step(offset, "获取 Minecraft 官方版本信息");
         let mut base = self.base_version(&request.minecraft, &job).await?;
@@ -187,6 +199,44 @@ impl Installer {
         let files = self
             .files_with_libraries(&request.root, &base, &base_libs, &job)
             .await?;
+        let files = if let Some((root, id)) = reuse {
+            let root = root.to_path_buf();
+            let id = id.to_owned();
+            let stage = request.root.clone();
+            let name = request.name.clone();
+            let cancel = job.cancel.clone();
+            tokio::task::spawn_blocking(move || -> Result<_> {
+                let mut missing = vec![];
+                for file in files {
+                    if cancel.is_cancelled() {
+                        bail!("加载器修改已取消");
+                    }
+                    let relative = if file.path == format!("versions/{name}/{name}.jar") {
+                        format!("versions/{id}/{id}.jar")
+                    } else {
+                        file.path.clone()
+                    };
+                    let source = safe_join(&root, relative)?;
+                    // Only reuse content identified by an upstream checksum. Copying,
+                    // rather than linking, isolates processor writes from the old game.
+                    let verified = (file.sha1.is_some()
+                        || file.sha256.is_some()
+                        || file.sha512.is_some())
+                        && crate::downloads::verify_file_blocking(&source, &file, &cancel).is_ok();
+                    if verified {
+                        let dest = safe_join(&stage, &file.path)?;
+                        crate::resources::modpacks::archive::copy_file(&source, &dest, &cancel)?;
+                        crate::downloads::verify_file_blocking(&dest, &file, &cancel)?;
+                    } else {
+                        missing.push(file);
+                    }
+                }
+                Ok(missing)
+            })
+            .await??
+        } else {
+            files
+        };
         job.step(offset + 2, format!("下载并校验 {} 个文件", files.len()));
         jobs::download(
             &self.downloads,
@@ -264,6 +314,7 @@ impl Installer {
             )?,
             &serde_json::to_vec_pretty(&profile)?,
         )?;
+        super::loader_modify::installed(request, self.settings.get().isolation)?;
         job.step(offset + 5, "游戏版本已就绪");
         Ok(())
     }

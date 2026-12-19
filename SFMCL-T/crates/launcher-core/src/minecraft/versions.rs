@@ -700,6 +700,7 @@ pub fn rename(root: &Path, id: &str, new_id: &str) -> Result<()> {
         }
     }
     let original = std::fs::read(from.join(format!("{id}.json")))?;
+    let component_record = std::fs::read(safe_join(&from, ".tmcl/loader-components.json")?).ok();
     let mut value: Value = serde_json::from_slice(&original)?;
     value["id"] = json!(new_id);
     if value["jar"].as_str() == Some(id) {
@@ -715,10 +716,14 @@ pub fn rename(root: &Path, id: &str, new_id: &str) -> Result<()> {
             &to.join(format!("{new_id}.json")),
             &serde_json::to_vec_pretty(&value)?,
         )?;
+        super::loader_modify::renamed(&to, id, new_id, &original)?;
         std::fs::remove_file(to.join(format!("{id}.json")))?;
         Ok(())
     })();
     if result.is_err() {
+        if let Some(bytes) = component_record {
+            let _ = atomic_write(&to.join(".tmcl/loader-components.json"), &bytes);
+        }
         let new_jar = to.join(format!("{new_id}.jar"));
         if new_jar.exists() {
             let _ = std::fs::rename(new_jar, to.join(format!("{id}.jar")));

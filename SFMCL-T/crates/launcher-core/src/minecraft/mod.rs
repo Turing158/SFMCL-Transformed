@@ -10,6 +10,7 @@ pub mod java;
 pub mod launch;
 mod loader_sources;
 pub mod loaders;
+pub mod loader_modify;
 mod offline_lan;
 pub mod offline_skin;
 pub mod process;

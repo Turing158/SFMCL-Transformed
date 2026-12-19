@@ -87,6 +87,10 @@ pub fn history(root: &Path, id: &str) -> Result<Vec<Value>> {
     Ok(history)
 }
 pub fn ensure_ready(root: &Path, id: &str) -> Result<()> {
+    crate::minecraft::loader_modify::ensure_ready(root, id)?;
+    ensure_modpack_ready(root, id)
+}
+pub(crate) fn ensure_modpack_ready(root: &Path, id: &str) -> Result<()> {
     if history(root, id)?
         .iter()
         .any(|j| j["state"] == "applying" || j["state"] == "recovery_failed")
@@ -285,6 +289,7 @@ fn rollback(target: &Path, directory: &Path, journal: &Journal) -> Result<()> {
 
 pub fn restore(root: &Path, id: &str, backup_id: &str) -> Result<PathBuf> {
     let _guard = operation_guard(root, id)?;
+    crate::minecraft::loader_modify::ensure_ready(root, id)?;
     let target = instance(root, id)?;
     let directory = safe_join(&history_root(root, id)?, backup_id)?;
     let log = safe_join(&directory, "recovery.json")?;

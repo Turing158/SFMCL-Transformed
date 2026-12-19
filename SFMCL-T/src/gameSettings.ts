@@ -1,4 +1,5 @@
 import { filePathKey as javaPathKey } from "./gameDirectories";
+import { prepareNetworkProxy } from "./networkProxy";
 import type {
   GameSettingGroup,
   GameSettingGroups,
@@ -181,6 +182,7 @@ export function prepareSettings(draft: Settings, saved: Settings): Settings {
     downloadCacheDir: absoluteSettingsPath(draft.downloadCacheDir)
       ? draft.downloadCacheDir.trim()
       : saved.downloadCacheDir,
+    networkProxy: prepareNetworkProxy(draft.networkProxy, saved.networkProxy),
   };
 }
 

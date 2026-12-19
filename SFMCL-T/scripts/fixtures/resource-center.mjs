@@ -56,6 +56,7 @@ export function resourceCenterFixture() {
         ],
       ]),
     );
+    localItems[id].screenshot = [];
   }
   state.resources = {
     failNext: false,
@@ -64,6 +65,7 @@ export function resourceCenterFixture() {
     kind: "mod",
     selectedDirectory: null,
     worldDatapacks: {},
+    worldBackups: {},
   };
   window.__TAURI_INTERNALS__.invoke = async (command, args) => {
     if (command === "plugin:dialog|message") return "确认";
@@ -87,6 +89,41 @@ export function resourceCenterFixture() {
         setTimeout(resolve, state.delays[operation]),
       );
     if (state.failures[operation]) throw new Error(state.failures[operation]);
+    if (operation.startsWith("resources.worldBackups.")) {
+      const { versionId, worldId } = payload.target;
+      const key = JSON.stringify([versionId, worldId]);
+      const backups = (state.resources.worldBackups[key] ??= []);
+      if (operation.endsWith(".list")) return structuredClone(backups);
+      if (operation.endsWith(".create")) {
+        const name = `backup-${backups.length + 1}.zip`;
+        const path = `${state.data.settings.activeDir}/.minecraft/versions/${versionId}/.tmcl/world-backups/${worldId}/${name}`;
+        backups.unshift({ name, path, size: 4096, createdAt: Date.now() });
+        return path;
+      }
+      if (operation.endsWith(".restore")) {
+        const world = localItems[versionId].world[0];
+        const path = world.path.replace(/\/[^/]+$/, "/恢复-test");
+        localItems[versionId].world.push({
+          ...world,
+          name: "恢复的世界",
+          path,
+        });
+        return path;
+      }
+      if (operation.endsWith(".delete")) {
+        state.resources.worldBackups[key] = backups.filter(
+          (backup) => backup.name !== payload.name,
+        );
+        return true;
+      }
+      if (operation.endsWith(".open")) return true;
+    }
+    if (operation === "resources.deleteScreenshot") {
+      localItems[payload.versionId].screenshot = localItems[
+        payload.versionId
+      ].screenshot.filter((item) => item.path !== payload.path);
+      return true;
+    }
     if (operation === "resources.datapacks.worlds") {
       const item = localItems[payload.versionId]?.world[0];
       if (!item) return [];
@@ -120,7 +157,9 @@ export function resourceCenterFixture() {
       if (operation === "resources.datapacks.edit") {
         const index = packs.findIndex((pack) => pack.name === payload.name);
         if (payload.action === "delete") packs.splice(index, 1);
-        else packs[index].state = payload.action === "enable" ? "enabled" : "disabled";
+        else
+          packs[index].state =
+            payload.action === "enable" ? "enabled" : "disabled";
         return true;
       }
       if (operation === "resources.datapacks.install") {
@@ -131,7 +170,9 @@ export function resourceCenterFixture() {
           state: "pending",
         });
         const jobId = `datapack-job-${state.tasks.jobs.length}`;
-        const world = localItems[versionId]?.world.find((item) => item.path.endsWith(`/${worldId}`));
+        const world = localItems[versionId]?.world.find((item) =>
+          item.path.endsWith(`/${worldId}`),
+        );
         state.tasks.jobs.push({
           id: jobId,
           title: payload.title,

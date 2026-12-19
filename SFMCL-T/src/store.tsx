@@ -26,6 +26,7 @@ import { changedValues, flushAutoSaves } from "./autoSave";
 import { playerPreviewDefaults } from "./playerPreview";
 import { setInterfaceMotion } from "./interfaceMotion";
 import { backgroundDefaults } from "./background";
+import { networkProxyDefaults } from "./networkProxy";
 import { useAllVersions } from "./useAllVersions";
 import type { Notification, NotificationKind } from "./notifications";
 import type {
@@ -77,9 +78,11 @@ const fallback: Settings = {
   ...playerPreviewDefaults,
   downloadTaskDisplay: "always",
   minecraftDownloadSource: "auto",
+  autoDownloadJava: true,
   downloadConcurrency: 8,
   downloadConnectionLimit: 16,
   downloadCacheDir: "",
+  networkProxy: { ...networkProxyDefaults },
   microsoftClientId: "",
   closeOnLaunch: false,
 };

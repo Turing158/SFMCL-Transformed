@@ -62,6 +62,15 @@ export interface GameSettingGroups {
 }
 export type GameSettingGroup = keyof GameSettingGroups;
 export type HomeNoticeLayout = "single" | "parallel" | "masonry";
+export interface NetworkProxySettings {
+  mode: "system" | "direct" | "manual";
+  protocol: "http" | "https" | "socks5";
+  host: string;
+  port: number;
+  username: string;
+  password: string;
+}
+
 export interface Settings extends GameSettings {
   schemaVersion: number;
   onboardingVersion?: number;
@@ -87,9 +96,11 @@ export interface Settings extends GameSettings {
   player3dAction: Player3DAction;
   downloadTaskDisplay: string;
   minecraftDownloadSource: "auto" | "official" | "bmclapi";
+  autoDownloadJava: boolean;
   downloadConcurrency: number;
   downloadConnectionLimit: number;
   downloadCacheDir: string;
+  networkProxy: NetworkProxySettings;
   microsoftClientId: string;
   closeOnLaunch: boolean;
 }
@@ -192,6 +203,7 @@ export interface Job {
   id: string;
   modUpdatePath?: string;
   datapackWorld?: string;
+  loaderModifyPath?: string;
   createdAt?: number;
   title: string;
   status: Status;

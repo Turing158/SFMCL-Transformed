@@ -144,6 +144,7 @@ pub fn scan(root: &Path, kind: &str) -> Result<Vec<LocalResource>> {
         "resourcepack" => "resourcepacks",
         "world" => "saves",
         "shader" => "shaderpacks",
+        "screenshot" => "screenshots",
         _ => bail!("未知本地资源类型"),
     };
     let folder = safe_join(root, directory)?;
@@ -177,6 +178,24 @@ pub fn scan(root: &Path, kind: &str) -> Result<Vec<LocalResource>> {
     for (path, disabled) in candidates {
         safe_join(root, path.strip_prefix(root)?)?;
         let is_directory = path.is_dir();
+        if kind == "screenshot" {
+            if !path.is_file() || !is_screenshot(&path) {
+                continue;
+            }
+            let metadata = std::fs::metadata(&path)?;
+            result.push(LocalResource {
+                name: path.file_name().unwrap_or_default().to_string_lossy().into_owned(),
+                localized_name: None,
+                path: path.to_string_lossy().into_owned(),
+                kind: kind.into(),
+                entry_type: LocalResourceEntryType::File,
+                description: String::new(), version: String::new(), authors: String::new(),
+                icon: path.to_string_lossy().into_owned(), disabled: false,
+                size: Some(metadata.len()), error: None,
+                details: json!({"modifiedAt": metadata.modified()?.duration_since(std::time::UNIX_EPOCH).unwrap_or_default().as_millis() as u64}),
+            });
+            continue;
+        }
         if kind == "world" && (!is_directory || !path.join("level.dat").is_file()) {
             continue;
         }
@@ -248,8 +267,66 @@ pub fn scan(root: &Path, kind: &str) -> Result<Vec<LocalResource>> {
         }
         result.push(resource);
     }
-    result.sort_by_key(|r| r.name.to_lowercase());
+    if kind == "screenshot" {
+        result.sort_by(|a, b| {
+            b.details["modifiedAt"]
+                .as_u64()
+                .cmp(&a.details["modifiedAt"].as_u64())
+                .then_with(|| a.name.cmp(&b.name))
+        });
+    } else {
+        result.sort_by_key(|r| r.name.to_lowercase());
+    }
     Ok(result)
+}
+
+fn is_screenshot(path: &Path) -> bool {
+    path.extension().is_some_and(|e| {
+        ["png", "jpg", "jpeg"]
+            .iter()
+            .any(|value| e.eq_ignore_ascii_case(value))
+    })
+}
+
+#[cfg(test)]
+mod screenshot_tests {
+    use super::*;
+    #[test]
+    fn scans_only_image_files_and_deletes_only_selected_game_screenshots() {
+        let dir = tempfile::tempdir().unwrap();
+        std::fs::create_dir_all(dir.path().join("screenshots/folder.png")).unwrap();
+        for name in ["测试.png", "photo.JPG", "notes.txt"] {
+            std::fs::write(dir.path().join("screenshots").join(name), b"image bytes").unwrap();
+        }
+        std::fs::write(dir.path().join("other.png"), b"keep").unwrap();
+        let items = scan(dir.path(), "screenshot").unwrap();
+        assert_eq!(items.len(), 2);
+        assert!(items.iter().all(|item| item.icon == item.path
+            && item.size == Some(11)
+            && item.details["modifiedAt"].is_u64()));
+        for relative in [
+            "other.png",
+            "screenshots/notes.txt",
+            "screenshots/folder.png",
+            "../other.png",
+        ] {
+            assert!(delete_screenshot(dir.path(), relative).is_err());
+        }
+        delete_screenshot(dir.path(), "screenshots/测试.png").unwrap();
+        assert_eq!(scan(dir.path(), "screenshot").unwrap().len(), 1);
+        assert!(dir.path().join("other.png").exists());
+    }
+}
+
+pub fn delete_screenshot(root: &Path, relative: &str) -> Result<()> {
+    let path = safe_join(root, relative)?;
+    if path.parent() != Some(root.join("screenshots").as_path())
+        || !path.is_file()
+        || !is_screenshot(&path)
+    {
+        bail!("不是所选游戏中的截图文件");
+    }
+    std::fs::remove_file(path).context("删除截图失败")
 }
 fn read_mod(path: &Path, resource: &mut LocalResource) -> Result<()> {
     let mut zip = zip::ZipArchive::new(std::fs::File::open(path)?)?;

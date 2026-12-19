@@ -77,6 +77,7 @@
     "test:local-mod-update": "node scripts/verify-local-mod-update.mjs",
     "test:curseforge-download": "node scripts/verify-curseforge-download.mjs",
     "test:install-components": "node scripts/verify-install-components.mjs",
+    "test:loader-modify": "node scripts/verify-loader-modify.mjs",
     "test:resource-motion": "node scripts/verify-resource-motion.mjs",
     "test:resource-loading": "node scripts/verify-resource-loading.mjs",
     "test:local-minecraft-text": "node scripts/verify-local-minecraft-text.mjs",

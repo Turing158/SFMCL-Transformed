@@ -19,6 +19,7 @@ pub enum JobKind {
     Modpack,
     ModpackExport,
     ModpackUpdate,
+    LoaderModify,
     Launch,
     Repair,
     Login,
@@ -70,6 +71,8 @@ pub struct JobSnapshot {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub datapack_world: Option<std::path::PathBuf>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub loader_modify_path: Option<PathBuf>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub launch: Option<LaunchContext>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub(crate) lan_port: Option<u16>,
@@ -96,6 +99,9 @@ impl Job {
     }
     pub(crate) fn set_datapack_world(&self, path: std::path::PathBuf) {
         self.update(|snapshot| snapshot.datapack_world = Some(path));
+    }
+    pub(crate) fn set_loader_modify_path(&self, path: PathBuf) {
+        self.update(|snapshot| snapshot.loader_modify_path = Some(path));
     }
     pub fn initialize_commands(&self, pre_launch: bool, post_exit: bool) {
         use crate::minecraft::commands::{CommandRun, CommandRuns};
@@ -165,6 +171,7 @@ impl Job {
             JobKind::Install | JobKind::Modpack => "安装已取消",
             JobKind::ModpackExport => "整合包导出已取消",
             JobKind::ModpackUpdate => "整合包更新已取消",
+            JobKind::LoaderModify => "加载器修改已取消",
             JobKind::Launch => "启动已取消",
             JobKind::Repair => "修复已取消",
             JobKind::Login => "登录已取消",
@@ -378,6 +385,7 @@ impl Jobs {
                 clearable: false,
                 mod_update_path: None,
                 datapack_world: None,
+                loader_modify_path: None,
                 launch: None,
                 lan_port: None,
                 crash_report: None,
@@ -477,7 +485,10 @@ pub async fn download(
         title,
         root,
         files,
-        if matches!(job.kind, JobKind::Modpack | JobKind::ModpackUpdate) {
+        if matches!(
+            job.kind,
+            JobKind::Modpack | JobKind::ModpackUpdate | JobKind::LoaderModify
+        ) {
             DownloadRetention::Session
         } else {
             DownloadRetention::Persistent

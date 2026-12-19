@@ -261,6 +261,33 @@
 .versions-local .version-card.selected::after {
   display: none;
 }
+.versions-local .version-card[data-loader-modifying] {
+  --surface-edge: color-mix(in srgb, var(--accent), var(--line) 35%);
+  --surface-fill: color-mix(in srgb, var(--panel), var(--accent) 8%);
+  --surface-marker: transparent;
+}
+.version-card[data-loader-modifying] > .resource-icon {
+  filter: grayscale(0.7);
+  opacity: 0.6;
+}
+.version-card[data-loader-modifying] .version-select {
+  cursor: progress;
+}
+.version-card[data-loader-modifying] .version-kind .badge {
+  color: var(--muted);
+}
+.versions-local .version-modifying-status {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 6px 0 0;
+  color: var(--accent);
+  font-size: 11px;
+  line-height: 1.5;
+}
+.version-modifying-status > svg {
+  flex-shrink: 0;
+}
 .version-select {
   position: absolute;
   inset: 0;

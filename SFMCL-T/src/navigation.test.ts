@@ -342,7 +342,7 @@ describe("local resource detail navigation", () => {
   };
 
   it("keeps modpack wizards alive outside the recent pages", () => {
-    for (const kind of ["modpack-export", "modpack-update"] as const) {
+    for (const kind of ["modpack-export", "modpack-update", "loader-modify"] as const) {
       const detail = { kind, version: parent.detail!.version };
       expect(keepPageMounted({ page: "versions", detail }, [])).toBe(true);
     }

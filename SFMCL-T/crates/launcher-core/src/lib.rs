@@ -11,6 +11,7 @@ pub mod minecraft;
 pub mod multiplayer;
 pub mod notices;
 pub mod paths;
+pub mod proxy;
 pub mod resources;
 pub mod updates;
 pub mod vault;
@@ -20,7 +21,7 @@ pub fn http_client() -> anyhow::Result<reqwest::Client> {
 }
 
 pub(crate) fn http_client_builder() -> reqwest::ClientBuilder {
-    reqwest::Client::builder()
+    proxy::apply(reqwest::Client::builder())
         .redirect(download_sources::download_redirects())
         .user_agent(concat!(
             "SFMCL-T/",

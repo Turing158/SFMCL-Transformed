@@ -18,6 +18,11 @@ import { useTaskSelector, useTaskSnapshot } from "./tasks";
 import type { Version } from "./types";
 import { versionPayload } from "./versionActions";
 import { VersionManageDialog } from "./VersionManageDialog";
+import { useLoaderModifications } from "./useLoaderModifications";
+import {
+  activeLoaderModificationPaths,
+  loaderModificationPathKey,
+} from "./loaderModify";
 
 type VersionAction = {
   id: string;
@@ -77,7 +82,14 @@ export function useVersionContextMenu(revision: string) {
     detail: number,
     mode: "auto" | "launch" | "select" = "auto",
   ) {
-    if (locked || version.error) return;
+    if (
+      locked ||
+      version.error ||
+      activeLoaderModificationPaths(taskSnapshot().jobs).includes(
+        loaderModificationPathKey(version.path),
+      )
+    )
+      return;
     if (action.current) {
       // A second click may arrive while the persisted selection is still pending.
       // Queue launch on that selection instead of losing the double click.
@@ -164,10 +176,16 @@ export function VersionContextMenu({
   state: ReturnType<typeof useVersionContextMenu>;
 }) {
   const app = useApp();
+  const { isModifying } = useLoaderModifications();
   const { menu, closeMenu, managed, setManaged, activate, pending, locked } =
     state;
   const target = menu?.version;
-  const unavailable = app.busy || !!pending || locked || !!target?.error;
+  const modifying = !!target && isModifying(target);
+  const unavailable =
+    app.busy || !!pending || locked || !!target?.error || modifying;
+  useEffect(() => {
+    if (managed && isModifying(managed)) setManaged(null);
+  }, [managed, isModifying, setManaged]);
   const menuItems: ContextMenuEntry[] = target
     ? [
         {
@@ -186,31 +204,38 @@ export function VersionContextMenu({
         },
         { separator: true },
         {
+          id: "loader-modify",
+          label: "修改加载器",
+          icon: <ArrowRightLeft size={16} aria-hidden="true" />,
+          disabled: app.busy || !!target.error || modifying,
+          onSelect: () => app.openVersionPage("loader-modify", target),
+        },
+        {
           id: "modpack-update",
           label: "更新整合包",
           icon: <RefreshCw size={16} aria-hidden="true" />,
-          disabled: app.busy || !!target.error,
+          disabled: app.busy || !!target.error || modifying,
           onSelect: () => app.openVersionPage("modpack-update", target),
         },
         {
           id: "modpack-export",
           label: "制作整合包",
           icon: <Package size={16} aria-hidden="true" />,
-          disabled: app.busy || !!target.error,
+          disabled: app.busy || !!target.error || modifying,
           onSelect: () => app.openVersionPage("modpack-export", target),
         },
         {
           id: "resources",
           label: "查看资源",
           icon: <FolderOpen size={16} aria-hidden="true" />,
-          disabled: app.busy,
+          disabled: app.busy || modifying,
           onSelect: () => app.openVersionPage("resources", target),
         },
         {
           id: "settings",
           label: "版本设置",
           icon: <Settings2 size={16} aria-hidden="true" />,
-          disabled: app.busy,
+          disabled: app.busy || modifying,
           onSelect: () => app.openVersionPage("settings", target),
         },
         { separator: true },
@@ -224,7 +249,7 @@ export function VersionContextMenu({
               aria-hidden="true"
             />
           ),
-          disabled: app.busy,
+          disabled: app.busy || modifying,
           onSelect: () =>
             void app.mutate(
               "versions.favorite",
@@ -237,7 +262,7 @@ export function VersionContextMenu({
           label: "更多",
           icon: <MoreHorizontal size={16} aria-hidden="true" />,
           hasPopup: "dialog",
-          disabled: app.busy,
+          disabled: app.busy || modifying,
           onSelect: () => setManaged(target),
         },
       ]

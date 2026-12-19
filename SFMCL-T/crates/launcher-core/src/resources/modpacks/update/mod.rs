@@ -28,6 +28,7 @@ use std::{
 use tokio_util::sync::CancellationToken;
 pub use transaction::restore;
 pub use transaction::{ensure_ready, operation_guard};
+pub(crate) use transaction::ensure_modpack_ready;
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -432,6 +433,7 @@ impl Modpacks {
             let mut items=diff(baseline.as_ref().map(|r|&r.files).unwrap_or(&empty),&new_record.files,&expected,&request.id);
             if let Some(old)=&baseline { preserve_disabled_renames(&mut items,old,&target,&next,&expected)?; }
             let mut warnings=vec!["存档、个人选项和启动器设置保留；配置与脚本按文件处理冲突。".into()];
+            if target.join(".tmcl/loader-override.json").exists() { warnings.push("此实例曾手动修改加载器；本次整合包更新将使用新版包指定的加载器。".into()); }
             if baseline.is_none() { warnings.push("缺少旧文件清单：请补选当前版本原始包，或另存新实例并迁移个人数据。".into()); }
             let profile=versions::resolve(&request.root,&request.id)?;
             let current_mc=profile["clientVersion"].as_str().or(profile["inheritsFrom"].as_str()).unwrap_or(&request.id);

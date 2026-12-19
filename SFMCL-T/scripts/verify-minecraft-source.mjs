@@ -46,6 +46,18 @@ try {
   const initialCount = await manifestCount();
   await nav("设置");
   await expect(source).toContainText("速度优先（推荐）");
+  const automaticJava = page.getByRole("switch", {
+    name: "自动下载 Java",
+    exact: true,
+  });
+  await expect(automaticJava).toBeChecked();
+  await automaticJava.click();
+  await waitForAutoSave(page);
+  expect(
+    await page.evaluate(
+      () => window.__pixelTest.data.settings.autoDownloadJava,
+    ),
+  ).toBe(false);
   await choose("镜像优先");
   expect(
     await page.evaluate(
@@ -58,11 +70,23 @@ try {
   await expect(source).toContainText("镜像优先");
   await page.reload();
   await nav("设置");
+  await expect(automaticJava).not.toBeChecked();
+  await automaticJava.click();
+  await waitForAutoSave(page);
+  expect(
+    await page.evaluate(
+      () => window.__pixelTest.data.settings.autoDownloadJava,
+    ),
+  ).toBe(true);
+  await page.reload();
+  await nav("设置");
+  await expect(automaticJava).toBeChecked();
   await expect(source).toContainText("镜像优先");
 
   for (const [theme, width] of [
     ["light", 1120],
     ["dark", 720],
+    ["light", 375],
   ]) {
     await page.setViewportSize({ width, height: 760 });
     await page.locator(`.theme-option.${theme}`).click();
@@ -107,7 +131,7 @@ try {
   await expect(source).toContainText("速度优先（推荐）");
   expect(errors).toEqual([]);
   console.log(
-    "Passed Minecraft source defaults, switching, auto-save, reload persistence, manifest refresh, and light/dark layouts.",
+    "Passed Minecraft source defaults, switching, automatic Java toggle persistence, auto-save, manifest refresh, and light/dark layouts.",
   );
   console.log(`Evidence: ${evidence}`);
 } finally {

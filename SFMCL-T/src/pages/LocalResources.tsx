@@ -3,6 +3,8 @@ import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import type { HTMLAttributes, PointerEvent } from "react";
 import {
   AlertTriangle,
+  Archive,
+  Package,
   Box,
   Check,
   CirclePause,
@@ -10,6 +12,7 @@ import {
   FolderOpen,
   Globe,
   HardDrive,
+  Images,
   Layers,
   Power,
   RefreshCw,
@@ -23,6 +26,7 @@ import {
   Button,
   Empty,
   ErrorBanner,
+  Modal,
   PixelFrame,
   ResourceImage,
   TabList,
@@ -48,6 +52,8 @@ import { VirtualList } from "../VirtualList";
 import { useTaskSelector } from "../tasks";
 import { useTabContentTransition } from "../useTabContentTransition";
 import { LoadingState } from "../LoadingState";
+import { WorldBackups } from "./WorldBackups";
+import { WorldDatapacks } from "./WorldDatapacks";
 import { LocalResourcePage } from "./LocalResourcePage";
 import {
   isLocalResourceDirectory,
@@ -74,6 +80,12 @@ const kinds = [
     label: "存档",
     icon: <Globe size={16} />,
     folder: "saves",
+  },
+  {
+    value: "screenshot",
+    label: "截图",
+    icon: <Images size={16} />,
+    folder: "screenshots",
   },
 ];
 const modPageSize = 20;
@@ -103,6 +115,10 @@ export function LocalResources({
     app.route.detail?.kind === "resources"
       ? app.route.detail.resource
       : undefined;
+  const requestedKind =
+    app.route.detail?.kind === "resources"
+      ? app.route.detail.resourceKind
+      : undefined;
   const listOnlyKind =
     resource?.kind === "shader" || resource?.kind === "resourcepack"
       ? resource.kind
@@ -110,7 +126,7 @@ export function LocalResources({
   const detail = listOnlyKind ? undefined : resource;
   const [kind, setKind] = useSessionState(
     "LocalResources.kind",
-    listOnlyKind ?? "mod",
+    requestedKind ?? listOnlyKind ?? "mod",
   );
   const tabContent = useTabContentTransition(
     kinds.findIndex((item) => item.value === kind),
@@ -189,7 +205,8 @@ export function LocalResources({
   const toolbarSelection = selectingMods
     ? { count: selectedCount, enabled: enabledCount, disabled: disabledCount }
     : lastBatchSelection;
-  const compact = kind === "resourcepack" || kind === "world";
+  const compact =
+    kind === "resourcepack" || kind === "world" || kind === "screenshot";
   const refresh = () => setRevision((current) => current + 1);
 
   function cancelPress(pointer?: number) {
@@ -414,10 +431,18 @@ export function LocalResources({
       },
     });
   };
+  const [worldDrawer, setWorldDrawer] = useState<{
+    panel: "backups" | "datapacks";
+    item: LocalResource;
+  }>();
+  const worldId = worldDrawer && directoryBasename(worldDrawer.item.path);
+  const worldTarget = worldId && {
+    directory: version.directory ?? app.data.settings.activeDir,
+    versionId: version.id,
+    worldId,
+  };
   const browseDatapacks = (trigger: HTMLButtonElement) => {
-    if (!detail) return;
-    const worldId = directoryBasename(detail.path);
-    if (!worldId) return;
+    if (!worldTarget) return;
     channelReturn.current = {
       scrollTop:
         rootElement.current?.closest<HTMLElement>(".page")?.scrollTop ?? 0,
@@ -428,16 +453,9 @@ export function LocalResources({
       tab: "datapack",
       returnTo: {
         page: "versions",
-        detail: { kind: "resources", version, resource: detail },
+        detail: { kind: "resources", version },
       },
-      datapackTarget: {
-        version,
-        target: {
-          directory: version.directory ?? app.data.settings.activeDir,
-          versionId: version.id,
-          worldId,
-        },
-      },
+      datapackTarget: { version, target: worldTarget },
     });
   };
   useLayoutEffect(() => {
@@ -449,13 +467,14 @@ export function LocalResources({
     channelReturn.current = null;
   }, [pageActive]);
   useLayoutEffect(() => {
-    if (!listOnlyKind) return;
-    setKind(listOnlyKind);
+    if (!listOnlyKind && !requestedKind) return;
+    setKind(requestedKind ?? listOnlyKind!);
+    setQuery("");
     app.navigate({
       page: "versions",
       detail: { kind: "resources", version },
     });
-  }, [listOnlyKind, version, app.navigate]);
+  }, [listOnlyKind, requestedKind, version, app.navigate]);
   useLayoutEffect(() => {
     const page = rootElement.current?.closest<HTMLElement>(".page");
     if (detail && page) page.scrollTop = 0;
@@ -686,8 +705,9 @@ export function LocalResources({
                 >
                   {(item) => (
                     <article
-                      className={`catalog-project has-surface resource-row local ${compact ? "local-compact-row" : ""} ${kind === "mod" ? "local-mod-row" : ""} ${kind === "shader" ? "local-shader-row" : item.disabled ? "disabled-resource" : ""}`}
+                      className={`catalog-project has-surface resource-row local ${compact ? "local-compact-row" : ""} ${kind === "screenshot" ? "local-screenshot-row" : ""} ${kind === "mod" ? "local-mod-row" : ""} ${kind === "shader" ? "local-shader-row" : item.disabled ? "disabled-resource" : ""}`}
                       key={item.listKey}
+                      data-kind={kind}
                       data-selected={
                         selectingMods ? selectedMods.has(item.path) : undefined
                       }
@@ -780,6 +800,56 @@ export function LocalResources({
                         </button>
                       )}
                       <div className="row-actions local-resource-actions">
+                        {kind === "world" && (
+                          <>
+                            <Button
+                              aria-label={`存档备份 ${localResourceTitle(item)}`}
+                              data-tooltip="存档备份"
+                              aria-haspopup="dialog"
+                              onClick={() =>
+                                setWorldDrawer({ panel: "backups", item })
+                              }
+                            >
+                              <Archive size={17} />
+                            </Button>
+                            <Button
+                              aria-label={`数据包 ${localResourceTitle(item)}`}
+                              data-tooltip="数据包"
+                              aria-haspopup="dialog"
+                              onClick={() =>
+                                setWorldDrawer({ panel: "datapacks", item })
+                              }
+                            >
+                              <Package size={17} />
+                            </Button>
+                          </>
+                        )}
+                        {kind === "screenshot" && (
+                          <Button
+                            danger
+                            disabled={app.busy}
+                            aria-label={`删除 ${item.name}`}
+                            data-tooltip="删除截图"
+                            onClick={async () => {
+                              if (
+                                !(await confirmAction(
+                                  `永久删除截图「${item.name}」？`,
+                                ))
+                              )
+                                return;
+                              await app.run(async () => {
+                                await api("resources.deleteScreenshot", {
+                                  versionId: version.id,
+                                  directory: version.directory,
+                                  path: item.path,
+                                });
+                                refresh();
+                              }, "截图已删除");
+                            }}
+                          >
+                            <Trash2 size={17} />
+                          </Button>
+                        )}
                         <Button
                           aria-label={`打开 ${localResourceTitle(item)} 所在目录`}
                           data-tooltip="打开所在目录"
@@ -898,12 +968,22 @@ export function LocalResources({
                   description={
                     query
                       ? "试试其他名称，或清空搜索条件。"
-                      : "把资源放入对应目录，或从资源中心安装。"
+                      : kind === "screenshot"
+                        ? "在游戏中按 F2 截图，随后刷新此页。"
+                        : "把资源放入对应目录，或从资源中心安装。"
                   }
                   action={
                     query ? (
                       <Button onClick={() => searchResources("")}>
                         清空搜索
+                      </Button>
+                    ) : kind === "screenshot" || kind === "world" ? (
+                      <Button
+                        onClick={() =>
+                          void app.run(() => api("path.open", { path: folder }))
+                        }
+                      >
+                        打开目录
                       </Button>
                     ) : (
                       <Button
@@ -984,6 +1064,24 @@ export function LocalResources({
           </div>
         )}
       </div>
+      {worldDrawer && worldTarget && (
+        <Modal
+          variant="drawer"
+          title={worldDrawer.panel === "backups" ? "存档备份" : "数据包"}
+          subtitle={localResourceTitle(worldDrawer.item)}
+          onClose={() => setWorldDrawer(undefined)}
+        >
+          {worldDrawer.panel === "backups" ? (
+            <WorldBackups target={worldTarget} onRefresh={refresh} />
+          ) : (
+            <WorldDatapacks
+              target={worldTarget}
+              worldPath={worldDrawer.item.path}
+              onBrowse={browseDatapacks}
+            />
+          )}
+        </Modal>
+      )}
       {detail && (
         <LocalResourcePage
           key={JSON.stringify([
@@ -999,7 +1097,7 @@ export function LocalResources({
           }
           version={version}
           onOpenModProject={openModProject}
-          onBrowseDatapacks={browseDatapacks}
+          onRefresh={refresh}
         />
       )}
     </section>
@@ -1048,8 +1146,12 @@ function LocalResourceInfo({
         <p data-tooltip={compact ? item.description : undefined}>
           {item.entryType === "directory"
             ? "普通文件夹"
-            : item.description ||
-              (item.kind === "resourcepack" ? "暂无说明" : "点击查看详细信息")}
+            : item.kind === "screenshot"
+              ? new Date(Number(item.details.modifiedAt)).toLocaleString()
+              : item.description ||
+                (item.kind === "resourcepack"
+                  ? "暂无说明"
+                  : "点击查看详细信息")}
         </p>
         {(item.version || item.disabled || item.entryType !== "directory") && (
           <div className="catalog-project-meta local-resource-meta">

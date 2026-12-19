@@ -30,9 +30,9 @@ pub struct WorldSelection {
 }
 
 pub struct Target {
-    selection: WorldSelection,
-    game: PathBuf,
-    world: PathBuf,
+    pub(crate) selection: WorldSelection,
+    pub(crate) game: PathBuf,
+    pub(crate) world: PathBuf,
     identity: same_file::Handle,
 }
 
@@ -48,7 +48,7 @@ impl Target {
         })
     }
 
-    fn check(&self, settings: &Settings) -> Result<()> {
+    pub(crate) fn check(&self, settings: &Settings) -> Result<()> {
         let (game, world) =
             resolve_world(settings, &self.selection).context("存档或游戏版本已变化，请重新选择")?;
         if game != self.game
@@ -93,7 +93,7 @@ fn resolve_world(settings: &Settings, selection: &WorldSelection) -> Result<(Pat
     Ok((game, world))
 }
 
-fn lock_world(world: &Path) -> Result<File> {
+pub(crate) fn lock_world(world: &Path) -> Result<File> {
     let file = OpenOptions::new()
         .read(true)
         .write(true)

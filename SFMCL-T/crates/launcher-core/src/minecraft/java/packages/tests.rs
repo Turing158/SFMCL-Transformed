@@ -198,7 +198,7 @@ async fn live_all_filters_keep_real_versions_architectures_and_package_types() {
         }
     }
 }
-fn scratch() -> tempfile::TempDir {
+pub(super) fn scratch() -> tempfile::TempDir {
     let base =
         PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../target/tmp/java-packages-tests");
     std::fs::create_dir_all(&base).unwrap();
@@ -308,6 +308,9 @@ async fn live_installation_and_reuse_with_official_and_mirror_strategies() {
     ] {
         let tmp = scratch();
         let settings = Arc::new(ConfigStore::open(tmp.path()).unwrap());
+        settings
+            .update(|settings| settings.minecraft_download_source = mode)
+            .unwrap();
         let downloads = DownloadManager::open(&tmp.path().join("downloads"), 4).unwrap();
         downloads.sources().set_mode(mode);
         let jobs = Arc::new(Jobs::default());

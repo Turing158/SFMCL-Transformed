@@ -236,7 +236,7 @@ try {
   });
   await submit(false);
   await expect(
-    page.locator(".resource-subpage").getByRole("alert"),
+    page.getByRole("region", { name: "通知", exact: true }).getByRole("alert"),
   ).toContainText("模拟组合安装失败");
   expect(await payload()).toMatchObject({
     minecraft: "1.20.1",

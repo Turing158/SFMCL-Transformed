@@ -7,3 +7,4 @@ pub mod local;
 pub(crate) mod mod_check;
 pub mod modpacks;
 pub mod names;
+pub mod world_backups;

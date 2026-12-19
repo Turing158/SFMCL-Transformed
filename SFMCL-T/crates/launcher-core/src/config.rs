@@ -66,9 +66,11 @@ pub struct Settings {
     pub player3d_action: String,
     pub download_task_display: String,
     pub minecraft_download_source: MinecraftDownloadSource,
+    pub auto_download_java: bool,
     pub download_concurrency: usize,
     pub download_connection_limit: usize,
     pub download_cache_dir: String,
+    pub network_proxy: crate::proxy::NetworkProxy,
     pub microsoft_client_id: String,
     pub close_on_launch: bool,
 }
@@ -180,9 +182,11 @@ impl Default for Settings {
             player3d_action: "still".into(),
             download_task_display: "always".into(),
             minecraft_download_source: MinecraftDownloadSource::Auto,
+            auto_download_java: true,
             download_concurrency: 8,
             download_connection_limit: 16,
             download_cache_dir: String::new(),
+            network_proxy: Default::default(),
             microsoft_client_id: crate::brand::environment("MICROSOFT_CLIENT_ID")
                 .and_then(|value| value.into_string().ok())
                 .unwrap_or_else(|| "95daccaa-315e-436a-828e-dcad1e99d0e6".into()),
@@ -246,6 +250,7 @@ impl Settings {
     }
 
     pub fn validate(&self) -> Result<()> {
+        self.network_proxy.validate()?;
         crate::minecraft::version_settings::GameSettings::from(self).validate()?;
         if !(1..=32).contains(&self.download_concurrency) {
             bail!("下载并发必须在 1–32 之间");

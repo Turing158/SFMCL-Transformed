@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { Compass, FileUp, FolderOpen } from "lucide-react";
 import { api, confirmAction, pick } from "../api";
-import { Button, PixelFrame } from "../components";
+import { Button } from "../components";
 import { LoadingState } from "../LoadingState";
 import { MinecraftText } from "../MinecraftText";
 import { usePageActive } from "../PageActivity";
@@ -42,14 +42,13 @@ export function WorldDatapacks({
   const [inventory, setInventory] = useState<Inventory>();
   const [error, setError] = useState("");
   const [revision, setRevision] = useState(0);
-  const completed = useTaskSelector(
-    ({ jobs }) =>
-      jobs
-        .filter(
-          (job) => job.datapackWorld === worldPath && job.status === "completed",
-        )
-        .map((job) => job.id)
-        .join(","),
+  const completed = useTaskSelector(({ jobs }) =>
+    jobs
+      .filter(
+        (job) => job.datapackWorld === worldPath && job.status === "completed",
+      )
+      .map((job) => job.id)
+      .join(","),
   );
 
   useEffect(() => {
@@ -110,32 +109,25 @@ export function WorldDatapacks({
   };
 
   return (
-    <section
-      className="world-datapacks has-surface"
-      aria-labelledby="world-datapacks-title"
-    >
-      <PixelFrame />
-      <div className="world-datapacks-header">
-        <h2 id="world-datapacks-title">数据包</h2>
-        <div className="world-datapacks-actions">
-          <Button onClick={(event) => onBrowse(event.currentTarget)}>
-            <Compass size={16} />
-            浏览数据包
-          </Button>
-          <Button disabled={app.busy} onClick={importPack}>
-            <FileUp size={16} />
-            导入本地 ZIP
-          </Button>
-          <Button
-            disabled={app.busy}
-            onClick={() =>
-              void app.run(() => api("resources.datapacks.open", { target }))
-            }
-          >
-            <FolderOpen size={16} />
-            打开数据包目录
-          </Button>
-        </div>
+    <div className="world-datapacks">
+      <div className="world-datapacks-actions">
+        <Button onClick={(event) => onBrowse(event.currentTarget)}>
+          <Compass size={16} />
+          浏览数据包
+        </Button>
+        <Button disabled={app.busy} onClick={importPack}>
+          <FileUp size={16} />
+          导入本地 ZIP
+        </Button>
+        <Button
+          disabled={app.busy}
+          onClick={() =>
+            void app.run(() => api("resources.datapacks.open", { target }))
+          }
+        >
+          <FolderOpen size={16} />
+          打开数据包目录
+        </Button>
       </div>
       {error && (
         <p className="inline-error" role="alert">
@@ -207,6 +199,6 @@ export function WorldDatapacks({
           </ul>
         )}
       </LoadingState>
-    </section>
+    </div>
   );
 }

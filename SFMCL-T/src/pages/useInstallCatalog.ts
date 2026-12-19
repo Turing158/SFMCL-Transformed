@@ -33,7 +33,11 @@ const initialCatalogs = (): Record<InstallComponent, Catalog> => {
   };
 };
 
-export function useInstallCatalog(minecraft: string) {
+export function useInstallCatalog(
+  minecraft: string,
+  kinds: readonly InstallComponent[] = components,
+) {
+  const kindsKey = kinds.join(",");
   const source = useApp().data.settings.minecraftDownloadSource;
   const [catalogs, setCatalogs] = useState(initialCatalogs);
   const generation = useRef(0);
@@ -105,11 +109,12 @@ export function useInstallCatalog(minecraft: string) {
   useEffect(() => {
     const current = ++generation.current;
     setCatalogs(initialCatalogs());
-    for (const kind of components) void load(kind, current);
+    for (const kind of kindsKey.split(",") as InstallComponent[])
+      void load(kind, current);
     return () => {
       generation.current++;
     };
-  }, [load]);
+  }, [load, kindsKey]);
 
   return {
     catalogs,

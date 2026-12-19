@@ -8,31 +8,34 @@ import { localResourceSize, openLocalResource } from "../localResources";
 import { localResourceTitle, resourceName } from "../resourceNames";
 import { MinecraftText } from "../MinecraftText";
 import { useLocalModUpdate } from "./useLocalModUpdate";
-import { WorldDatapacks } from "./WorldDatapacks";
+import { ScreenshotDetails } from "./ScreenshotDetails";
 
 export function LocalResourcePage({
   item,
   version,
   onOpenModProject,
-  onBrowseDatapacks,
+  onRefresh,
 }: {
   item: LocalResource;
   version: Version;
   onOpenModProject: (project: Project, trigger: HTMLButtonElement) => void;
-  onBrowseDatapacks: (trigger: HTMLButtonElement) => void;
+  onRefresh: () => void;
 }) {
   const app = useApp();
   const update = useLocalModUpdate(item, version);
   const openFolder = () => void app.run(() => openLocalResource(item));
   const world = item.kind === "world";
   const hasWorldDetails = Object.keys(item.details).length > 0 && !item.error;
-  const worldId = item.path.split(/[/\\]/).at(-1);
   const tab = world ? "world" : "mod";
   const d = item.details;
   const rules =
     typeof d.gameRules === "object" && d.gameRules
       ? Object.entries(d.gameRules)
       : [];
+  if (item.kind === "screenshot")
+    return (
+      <ScreenshotDetails item={item} version={version} onRefresh={onRefresh} />
+    );
   return (
     <div className="local-resource-page">
       <ResourceSubpage
@@ -96,17 +99,6 @@ export function LocalResourcePage({
                   </div>
                 ))}
               </div>
-            )}
-            {worldId && (
-              <WorldDatapacks
-                target={{
-                  directory: version.directory ?? app.data.settings.activeDir,
-                  versionId: version.id,
-                  worldId,
-                }}
-                worldPath={item.path}
-                onBrowse={onBrowseDatapacks}
-              />
             )}
             {hasWorldDetails && (
               <>

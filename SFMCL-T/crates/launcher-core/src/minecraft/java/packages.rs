@@ -11,6 +11,7 @@ use serde_json::{json, Value};
 use std::{path::PathBuf, sync::Arc, time::Duration};
 use tokio_util::sync::CancellationToken;
 
+mod automatic;
 mod install;
 #[cfg(test)]
 mod tests;
@@ -256,13 +257,49 @@ impl Manager {
     ) -> Result<()> {
         job.step(0, "等待安装并重新核对官方版本信息");
         let _lock = tokio::select! { biased; _ = job.cancel.cancelled() => bail!("Java 安装已取消"), lock = self.installation.lock() => lock };
-        let mut package = self
+        let _file_lock = self.installation_lock(&job.cancel).await?;
+        let package = self
             .search(query, &job.cancel)
             .await?
             .items
             .into_iter()
             .find(|p| p.id == id)
             .context("该 Java 包已变化，请刷新列表后重试")?;
+        self.install_package(query, package, target, job)
+            .await
+            .map(|_| ())
+    }
+
+    /// Coordinate manual and launch-time installs, including other launcher processes.
+    async fn installation_lock(&self, cancel: &CancellationToken) -> Result<std::fs::File> {
+        ensure!(!cancel.is_cancelled(), "Java 安装已取消");
+        let lock = std::fs::OpenOptions::new()
+            .read(true)
+            .write(true)
+            .create(true)
+            .truncate(false)
+            .open(self.directory.join(".java-install.lock"))?;
+        loop {
+            ensure!(!cancel.is_cancelled(), "Java 安装已取消");
+            match lock.try_lock() {
+                Ok(()) => return Ok(lock),
+                Err(std::fs::TryLockError::WouldBlock) => {}
+                Err(std::fs::TryLockError::Error(error)) => return Err(error.into()),
+            }
+            tokio::select! { biased;
+                _ = cancel.cancelled() => bail!("Java 安装已取消"),
+                _ = tokio::time::sleep(Duration::from_millis(100)) => {}
+            }
+        }
+    }
+
+    async fn install_package(
+        &self,
+        query: &Query,
+        mut package: Package,
+        target: Option<&(PathBuf, String)>,
+        job: &Arc<Job>,
+    ) -> Result<super::Java> {
         // Broad catalog filters must not relax verification of the selected runtime.
         let selected_query = query.for_package(&package);
         selected_query.validate()?;
@@ -308,7 +345,7 @@ impl Manager {
             job.step(3, "登记已安装的运行环境");
             self.register(&java.path, target)?;
             job.log(format!("复用已安装的 Java：{}", java.path));
-            return Ok(());
+            return Ok(java);
         }
         let work = tempfile::Builder::new()
             .prefix(".java-install-")
@@ -328,6 +365,9 @@ impl Manager {
             sha256: Some(hash),
             sha512: None,
         };
+        self.downloads
+            .sources()
+            .set_mode(self.settings.get().minecraft_download_source);
         let transfer = jobs::download_session(
             &self.downloads,
             job,
@@ -369,7 +409,7 @@ impl Manager {
             "已安装 Java {}（{}）：{}",
             java.version, java.architecture, java.path
         ));
-        Ok(())
+        Ok(java)
     }
     fn register(&self, path: &str, target: Option<&(PathBuf, String)>) -> Result<()> {
         if let Some((root, id)) = target {

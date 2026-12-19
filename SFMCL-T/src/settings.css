@@ -399,6 +399,9 @@
 .settings-section .form-grid > .field {
   margin-top: 12px;
 }
+.settings-section .network-proxy-error {
+  color: var(--danger);
+}
 .player-preview-settings {
   container: player-preview-settings / inline-size;
 }
