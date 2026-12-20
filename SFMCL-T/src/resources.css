@@ -1571,22 +1571,21 @@
   overflow: visible;
 }
 .world-datapacks {
-  display: grid;
+  display: flex;
+  flex: 1 0 auto;
+  flex-direction: column;
   gap: 12px;
   min-width: 0;
 }
 .world-backups {
-  display: flex;
-  flex: 1 0 auto;
-  flex-direction: column;
   container: world-backups / inline-size;
 }
-.world-backups > .loading-region {
+.world-datapacks > .loading-region {
   display: flex;
   flex: 1 0 auto;
   flex-direction: column;
 }
-.world-backups > .loading-region > :is(.empty, .loading-state) {
+.world-datapacks > .loading-region > :is(.empty, .loading-state) {
   flex: 1 0 auto;
 }
 .world-datapack-row,

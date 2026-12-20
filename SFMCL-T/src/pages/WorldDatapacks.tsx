@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
-import { Compass, FileUp, FolderOpen } from "lucide-react";
+import { Compass, FileUp, FolderOpen, PackageOpen } from "lucide-react";
 import { api, confirmAction, pick } from "../api";
-import { Button } from "../components";
+import { Button, Empty } from "../components";
 import { LoadingState } from "../LoadingState";
 import { MinecraftText } from "../MinecraftText";
 import { usePageActive } from "../PageActivity";
@@ -140,8 +140,12 @@ export function WorldDatapacks({
             {inventory.stateError}
           </p>
         )}
-        {inventory?.packs.length === 0 && (
-          <p className="helper">此存档暂无数据包。</p>
+        {!error && !inventory?.stateError && inventory?.packs.length === 0 && (
+          <Empty
+            icon={<PackageOpen size={30} aria-hidden="true" />}
+            title="此存档暂无数据包。"
+            description="浏览数据包或导入本地 ZIP，为此存档添加内容。"
+          />
         )}
         {!!inventory?.packs.length && (
           <ul className="world-datapack-list">
