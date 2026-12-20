@@ -144,7 +144,9 @@ export function WorldBackups({
             {backups.map((backup) => (
               <li key={backup.name} className="world-datapack-row">
                 <div className="world-datapack-info">
-                  <strong>{new Date(backup.createdAt).toLocaleString()}</strong>
+                  <strong title={new Date(backup.createdAt).toLocaleString()}>
+                    {new Date(backup.createdAt).toLocaleString()}
+                  </strong>
                   <small>{bytes(backup.size)} · ZIP</small>
                 </div>
                 <div className="world-datapacks-actions">
@@ -163,19 +165,23 @@ export function WorldBackups({
                   <Button
                     disabled={app.busy}
                     aria-label={`恢复备份 ${backup.name}`}
+                    data-tooltip="恢复为新存档"
                     onClick={() => void edit(backup, "restore")}
                   >
                     <RotateCcw size={16} />
-                    恢复为新存档
+                    <span className="world-backup-action-label">
+                      恢复为新存档
+                    </span>
                   </Button>
                   <Button
                     danger
                     disabled={app.busy}
                     aria-label={`删除备份 ${backup.name}`}
+                    data-tooltip="删除备份"
                     onClick={() => void edit(backup, "delete")}
                   >
                     <Trash2 size={16} />
-                    删除
+                    <span className="world-backup-action-label">删除</span>
                   </Button>
                 </div>
               </li>

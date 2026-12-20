@@ -1579,6 +1579,7 @@
   display: flex;
   flex: 1 0 auto;
   flex-direction: column;
+  container: world-backups / inline-size;
 }
 .world-backups > .loading-region {
   display: flex;
@@ -1616,6 +1617,26 @@
   gap: 4px;
   min-width: 0;
   overflow-wrap: anywhere;
+}
+.world-backups .world-datapack-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+}
+.world-backups .world-datapack-info > strong {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.world-backups .world-datapack-row > .world-datapacks-actions {
+  flex-wrap: nowrap;
+}
+.world-backups .world-datapack-row .button {
+  padding-inline: 8px;
+}
+@container world-backups (max-width: 360px) {
+  .world-backup-action-label {
+    display: none;
+  }
 }
 @property --resource-select-fill {
   syntax: "<color>";
