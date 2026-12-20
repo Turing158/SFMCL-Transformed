@@ -27,6 +27,7 @@ export function WorldBackups({
   const active = usePageActive();
   const [backups, setBackups] = useState<Backup[]>();
   const [creating, setCreating] = useState(false);
+  const [restoring, setRestoring] = useState<string>();
   const [error, setError] = useState("");
   const [revision, setRevision] = useState(0);
   const { directory, versionId, worldId } = target;
@@ -72,6 +73,7 @@ export function WorldBackups({
   };
 
   const edit = async (backup: Backup, action: "restore" | "delete") => {
+    if (app.busy || restoring) return;
     if (
       !(await confirmAction(
         action === "restore"
@@ -80,17 +82,22 @@ export function WorldBackups({
       ))
     )
       return;
-    await app.run(async () => {
-      const result = await api<string | boolean>(
-        `resources.worldBackups.${action}`,
-        { target, name: backup.name },
-      );
-      refresh();
-      if (action === "restore") {
-        onRefresh();
-        app.notify(`已恢复为新存档：${String(result).split(/[/\\]/).at(-1)}`);
-      } else app.notify("备份已删除");
-    });
+    if (action === "restore") setRestoring(backup.name);
+    try {
+      await app.run(async () => {
+        const result = await api<string | boolean>(
+          `resources.worldBackups.${action}`,
+          { target, name: backup.name },
+        );
+        refresh();
+        if (action === "restore") {
+          onRefresh();
+          app.notify(`已恢复为新存档：${String(result).split(/[/\\]/).at(-1)}`);
+        } else app.notify("备份已删除");
+      });
+    } finally {
+      if (action === "restore") setRestoring(undefined);
+    }
   };
 
   return (
@@ -163,12 +170,21 @@ export function WorldBackups({
                     <FolderOpen size={16} />
                   </Button>
                   <Button
-                    disabled={app.busy}
+                    disabled={app.busy || !!restoring}
+                    aria-busy={restoring === backup.name}
                     aria-label={`恢复备份 ${backup.name}`}
                     data-tooltip="恢复为新存档"
                     onClick={() => void edit(backup, "restore")}
                   >
-                    <RotateCcw size={16} />
+                    {restoring === backup.name ? (
+                      <LoaderCircle
+                        size={16}
+                        className="spin"
+                        aria-hidden="true"
+                      />
+                    ) : (
+                      <RotateCcw size={16} aria-hidden="true" />
+                    )}
                     <span className="world-backup-action-label">
                       恢复为新存档
                     </span>
