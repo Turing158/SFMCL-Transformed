@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import {
   Archive,
   FolderOpen,
+  LoaderCircle,
   RefreshCw,
   RotateCcw,
   Trash2,
@@ -25,6 +26,7 @@ export function WorldBackups({
   const app = useApp();
   const active = usePageActive();
   const [backups, setBackups] = useState<Backup[]>();
+  const [creating, setCreating] = useState(false);
   const [error, setError] = useState("");
   const [revision, setRevision] = useState(0);
   const { directory, versionId, worldId } = target;
@@ -56,6 +58,19 @@ export function WorldBackups({
     };
   }, [active, directory, versionId, worldId, revision]);
 
+  const create = async () => {
+    if (creating || app.busy) return;
+    setCreating(true);
+    try {
+      await app.run(async () => {
+        await api("resources.worldBackups.create", { target });
+        refresh();
+      }, "存档备份已创建");
+    } finally {
+      setCreating(false);
+    }
+  };
+
   const edit = async (backup: Backup, action: "restore" | "delete") => {
     if (
       !(await confirmAction(
@@ -82,15 +97,15 @@ export function WorldBackups({
     <div className="world-datapacks world-backups">
       <div className="world-datapacks-actions">
         <Button
-          disabled={app.busy}
-          onClick={() =>
-            void app.run(async () => {
-              await api("resources.worldBackups.create", { target });
-              refresh();
-            }, "存档备份已创建")
-          }
+          disabled={app.busy || creating}
+          aria-busy={creating}
+          onClick={() => void create()}
         >
-          <Archive size={16} />
+          {creating ? (
+            <LoaderCircle size={16} className="spin" aria-hidden="true" />
+          ) : (
+            <Archive size={16} aria-hidden="true" />
+          )}
           创建备份
         </Button>
         <Button
