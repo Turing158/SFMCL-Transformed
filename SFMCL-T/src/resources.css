@@ -1575,6 +1575,19 @@
   gap: 12px;
   min-width: 0;
 }
+.world-backups {
+  display: flex;
+  flex: 1 0 auto;
+  flex-direction: column;
+}
+.world-backups > .loading-region {
+  display: flex;
+  flex: 1 0 auto;
+  flex-direction: column;
+}
+.world-backups > .loading-region > :is(.empty, .loading-state) {
+  flex: 1 0 auto;
+}
 .world-datapack-row,
 .world-datapacks-actions {
   display: flex;

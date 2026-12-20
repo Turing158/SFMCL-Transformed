@@ -7,7 +7,7 @@ import {
   Trash2,
 } from "lucide-react";
 import { api, bytes, confirmAction } from "../api";
-import { Button, ErrorBanner } from "../components";
+import { Button, Empty, ErrorBanner } from "../components";
 import { LoadingState } from "../LoadingState";
 import { usePageActive } from "../PageActivity";
 import { useApp } from "../store";
@@ -79,7 +79,7 @@ export function WorldBackups({
   };
 
   return (
-    <div className="world-datapacks">
+    <div className="world-datapacks world-backups">
       <div className="world-datapacks-actions">
         <Button
           disabled={app.busy}
@@ -117,7 +117,13 @@ export function WorldBackups({
         </p>
       )}
       <LoadingState loading={!backups && !error} label="正在读取存档备份">
-        {backups?.length === 0 && <p className="helper">此存档暂无备份。</p>}
+        {!error && backups?.length === 0 && (
+          <Empty
+            icon={<Archive size={30} aria-hidden="true" />}
+            title="此存档暂无备份。"
+            description="点击上方“创建备份”，保存此存档的第一个备份。"
+          />
+        )}
         {!!backups?.length && (
           <ul className="world-datapack-list">
             {backups.map((backup) => (
