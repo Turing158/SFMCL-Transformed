@@ -7,7 +7,7 @@ import {
   Trash2,
 } from "lucide-react";
 import { api, bytes, confirmAction } from "../api";
-import { Button } from "../components";
+import { Button, ErrorBanner } from "../components";
 import { LoadingState } from "../LoadingState";
 import { usePageActive } from "../PageActivity";
 import { useApp } from "../store";
@@ -106,9 +106,11 @@ export function WorldBackups({
           <RefreshCw size={16} />
         </Button>
       </div>
-      <p className="helper">
-        请先退出此世界再备份。备份保存为 ZIP，恢复时生成新存档。
-      </p>
+      <ErrorBanner
+        message="请先退出此世界再备份。备份保存为 ZIP，恢复时生成新存档。"
+        tone="info"
+        compact
+      />
       {error && (
         <p className="inline-error" role="alert">
           {error}
