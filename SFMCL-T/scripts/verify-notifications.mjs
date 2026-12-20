@@ -298,6 +298,125 @@ try {
     "375/768/1024/1440 px: bounded card widths, wrapped long messages and scrollable overflow with every card reachable",
   );
 
+  await page.setViewportSize({ width: 1120, height: 740 });
+  await ready();
+  await notify(["打开抽屉前的通知"]);
+  await advance(300);
+  await settle();
+  const originalId = await cards.first().getAttribute("data-notification-id");
+  const aboveOverlay = () =>
+    deck.evaluate((element) => {
+      const toast = element.querySelector(".toast");
+      const rect = toast.getBoundingClientRect();
+      return element.contains(
+        document.elementFromPoint(
+          rect.left + rect.width / 2,
+          rect.top + rect.height / 2,
+        ),
+      );
+    });
+  await page
+    .getByRole("navigation", { name: "主导航" })
+    .getByRole("button", { name: "版本管理", exact: true })
+    .click();
+  await page
+    .getByRole("button", { name: "管理 1.20.1-Fabric", exact: true })
+    .click();
+  const drawer = page.getByRole("dialog", {
+    name: "管理 1.20.1-Fabric",
+    exact: true,
+  });
+  await expect(drawer).toBeVisible();
+  await expect
+    .poll(() =>
+      deck.evaluate(
+        (element) => !!element.closest(".version-inspector-drawer[open]"),
+      ),
+    )
+    .toBe(true);
+  await expect(cards.first()).toHaveAttribute(
+    "data-notification-id",
+    originalId,
+  );
+  expect(
+    await deck.evaluate((element) => getComputedStyle(element).zIndex),
+  ).toBe("2147483647");
+  await expect.poll(aboveOverlay).toBe(true);
+  await expect
+    .poll(async () => {
+      const bubble = await cards.first().boundingBox();
+      const panel = await drawer.boundingBox();
+      return bubble.x + bubble.width > panel.x;
+    })
+    .toBe(true);
+  await shot("above-drawer");
+  // The notification can overlap the danger footer; open the confirmation directly.
+  await drawer
+    .getByRole("button", { name: "删除版本", exact: true })
+    .evaluate((element) => element.click());
+  const confirmation = page.getByRole("dialog", {
+    name: "确认操作",
+    exact: true,
+  });
+  await expect(confirmation).toBeVisible();
+  await expect
+    .poll(() =>
+      deck.evaluate(
+        (element) => !!element.closest(".confirmation-dialog[open]"),
+      ),
+    )
+    .toBe(true);
+  await expect(cards.first()).toHaveAttribute(
+    "data-notification-id",
+    originalId,
+  );
+  await expect.poll(aboveOverlay).toBe(true);
+  await cards.first().locator("button").click();
+  await advance(230);
+  await expect(cards).toHaveCount(0);
+  await expect(confirmation).toBeVisible();
+  await confirmation.getByRole("button", { name: "取消", exact: true }).click();
+  await expect(confirmation).toHaveCount(0);
+  await notify(["抽屉中的新通知"]);
+  await advance(300);
+  await settle();
+  await expect.poll(aboveOverlay).toBe(true);
+  const insideId = await cards.first().getAttribute("data-notification-id");
+  await drawer.getByRole("button", { name: "关闭对话框", exact: true }).click();
+  await expect(drawer).toHaveCount(0);
+  await expect(cards.first()).toHaveAttribute("data-notification-id", insideId);
+  await expect
+    .poll(() => deck.evaluate((element) => !element.closest("dialog")))
+    .toBe(true);
+  await page.evaluate(() => {
+    const rect = document.querySelector(".toast").getBoundingClientRect();
+    const overlay = document.createElement("div");
+    overlay.id = "notification-layer-test";
+    overlay.popover = "manual";
+    Object.assign(overlay.style, {
+      position: "fixed",
+      inset: "auto",
+      margin: "0",
+      left: `${rect.left}px`,
+      top: `${rect.top}px`,
+      width: `${rect.width}px`,
+      height: `${rect.height}px`,
+      background: "red",
+    });
+    document.body.append(overlay);
+    overlay.showPopover();
+  });
+  await expect.poll(aboveOverlay).toBe(true);
+  await page.evaluate(() =>
+    document.getElementById("notification-layer-test").remove(),
+  );
+  await cards.first().locator("button").click();
+  await advance(230);
+  await expect(cards).toHaveCount(0);
+  checks.push(
+    "Notifications stay above drawers, nested modal dialogs and later popovers; IDs and click dismissal survive every layer change",
+  );
+
   expect(errors).toEqual([]);
   await writeFile(
     `${evidence}/results.json`,

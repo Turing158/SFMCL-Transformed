@@ -6,10 +6,12 @@ import {
   useState,
 } from "react";
 import type { CSSProperties } from "react";
+import { createPortal } from "react-dom";
 import { Check } from "lucide-react";
 import { PixelFrame } from "./components";
 import { interfaceMotionDuration } from "./interfaceMotion";
 import { useInterfaceMotion } from "./useInterfaceMotion";
+import { useNotificationLayer } from "./useNotificationLayer";
 import {
   NOTIFICATION_EXIT_DURATION,
   NOTIFICATION_LIFETIME,
@@ -27,6 +29,8 @@ export function NotificationDeck({
   notifications: Notification[];
   onDismiss: (id: number) => void;
 }) {
+  const ref = useRef<HTMLElement>(null);
+  const host = useNotificationLayer(ref, notifications.length > 0);
   const [hovered, setHovered] = useState(false);
   const [focused, setFocused] = useState(false);
   const [touch, setTouch] = useState(
@@ -76,8 +80,10 @@ export function NotificationDeck({
     ? offset - CARD_GAP
     : frontHeight + Math.min(notifications.length - 1, 2) * CARD_GAP;
 
-  return (
+  return createPortal(
     <section
+      ref={ref}
+      popover="manual"
       className="notification-deck"
       aria-label="通知"
       data-expanded={expanded}
@@ -118,7 +124,8 @@ export function NotificationDeck({
           ))}
         </div>
       </div>
-    </section>
+    </section>,
+    host,
   );
 }
 

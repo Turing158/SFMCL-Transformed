@@ -5,13 +5,25 @@
     100dvh - var(--notification-bottom) - 56px
   );
   position: fixed;
+  top: auto;
+  left: auto;
   right: 16px;
   bottom: var(--notification-bottom);
-  z-index: 100;
+  z-index: 2147483647;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  overflow: visible;
   width: min(calc(var(--notification-width) + 16px), calc(100vw - 32px));
   pointer-events: none;
   transition: bottom calc(260ms * var(--interface-motion-scale, 1))
     cubic-bezier(0.22, 0.8, 0.25, 1);
+}
+.notification-deck::backdrop {
+  background: transparent;
+  pointer-events: none;
 }
 .notification-deck[hidden] {
   display: none;

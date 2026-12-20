@@ -594,7 +594,7 @@
   overflow: hidden;
   text-overflow: ellipsis;
 }
-.app.has-launch-dock > .notification-deck {
+.app.has-launch-dock .notification-deck {
   --notification-bottom: calc(var(--launch-dock-height, 120px) + 8px);
 }
 
