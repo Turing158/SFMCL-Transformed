@@ -180,14 +180,9 @@
   line-height: 1.3;
   text-align: left;
   cursor: pointer;
-  transition:
-    background-color calc(160ms * var(--interface-motion-scale, 1)) ease,
-    border-color calc(160ms * var(--interface-motion-scale, 1)) ease,
-    color calc(160ms * var(--interface-motion-scale, 1)) ease;
+  transition: color calc(160ms * var(--interface-motion-scale, 1)) ease;
 }
 .inspector-rename-trigger:is(:hover, :focus-visible):not(:disabled) {
-  background: var(--soft);
-  border-color: color-mix(in srgb, var(--accent), var(--line) 55%);
   color: var(--accent);
 }
 .inspector-rename-trigger:focus-visible {
