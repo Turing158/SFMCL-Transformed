@@ -477,11 +477,7 @@
   transform: translateX(2px);
 }
 
-/* Danger Zone Footer Slot */
-.modal.modal-drawer > .modal-footer:has(.inspector-danger-slot) {
-  border-top-color: color-mix(in srgb, var(--danger), var(--line) 68%);
-  background: color-mix(in srgb, var(--surface-danger-bg), var(--panel) 55%);
-}
+/* Danger Zone */
 .inspector-danger-slot {
   --surface-shape: var(--corner-control);
   --surface-inset-shape: var(--corner-control-inset-1);
@@ -489,10 +485,12 @@
   --surface-edge: color-mix(in srgb, var(--danger), var(--panel) 52%);
   --surface-fill: color-mix(in srgb, var(--surface-danger-bg), var(--panel) 32%);
   --surface-depth: 0px;
+  flex: 0 0 auto;
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 14px;
+  margin-top: 16px;
   padding: 10px 12px;
 }
 .inspector-danger-copy {

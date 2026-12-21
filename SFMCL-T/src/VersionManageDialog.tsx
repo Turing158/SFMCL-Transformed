@@ -79,26 +79,6 @@ export function VersionManageDialog({
         cancelRename();
         return true;
       }}
-      footer={
-        <div className="inspector-danger-slot has-surface">
-          <PixelFrame />
-          <div className="inspector-danger-copy">
-            <strong className="inspector-danger-title">
-              <AlertTriangle size={14} aria-hidden="true" />
-              危险操作
-            </strong>
-            <p>永久删除此版本及其目录，开启隔离时请先备份存档与模组。</p>
-          </div>
-          <Button
-            danger
-            disabled={app.busy}
-            onClick={() => void actions.remove()}
-          >
-            <Trash2 size={15} aria-hidden="true" />
-            删除版本
-          </Button>
-        </div>
-      }
     >
       <div className="inspector-identity has-surface">
         <PixelFrame />
@@ -376,6 +356,24 @@ export function VersionManageDialog({
             aria-hidden="true"
           />
         </button>
+      </div>
+      <div className="inspector-danger-slot has-surface">
+        <PixelFrame />
+        <div className="inspector-danger-copy">
+          <strong className="inspector-danger-title">
+            <AlertTriangle size={14} aria-hidden="true" />
+            危险操作
+          </strong>
+          <p>永久删除此版本及其目录，开启隔离时请先备份存档与模组。</p>
+        </div>
+        <Button
+          danger
+          disabled={app.busy}
+          onClick={() => void actions.remove()}
+        >
+          <Trash2 size={15} aria-hidden="true" />
+          删除版本
+        </Button>
       </div>
     </Modal>
   );
