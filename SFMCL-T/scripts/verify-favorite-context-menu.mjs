@@ -92,7 +92,7 @@ const chooseView = async (view) => {
   );
 };
 const management = page.getByRole("dialog", {
-  name: "管理 1.21.4",
+  name: "更多Minecraft操作",
   exact: true,
 });
 const more = async () => {
@@ -205,6 +205,7 @@ try {
   expect(await root.getByRole("menuitem").allTextContents()).toEqual([
     "启动版本",
     "切换版本",
+    "修改加载器",
     "更新整合包",
     "制作整合包",
     "查看资源",
@@ -224,7 +225,7 @@ try {
   );
   expect(await requests("launch")).toHaveLength(0);
   checks.push(
-    "Eight items in order, including modpack update; right click has no selection side effects; switch never launches",
+    "Nine items in order, including loader modification and modpack update; right click has no selection side effects; switch never launches",
   );
 
   await ready();
@@ -299,7 +300,10 @@ try {
   await ready();
   await open("1.21.4", second);
   await more();
-  const dialog = page.getByRole("dialog", { name: "管理 1.21.4", exact: true });
+  const dialog = page.getByRole("dialog", {
+    name: "更多Minecraft操作",
+    exact: true,
+  });
   await expect(dialog).toBeVisible();
   await dialog
     .getByRole("button", { name: "重命名版本 1.21.4", exact: true })

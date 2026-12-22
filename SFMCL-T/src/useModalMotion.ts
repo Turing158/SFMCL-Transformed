@@ -5,6 +5,17 @@ import { useKeepPageMounted, usePageActive } from "./PageActivity";
 
 const easing = "cubic-bezier(0.22, 0.8, 0.25, 1)";
 const drawerEnterEasing = "cubic-bezier(0.22, 1, 0.36, 1)";
+const drawerContentEasing = "cubic-bezier(0.22, 0.8, 0.25, 1)";
+
+function drawerMotionParts(dialog: HTMLDialogElement) {
+  return Array.from(dialog.children).filter(
+    (element): element is HTMLElement =>
+      element instanceof HTMLElement &&
+      element.matches(
+        "header, .modal-body-viewport, .modal-body, .modal-footer",
+      ),
+  );
+}
 
 export type ModalVariant = "dialog" | "drawer";
 
@@ -32,12 +43,34 @@ export function useModalMotion(
     const trigger = document.activeElement;
     const isDrawer = latest.current.variant === "drawer";
     const enterDuration = isDrawer ? 240 : 220;
+    const content = isDrawer ? drawerMotionParts(dialog) : [];
     closing.current = false;
     delete dialog.dataset.closing;
     dialog.showModal();
     dialog
       .querySelector<HTMLElement>("[data-modal-autofocus]")
       ?.focus({ preventScroll: true });
+    const contentAnimations = content.map((element, index) =>
+      animateInterface(
+        element,
+        interfaceMotionReduced()
+          ? [{ opacity: 0 }, { opacity: 1 }]
+          : [
+              {
+                opacity: 0,
+                transform: "translateX(12px)",
+              },
+              { opacity: 1, transform: "translateX(0)" },
+            ],
+        {
+          id: `sfmcl-t-modal-drawer-content-enter-${index}`,
+          delay: index * 18,
+          duration: enterDuration - index * 18,
+          easing: drawerContentEasing,
+          fill: "both",
+        },
+      ),
+    );
     animations.current = [
       animateInterface(
         dialog,
@@ -65,6 +98,7 @@ export function useModalMotion(
         duration: enterDuration,
         fill: "both",
       }),
+      ...contentAnimations,
     ];
     const entering = animations.current;
     void Promise.all(entering.map((animation) => animation.finished)).then(
@@ -96,10 +130,38 @@ export function useModalMotion(
     const exitDuration = isDrawer ? 200 : 180;
     const style = getComputedStyle(dialog);
     const from = { opacity: style.opacity, transform: style.transform };
+    const contentFrom = isDrawer
+      ? drawerMotionParts(dialog).map((element) => {
+          const style = getComputedStyle(element);
+          return {
+            element,
+            opacity: style.opacity,
+            transform: style.transform,
+          };
+        })
+      : [];
     const backdropOpacity = getComputedStyle(dialog, "::backdrop").opacity;
     stop();
     closing.current = true;
     dialog.dataset.closing = "true";
+    const contentAnimations = contentFrom.map(
+      ({ element, opacity, transform }) =>
+        animateInterface(
+          element,
+          interfaceMotionReduced()
+            ? [{ opacity }, { opacity: 0 }]
+            : [
+                { opacity, transform },
+                { opacity: 0, transform: "translateX(12px)" },
+              ],
+          {
+            id: "sfmcl-t-modal-drawer-content-exit",
+            duration: exitDuration,
+            easing: drawerContentEasing,
+            fill: "both",
+          },
+        ),
+    );
     animations.current = [
       animateInterface(
         dialog,
@@ -121,6 +183,7 @@ export function useModalMotion(
         duration: exitDuration,
         fill: "both",
       }),
+      ...contentAnimations,
     ];
     const exiting = animations.current;
     void Promise.all(exiting.map((animation) => animation.finished)).then(

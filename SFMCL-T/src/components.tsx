@@ -451,13 +451,64 @@ export function Modal({
   showError?: boolean;
 }) {
   const ref = useRef<HTMLDialogElement>(null);
+  const bodyRef = useRef<HTMLDivElement>(null);
   const startedOnBackdrop = useRef(false);
   const titleId = useId();
+  const [scrollEdges, setScrollEdges] = useState({ top: false, bottom: false });
   const { error, clearError } = useApp();
   const requestClose = useModalMotion(ref, onClose, closeDisabled, variant);
   const isDrawer = variant === "drawer";
   const renderedFooter =
     typeof footer === "function" ? footer(requestClose) : footer;
+
+  useLayoutEffect(() => {
+    const element = bodyRef.current;
+    if (!isDrawer || !element) return;
+    const measure = () => {
+      const next = {
+        top: element.scrollTop > 1,
+        bottom:
+          element.scrollHeight - element.clientHeight - element.scrollTop > 1,
+      };
+      element.parentElement?.style.setProperty(
+        "--drawer-fade-inset",
+        `${Math.max(
+          element.offsetWidth - element.clientWidth,
+          parseFloat(getComputedStyle(element).paddingRight),
+        )}px`,
+      );
+      setScrollEdges((previous) =>
+        previous.top === next.top && previous.bottom === next.bottom
+          ? previous
+          : next,
+      );
+    };
+    measure();
+    element.addEventListener("scroll", measure, { passive: true });
+    const observer = new ResizeObserver(measure);
+    observer.observe(element);
+    Array.from(element.children).forEach((child) => observer.observe(child));
+    return () => {
+      element.removeEventListener("scroll", measure);
+      observer.disconnect();
+    };
+  }, [children, error, isDrawer, showError]);
+
+  const renderedBody = (
+    <div ref={bodyRef} className="modal-body">
+      <ErrorBanner message={showError ? error : ""}>
+        <button
+          className="icon-button has-surface"
+          aria-label="关闭错误提示"
+          onClick={clearError}
+        >
+          <PixelFrame />
+          <X size={16} />
+        </button>
+      </ErrorBanner>
+      {typeof children === "function" ? children(requestClose) : children}
+    </div>
+  );
   return (
     <dialog
       ref={ref}
@@ -502,20 +553,20 @@ export function Modal({
           <X size={20} />
         </button>
       </header>
-      <div className="modal-body">
-        <ErrorBanner message={showError ? error : ""}>
-          <button
-            className="icon-button has-surface"
-            aria-label="关闭错误提示"
-            onClick={clearError}
-          >
-            <PixelFrame />
-            <X size={16} />
-          </button>
-        </ErrorBanner>
-        {typeof children === "function" ? children(requestClose) : children}
-      </div>
-      {renderedFooter && <footer className="modal-footer">{renderedFooter}</footer>}
+      {isDrawer ? (
+        <div
+          className="modal-body-viewport"
+          data-scroll-top={scrollEdges.top || undefined}
+          data-scroll-bottom={scrollEdges.bottom || undefined}
+        >
+          {renderedBody}
+        </div>
+      ) : (
+        renderedBody
+      )}
+      {renderedFooter && (
+        <footer className="modal-footer">{renderedFooter}</footer>
+      )}
     </dialog>
   );
 }
@@ -574,19 +625,27 @@ export function Steps({
 }
 export function useImage(path: string, fallback = "") {
   const active = usePageActive();
-  return useImageResource(active ? path : "", fallback, false, backgroundLimit).url;
+  return useImageResource(active ? path : "", fallback, false, backgroundLimit)
+    .url;
 }
 export function ResourceImage({
   path,
   alt,
   fallback = "/assets/DefaultGameIcon/Minecraft.png",
+  maxDimension = iconLimit,
 }: {
   path: string;
   alt: string;
   fallback?: string;
+  maxDimension?: number;
 }) {
   const active = usePageActive();
-  const { url } = useImageResource(active ? path : "", fallback, false, iconLimit);
+  const { url } = useImageResource(
+    active ? path : "",
+    fallback,
+    false,
+    maxDimension,
+  );
   return (
     <img
       src={active ? url || fallback : undefined}

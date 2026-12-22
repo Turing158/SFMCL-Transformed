@@ -1336,7 +1336,7 @@
   white-space: nowrap;
 }
 .grid .project-file {
-  align-items: stretch;
+  align-items: start;
   gap: 18px;
 }
 .grid .project-file-meta {
@@ -2160,7 +2160,9 @@
   .local-resources .local-compact-row[data-kind="world"] {
     grid-template-columns: minmax(0, 1fr);
   }
-  .local-resources .local-compact-row[data-kind="world"] .local-resource-actions {
+  .local-resources
+    .local-compact-row[data-kind="world"]
+    .local-resource-actions {
     justify-content: flex-end;
     padding: 0 12px 8px;
   }
@@ -2469,21 +2471,337 @@
   image-rendering: auto;
   background: var(--panel);
 }
-.screenshot-detail-actions {
+/* Screenshots use a gallery card even when the other local resources stay in a list. */
+.local-resources .local-screenshot-list {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
+  align-items: stretch;
+  gap: 16px;
+}
+.local-resources .local-screenshot-row {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  padding: 12px 12px 0;
+  overflow: visible;
+}
+.local-screenshot-row .screenshot-card-open {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  width: 100%;
+  min-width: 0;
+  gap: 8px;
+  padding: 0;
+  color: inherit;
+  text-align: left;
+}
+.screenshot-card-name {
+  display: block;
+  min-width: 0;
+  min-height: 20px;
+  overflow: hidden;
+  color: var(--ink);
+  font-size: 13px;
+  font-weight: 650;
+  line-height: 20px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.screenshot-card-image {
+  position: relative;
+  z-index: 2;
+  display: block;
+  flex: 0 0 auto;
+  width: 100%;
+  height: auto;
+  aspect-ratio: 16 / 9;
+  background: var(--panel);
+}
+.local-resources .local-screenshot-row .screenshot-card-image .resource-icon {
+  position: absolute;
+  inset: 0;
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  image-rendering: auto;
+}
+.local-resources .local-screenshot-row .screenshot-card-footer {
+  position: relative;
+  z-index: 3;
+  display: flex;
+  flex: 0 0 auto;
+  align-items: center;
+  justify-content: space-between;
+  min-width: 0;
+  width: 100%;
+  height: 46px;
+  min-height: 46px;
+  padding-block: 7px;
+  gap: 8px;
+}
+.screenshot-card-meta {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  justify-content: center;
+  min-width: 0;
+  height: 32px;
+  gap: 0;
+  color: var(--muted);
+  font-size: 10px;
+  line-height: 16px;
+  white-space: nowrap;
+}
+.screenshot-card-meta > time {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.screenshot-card-meta .local-resource-size {
+  flex-shrink: 0;
+  font-size: 10px;
+}
+.local-resources .local-screenshot-row .local-resource-actions {
+  position: static;
+  align-items: center;
+  justify-content: flex-end;
+  flex-shrink: 0;
+  height: 32px;
+  min-height: 32px;
+  gap: 6px;
+  margin: 0;
+  padding: 0 12px 0 0;
+  background: transparent;
+  opacity: 1;
+  transform: none;
+  visibility: visible;
+}
+
+.screenshot-viewer {
+  position: fixed;
+  z-index: 60;
+  top: var(--topbar-height);
+  right: 0;
+  bottom: var(--footer-status-height);
+  left: calc(
+    var(--rail-collapsed-width) +
+      (var(--rail-expanded-width) - var(--rail-collapsed-width)) *
+      var(--rail-open)
+  );
+  overflow: hidden;
+  background: color-mix(in srgb, var(--bg) 32%, #000 68%);
+  backdrop-filter: blur(3px);
+}
+.screenshot-viewer[data-closing] > * {
+  pointer-events: none;
+}
+.screenshot-viewer-stage {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  overflow: hidden;
+  cursor: grab;
+  touch-action: none;
+  user-select: none;
+}
+.screenshot-viewer-stage.is-dragging {
+  cursor: grabbing;
+}
+.screenshot-viewer-image,
+.screenshot-viewer-image-outgoing {
+  display: block;
+  max-width: calc(100% - 48px);
+  max-height: calc(100% - 128px);
+  width: auto;
+  height: auto;
+  object-fit: contain;
+  transform-origin: center;
+  user-select: none;
+  pointer-events: none;
+  will-change: transform;
+  box-shadow: 0 12px 36px rgb(0 0 0 / 30%);
+}
+.screenshot-viewer-image {
+  position: relative;
+  z-index: 1;
+}
+.screenshot-viewer-image-outgoing {
+  position: absolute;
+  z-index: 0;
+  top: 50%;
+  left: 50%;
+  translate: -50% -50%;
+}
+.screenshot-viewer-message {
+  margin: 0;
+  color: #fff;
+  font-size: 13px;
+}
+.screenshot-viewer-nav {
+  position: absolute;
+  z-index: 2;
+  top: 50%;
+  display: grid;
+  width: 44px;
+  height: 56px;
+  place-items: center;
+  padding: 0;
+  border: 0;
+  color: #fff;
+  background: none;
+  transform: translateY(-50%);
+}
+.screenshot-viewer-nav:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 3px;
+}
+.screenshot-viewer-nav-previous {
+  left: 16px;
+}
+.screenshot-viewer-nav-next {
+  right: 16px;
+}
+.screenshot-viewer-toolbar {
+  position: absolute;
+  z-index: 3;
+  right: 16px;
+  bottom: 18px;
+  left: 16px;
   display: flex;
   align-items: center;
-  flex-wrap: wrap;
-  gap: 8px;
-  margin-bottom: 16px;
+  justify-content: center;
+  gap: 12px;
+  width: max-content;
+  max-width: calc(100% - 32px);
+  margin: 0 auto;
+  padding: 7px 8px;
+  color: var(--ink);
 }
-.screenshot-detail-actions > span {
-  flex: 1 1 220px;
+.screenshot-viewer-nav,
+.screenshot-viewer-toolbar {
+  opacity: 0.5;
+  transition: opacity calc(220ms * var(--interface-motion-scale, 1)) ease 2s;
+}
+.screenshot-viewer-nav:hover,
+.screenshot-viewer-toolbar:hover {
+  opacity: 1;
+  transition-delay: 0s;
+}
+/* Preserve the idle wait when interface animations are disabled. */
+:root[data-interface-motion="off"]
+  :is(.screenshot-viewer-nav, .screenshot-viewer-toolbar):not(:hover) {
+  transition-delay: 2s !important;
+}
+.screenshot-viewer-heading {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+  max-width: min(34vw, 360px);
+}
+.screenshot-viewer-heading strong {
+  min-width: 0;
+  overflow: hidden;
+  font-size: 12px;
+  font-weight: 650;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.screenshot-viewer-controls > .screenshot-viewer-zoom {
+  flex: none;
+  width: 5ch;
   color: var(--muted);
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+  text-align: center;
 }
-.screenshot-preview {
+.screenshot-viewer-zoom > input {
+  all: unset;
+  position: relative;
   display: block;
-  max-width: 100%;
-  max-height: 65vh;
-  margin: 0 auto 16px;
-  object-fit: contain;
+  top: 0;
+  width: 100%;
+  font: inherit;
+  text-align: inherit;
+  cursor: text;
+  -webkit-user-select: text;
+  user-select: text;
+}
+.screenshot-viewer-text {
+  position: relative;
+  display: block;
+  overflow: hidden;
+}
+.screenshot-viewer-text-current,
+.screenshot-viewer-text-outgoing {
+  position: relative;
+  top: 0;
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.screenshot-viewer-text-outgoing {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+.screenshot-viewer-text-outgoing::before {
+  content: attr(data-text);
+}
+.screenshot-viewer-controls {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+.screenshot-viewer-controls > .button {
+  min-width: 32px;
+  min-height: 32px;
+  padding: 0;
+}
+.local-resources .local-screenshot-row .screenshot-card-footer {
+  flex-wrap: nowrap;
+}
+.local-resources
+  .local-screenshot-row
+  .screenshot-card-footer
+  .local-resource-actions {
+  flex-wrap: nowrap;
+  padding: 0 12px 0 0;
+}
+@media (max-width: 700px) {
+  .screenshot-viewer-nav-previous {
+    left: 8px;
+  }
+  .screenshot-viewer-nav-next {
+    right: 8px;
+  }
+  .screenshot-viewer-toolbar {
+    right: 8px;
+    bottom: 10px;
+    left: 8px;
+    width: auto;
+    gap: 7px;
+    max-width: calc(100% - 16px);
+    padding: 6px;
+  }
+  .screenshot-viewer-heading {
+    flex: 1 1 auto;
+    max-width: none;
+  }
+}
+@media (max-width: 480px) {
+  .screenshot-viewer-heading {
+    max-width: 30vw;
+  }
+  .screenshot-viewer-controls > .button {
+    min-width: 30px;
+    min-height: 30px;
+  }
 }

@@ -127,7 +127,10 @@ try {
   await page.getByPlaceholder("搜索版本名称").fill("1.20.1");
   await expect(page.locator(".version-card").first()).toBeVisible();
   await page.getByRole("button", { name: "管理 1.20.1", exact: true }).click();
-  const manageDrawer = page.getByRole("dialog", { name: "管理 1.20.1", exact: true });
+  const manageDrawer = page.getByRole("dialog", {
+    name: "更多Minecraft操作",
+    exact: true,
+  });
   await expect(manageDrawer).toHaveAttribute("data-variant", "drawer");
   await manageDrawer
     .getByRole("button", { name: "重命名版本 1.20.1", exact: true })

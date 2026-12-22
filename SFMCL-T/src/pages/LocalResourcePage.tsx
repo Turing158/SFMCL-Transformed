@@ -8,18 +8,15 @@ import { localResourceSize, openLocalResource } from "../localResources";
 import { localResourceTitle, resourceName } from "../resourceNames";
 import { MinecraftText } from "../MinecraftText";
 import { useLocalModUpdate } from "./useLocalModUpdate";
-import { ScreenshotDetails } from "./ScreenshotDetails";
 
 export function LocalResourcePage({
   item,
   version,
   onOpenModProject,
-  onRefresh,
 }: {
   item: LocalResource;
   version: Version;
   onOpenModProject: (project: Project, trigger: HTMLButtonElement) => void;
-  onRefresh: () => void;
 }) {
   const app = useApp();
   const update = useLocalModUpdate(item, version);
@@ -32,10 +29,6 @@ export function LocalResourcePage({
     typeof d.gameRules === "object" && d.gameRules
       ? Object.entries(d.gameRules)
       : [];
-  if (item.kind === "screenshot")
-    return (
-      <ScreenshotDetails item={item} version={version} onRefresh={onRefresh} />
-    );
   return (
     <div className="local-resource-page">
       <ResourceSubpage

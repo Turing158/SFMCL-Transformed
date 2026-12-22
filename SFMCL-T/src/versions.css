@@ -439,12 +439,15 @@
 .settings-card-fields > .input-action > .pixel-select {
   min-width: min(240px, 100%);
 }
-.settings-section[data-independent="false"]:not([data-setting-group="java"]) .settings-card-fields,
-.settings-section[data-independent="false"][data-setting-group="java"] .settings-card-fields > p {
+.settings-section[data-independent="false"]:not([data-setting-group="java"])
+  .settings-card-fields,
+.settings-section[data-independent="false"][data-setting-group="java"]
+  .settings-card-fields
+  > p {
   opacity: 0.7;
 }
 
-/* Tabs, selects, switches, the shared view toggle and resource cards own their feedback.
+/* Tabs, selects, switches, the shared view toggle, resource cards and screenshot navigation own their feedback.
    Transforming/filtering a tab button traps its text underneath the shared sliding indicator. */
 :is(.version-management, .version-settings-page, .local-resources)
   button:not(
@@ -453,6 +456,7 @@
     .pixel-switch,
     .catalog-view,
     .local-resource-title,
+    .screenshot-viewer-nav,
     .inspector-rename-trigger,
     .inspector-row-action,
     .inspector-row-split-main,
@@ -475,6 +479,7 @@
     .pixel-switch,
     .catalog-view,
     .local-resource-title,
+    .screenshot-viewer-nav,
     .inspector-rename-trigger,
     .inspector-row-action,
     .inspector-row-split-main,
@@ -489,6 +494,7 @@
     .pixel-switch,
     .catalog-view,
     .local-resource-title,
+    .screenshot-viewer-nav,
     .inspector-rename-trigger,
     .inspector-row-action,
     .inspector-row-split-main,
@@ -506,6 +512,7 @@
     .pixel-switch,
     .catalog-view,
     .local-resource-title,
+    .screenshot-viewer-nav,
     .inspector-rename-trigger,
     .inspector-row-action,
     .inspector-row-split-main,
@@ -518,6 +525,7 @@
   button:not(
     .pixel-select-trigger,
     .catalog-view,
+    .screenshot-viewer-nav,
     .inspector-rename-trigger,
     .inspector-row-action,
     .inspector-row-split-main,
@@ -531,6 +539,7 @@
   button:not(
     .pixel-select-trigger,
     .catalog-view,
+    .screenshot-viewer-nav,
     .inspector-rename-trigger,
     .inspector-row-action,
     .inspector-row-split-main,

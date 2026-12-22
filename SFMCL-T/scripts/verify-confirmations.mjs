@@ -248,7 +248,7 @@ try {
   await go("版本管理");
   await button("管理 1.21.4").click();
   const management = page.getByRole("dialog", {
-    name: "管理 1.21.4",
+    name: "更多Minecraft操作",
     exact: true,
   });
   const deleteVersion = management.getByRole("button", {

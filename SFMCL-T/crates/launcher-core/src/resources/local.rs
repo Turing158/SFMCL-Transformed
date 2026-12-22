@@ -316,6 +316,20 @@ mod screenshot_tests {
         assert_eq!(scan(dir.path(), "screenshot").unwrap().len(), 1);
         assert!(dir.path().join("other.png").exists());
     }
+
+    #[test]
+    fn saves_only_selected_game_screenshots() {
+        let dir = tempfile::tempdir().unwrap();
+        let screenshots = dir.path().join("screenshots");
+        std::fs::create_dir_all(&screenshots).unwrap();
+        let source = screenshots.join("测试.png");
+        let destination = dir.path().join("saved.png");
+        std::fs::write(&source, b"image bytes").unwrap();
+
+        save_screenshot(dir.path(), "screenshots/测试.png", &destination).unwrap();
+        assert_eq!(std::fs::read(destination).unwrap(), b"image bytes");
+        assert!(save_screenshot(dir.path(), "../other.png", &dir.path().join("bad.png")).is_err());
+    }
 }
 
 pub fn delete_screenshot(root: &Path, relative: &str) -> Result<()> {
@@ -327,6 +341,24 @@ pub fn delete_screenshot(root: &Path, relative: &str) -> Result<()> {
         bail!("不是所选游戏中的截图文件");
     }
     std::fs::remove_file(path).context("删除截图失败")
+}
+
+pub fn save_screenshot(root: &Path, relative: &str, destination: &Path) -> Result<()> {
+    let source = safe_join(root, relative)?;
+    if source.parent() != Some(root.join("screenshots").as_path())
+        || !source.is_file()
+        || !is_screenshot(&source)
+    {
+        bail!("不是所选游戏中的截图文件");
+    }
+    if !destination.is_absolute() {
+        bail!("另存位置必须是绝对路径");
+    }
+    if destination == source {
+        bail!("另存位置不能与原截图相同");
+    }
+    std::fs::copy(source, destination).context("另存截图失败")?;
+    Ok(())
 }
 fn read_mod(path: &Path, resource: &mut LocalResource) -> Result<()> {
     let mut zip = zip::ZipArchive::new(std::fs::File::open(path)?)?;

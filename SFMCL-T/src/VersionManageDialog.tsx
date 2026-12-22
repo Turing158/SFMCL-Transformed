@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useLayoutEffect, useRef, useState } from "react";
 import type { FormEvent } from "react";
 import {
   AlertTriangle,
@@ -16,7 +16,7 @@ import {
   X,
 } from "lucide-react";
 import { Button, Modal, PixelFrame, ResourceImage } from "./components";
-import { Input } from "./controls";
+import { animateInterface, interfaceMotionReduced } from "./interfaceMotion";
 import { useApp } from "./store";
 import type { Version } from "./types";
 import { useVersionActions } from "./versionActions";
@@ -33,19 +33,103 @@ export function VersionManageDialog({
   const [name, setName] = useState(version.id);
   const renameTriggerRef = useRef<HTMLButtonElement>(null);
   const renameInputRef = useRef<HTMLInputElement>(null);
+  const renameFormRef = useRef<HTMLFormElement>(null);
+  const renameControlsRef = useRef<HTMLDivElement>(null);
+  const renameStartRef = useRef<{
+    icon: SVGSVGElement;
+    x: number;
+    y: number;
+    color: string;
+    transform: string;
+  } | null>(null);
   const actions = useVersionActions(version, onClose);
   const trimmedName = name.trim();
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (!editingName) return;
     const input = renameInputRef.current;
     if (!input) return;
     input.focus({ preventScroll: true });
     input.select();
+    const start = renameStartRef.current;
+    const form = renameFormRef.current;
+    const controls = renameControlsRef.current;
+    const check = controls?.querySelector(".inspector-rename-confirm svg");
+    if (!start || !form || !controls || !check) return;
+
+    const formRect = form.getBoundingClientRect();
+    const checkRect = check.getBoundingClientRect();
+    const pencil = start.icon.cloneNode(true) as SVGSVGElement;
+    pencil.setAttribute("class", "inspector-rename-moving-pencil");
+    pencil.style.left = `${start.x - formRect.left - 7}px`;
+    pencil.style.top = `${start.y - formRect.top - 7}px`;
+    pencil.style.color = start.color;
+    form.append(pencil);
+    const destination = `translate(${checkRect.left + checkRect.width / 2 - start.x}px, ${checkRect.top + checkRect.height / 2 - start.y}px)`;
+    const animations = [
+      animateInterface(
+        pencil,
+        interfaceMotionReduced()
+          ? [{ opacity: 1 }, { opacity: 0 }]
+          : [
+              {
+                opacity: 1,
+                transform: start.transform,
+                offset: 0,
+                easing: "cubic-bezier(0.22, 0.8, 0.25, 1)",
+              },
+              { opacity: 1, transform: destination, offset: 0.7 },
+              { opacity: 0, transform: destination, offset: 1 },
+            ],
+        {
+          id: "sfmcl-t-rename-pencil",
+          duration: 280,
+          easing: "linear",
+          fill: "both",
+        },
+      ),
+      animateInterface(
+        controls,
+        [
+          { opacity: 0, transform: "translateX(-6px) scale(0.94)" },
+          { opacity: 1, transform: "translateX(0) scale(1)" },
+        ],
+        {
+          id: "sfmcl-t-rename-controls",
+          delay: 160,
+          duration: 120,
+          easing: "ease-out",
+          fill: "both",
+        },
+      ),
+    ];
+    const dispose = () => {
+      pencil.remove();
+      animations.forEach((animation) => animation.cancel());
+    };
+    void Promise.all(animations.map((animation) => animation.finished)).then(
+      dispose,
+      () => {},
+    );
+    return dispose;
   }, [editingName]);
 
   const startRename = () => {
     if (app.busy) return;
+    const icon = renameTriggerRef.current?.querySelector<SVGSVGElement>(
+      ".inspector-rename-icon",
+    );
+    if (icon) {
+      const rect = icon.getBoundingClientRect();
+      const style = getComputedStyle(icon);
+      renameStartRef.current = {
+        icon: icon.cloneNode(true) as SVGSVGElement,
+        x: rect.left + rect.width / 2,
+        y: rect.top + rect.height / 2,
+        color: style.color,
+        transform: style.transform,
+      };
+    }
     setName(version.id);
     setEditingName(true);
   };
@@ -71,7 +155,7 @@ export function VersionManageDialog({
   return (
     <Modal
       variant="drawer"
-      title={`管理 ${version.id}`}
+      title="更多Minecraft操作"
       className="version-inspector-drawer"
       onClose={onClose}
       onEscape={() => {
@@ -85,10 +169,17 @@ export function VersionManageDialog({
         <ResourceImage path={version.icon} alt="版本图标" />
         <div className="inspector-identity-copy">
           {editingName ? (
-            <form className="inspector-rename-form" onSubmit={submitRename}>
-              <Input
+            <form
+              ref={renameFormRef}
+              className="inspector-rename-form"
+              onSubmit={submitRename}
+            >
+              <input
                 ref={renameInputRef}
+                className="inspector-rename-input"
                 aria-label="版本名称"
+                autoComplete="off"
+                spellCheck={false}
                 value={name}
                 disabled={app.busy}
                 onChange={(event) => setName(event.target.value)}
@@ -100,29 +191,34 @@ export function VersionManageDialog({
                   }
                 }}
               />
-              <button
-                type="submit"
-                className="icon-button has-surface inspector-rename-confirm"
-                aria-label="重命名"
-                data-tooltip="确认重命名"
-                disabled={
-                  trimmedName === version.id || !trimmedName || app.busy
-                }
+              <div
+                ref={renameControlsRef}
+                className="inspector-rename-controls"
               >
-                <PixelFrame />
-                <Check size={16} aria-hidden="true" />
-              </button>
-              <button
-                type="button"
-                className="icon-button has-surface inspector-rename-cancel"
-                aria-label="取消重命名"
-                data-tooltip="取消"
-                disabled={app.busy}
-                onClick={cancelRename}
-              >
-                <PixelFrame />
-                <X size={16} aria-hidden="true" />
-              </button>
+                <button
+                  type="submit"
+                  className="icon-button has-surface inspector-rename-confirm"
+                  aria-label="重命名"
+                  data-tooltip="确认重命名"
+                  disabled={
+                    trimmedName === version.id || !trimmedName || app.busy
+                  }
+                >
+                  <PixelFrame />
+                  <Check size={16} aria-hidden="true" />
+                </button>
+                <button
+                  type="button"
+                  className="icon-button has-surface inspector-rename-cancel"
+                  aria-label="取消重命名"
+                  data-tooltip="取消"
+                  disabled={app.busy}
+                  onClick={cancelRename}
+                >
+                  <PixelFrame />
+                  <X size={16} aria-hidden="true" />
+                </button>
+              </div>
             </form>
           ) : (
             <button

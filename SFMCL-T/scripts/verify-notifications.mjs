@@ -323,7 +323,7 @@ try {
     .getByRole("button", { name: "管理 1.20.1-Fabric", exact: true })
     .click();
   const drawer = page.getByRole("dialog", {
-    name: "管理 1.20.1-Fabric",
+    name: "更多Minecraft操作",
     exact: true,
   });
   await expect(drawer).toBeVisible();

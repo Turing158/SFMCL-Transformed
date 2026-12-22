@@ -234,7 +234,10 @@ try {
   await card("1.21.4", second)
     .getByRole("button", { name: "管理 1.21.4", exact: true })
     .click();
-  const dialog = page.getByRole("dialog", { name: "管理 1.21.4", exact: true });
+  const dialog = page.getByRole("dialog", {
+    name: "更多Minecraft操作",
+    exact: true,
+  });
   await dialog
     .getByRole("button", { name: "打开版本目录", exact: true })
     .click();
@@ -252,7 +255,7 @@ try {
     .getByRole("button", { name: "管理 renamed-world", exact: true })
     .click();
   await page
-    .getByRole("dialog", { name: "管理 renamed-world", exact: true })
+    .getByRole("dialog", { name: "更多Minecraft操作", exact: true })
     .getByRole("button", { name: "删除版本", exact: true })
     .click();
   const confirmation = page.getByRole("dialog", {
@@ -262,7 +265,7 @@ try {
   await confirmation.getByRole("button", { name: "取消", exact: true }).click();
   expect(await requests("versions.delete")).toHaveLength(0);
   await page
-    .getByRole("dialog", { name: "管理 renamed-world", exact: true })
+    .getByRole("dialog", { name: "更多Minecraft操作", exact: true })
     .getByRole("button", { name: "删除版本", exact: true })
     .click();
   await confirmation.getByRole("button", { name: "确认", exact: true }).click();

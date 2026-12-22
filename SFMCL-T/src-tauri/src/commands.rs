@@ -1091,6 +1091,17 @@ async fn dispatch(app: tauri::AppHandle, r: Arc<Runtime>, op: &str, p: Value) ->
             local::delete_screenshot(&root, &path.strip_prefix(&root)?.to_string_lossy())?;
             Ok(json!(true))
         }
+        "resources.saveScreenshot" => {
+            let root = r.resource_root(&p)?;
+            let path = PathBuf::from(text(&p, "path")?);
+            let destination = PathBuf::from(text(&p, "destination")?);
+            local::save_screenshot(
+                &root,
+                &path.strip_prefix(&root)?.to_string_lossy(),
+                &destination,
+            )?;
+            Ok(json!(true))
+        }
         "resources.search" => Ok(json!(r.community.search(&decode(p)?).await?)),
         "resources.detail" => Ok(json!(
             r.community
