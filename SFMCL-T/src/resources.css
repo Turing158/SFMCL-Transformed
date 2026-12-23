@@ -1610,6 +1610,20 @@
 .world-datapack-row:last-child {
   padding-bottom: 0;
 }
+.world-datapacks:not(.world-backups) .world-datapack-list {
+  display: grid;
+  gap: 10px;
+}
+.world-datapacks:not(.world-backups) .world-datapack-row,
+.world-datapacks:not(.world-backups) .world-datapack-row:last-child {
+  --surface-edge: var(--surface-well);
+  --surface-base: var(--surface-well);
+  --surface-fill: var(--surface-well);
+  --surface-stroke: 0px;
+  border-top: 0;
+  background: transparent;
+  padding: 12px;
+}
 .world-datapack-info {
   display: grid;
   flex: 1 1 180px;

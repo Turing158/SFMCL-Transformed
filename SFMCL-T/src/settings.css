@@ -402,6 +402,32 @@
 .settings-section .network-proxy-error {
   color: var(--danger);
 }
+.network-proxy-disclosure {
+  display: grid;
+  grid-template-rows: 0fr;
+  min-width: 0;
+  opacity: 0;
+  transform: translateY(-8px);
+  visibility: hidden;
+  transition:
+    grid-template-rows calc(300ms * var(--interface-motion-scale, 1))
+      cubic-bezier(0.22, 0.8, 0.25, 1),
+    opacity calc(220ms * var(--interface-motion-scale, 1)) ease,
+    transform calc(300ms * var(--interface-motion-scale, 1))
+      cubic-bezier(0.22, 0.8, 0.25, 1),
+    visibility 0s calc(300ms * var(--interface-motion-scale, 1));
+}
+.network-proxy-disclosure[data-open="true"] {
+  grid-template-rows: 1fr;
+  opacity: 1;
+  transform: translateY(0);
+  visibility: visible;
+  transition-delay: 0s;
+}
+.network-proxy-disclosure-clip {
+  min-height: 0;
+  overflow: hidden;
+}
 .player-preview-settings {
   container: player-preview-settings / inline-size;
 }

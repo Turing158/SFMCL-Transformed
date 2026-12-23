@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { Compass, FileUp, FolderOpen, PackageOpen } from "lucide-react";
 import { api, confirmAction, pick } from "../api";
-import { Button, Empty } from "../components";
+import { Button, Empty, PixelFrame } from "../components";
 import { LoadingState } from "../LoadingState";
 import { MinecraftText } from "../MinecraftText";
 import { usePageActive } from "../PageActivity";
@@ -150,7 +150,11 @@ export function WorldDatapacks({
         {!!inventory?.packs.length && (
           <ul className="world-datapack-list">
             {inventory.packs.map((pack) => (
-              <li key={pack.name} className="world-datapack-row">
+              <li
+                key={pack.name}
+                className="world-datapack-row panel has-surface"
+              >
+                <PixelFrame />
                 <div className="world-datapack-info">
                   <strong>{pack.name}</strong>
                   <small>

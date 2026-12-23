@@ -22,9 +22,6 @@ export function NetworkProxyFields({
     >
       <PixelFrame />
       <h2>网络代理</h2>
-      <p>
-        用于启动器的登录、资源下载、公告和更新检查，修改后重新启动应用生效。
-      </p>
       <label className="field">
         代理模式
         <Select
@@ -39,8 +36,13 @@ export function NetworkProxyFields({
           <option value="manual">手动配置</option>
         </Select>
       </label>
-      {value.mode === "manual" && (
-        <>
+      <div
+        className="network-proxy-disclosure"
+        data-open={value.mode === "manual"}
+        aria-hidden={value.mode !== "manual"}
+        inert={value.mode !== "manual"}
+      >
+        <div className="network-proxy-disclosure-clip">
           <div className="form-grid">
             <label className="field">
               代理协议
@@ -107,8 +109,8 @@ export function NetworkProxyFields({
               {error}；此代理配置暂未保存。
             </p>
           )}
-        </>
-      )}
+        </div>
+      </div>
     </section>
   );
 }

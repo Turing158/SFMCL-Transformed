@@ -45,6 +45,15 @@ try {
       fixture.data.settings.background = "C:/Pixel-Test/background.png";
       fixture.data.settings.homeCleanMode = false;
     }
+    fixture.data.settings.interfaceMotion = "on";
+    fixture.data.settings.networkProxy = {
+      mode: "system",
+      protocol: "http",
+      host: "127.0.0.1",
+      port: 7890,
+      username: "",
+      password: "",
+    };
     const invoke = window.__TAURI_INTERNALS__.invoke;
     window.__TAURI_INTERNALS__.invoke = async (command, args) => {
       if (command === "request" && args.operation === "image") return image;
@@ -90,7 +99,9 @@ try {
       .click();
   const visibleImage = () =>
     imageLayer.evaluate(async (element) => {
-      const match = /^url\("(.+)"\)$/.exec(getComputedStyle(element).backgroundImage);
+      const match = /^url\("(.+)"\)$/.exec(
+        getComputedStyle(element).backgroundImage,
+      );
       if (!match) return false;
       const visible = new Image();
       visible.src = match[1];
@@ -143,16 +154,24 @@ try {
   );
   await expect.poll(visibleImage).toBe(true);
   const decoded = await imageLayer.evaluate(async (element, source) => {
-    const original = new Image(), preview = new Image();
+    const original = new Image(),
+      preview = new Image();
     original.src = source;
     preview.src = getComputedStyle(element).backgroundImage.slice(5, -2);
     await Promise.all([original.decode(), preview.decode()]);
-    return { width: preview.naturalWidth, height: preview.naturalHeight,
-      originalWidth: original.naturalWidth, originalHeight: original.naturalHeight,
-      blob: preview.src.startsWith("blob:") };
+    return {
+      width: preview.naturalWidth,
+      height: preview.naturalHeight,
+      originalWidth: original.naturalWidth,
+      originalHeight: original.naturalHeight,
+      blob: preview.src.startsWith("blob:"),
+    };
   }, image);
   expect(decoded.blob).toBe(true);
-  const ratio = Math.min(1, 2560 / Math.max(decoded.originalWidth, decoded.originalHeight));
+  const ratio = Math.min(
+    1,
+    2560 / Math.max(decoded.originalWidth, decoded.originalHeight),
+  );
   expect(decoded.width).toBe(Math.round(decoded.originalWidth * ratio));
   expect(decoded.height).toBe(Math.round(decoded.originalHeight * ratio));
   await scoped();
@@ -176,7 +195,9 @@ try {
     "网络图片",
   ]);
   await expect(mode("本地图片")).toBeChecked();
-  await expect(mode("配置目录")).toHaveAccessibleDescription(/bg\.png.*bg\.jpg/);
+  await expect(mode("配置目录")).toHaveAccessibleDescription(
+    /bg\.png.*bg\.jpg/,
+  );
   const aligned = () =>
     expect
       .poll(() =>
@@ -381,6 +402,112 @@ try {
   await waitForAutoSave(page);
   await expect(transparency).toHaveValue("35");
   await expect(blur).toHaveValue("0");
+  const proxyCard = page.getByRole("region", { name: "网络代理", exact: true });
+  const proxyDisclosure = proxyCard.locator(".network-proxy-disclosure");
+  await expect(proxyCard.locator("h2")).toHaveText("网络代理");
+  await expect(proxyCard.locator("p")).toHaveCount(0);
+  await expect(proxyDisclosure).toBeHidden();
+  await expect(proxyDisclosure).toHaveAttribute("inert", "");
+  await expect(
+    proxyCard.getByRole("textbox", { name: "代理服务器地址", exact: true }),
+  ).toHaveCount(0);
+  expect(
+    await proxyCard.evaluate((element) =>
+      element.nextElementSibling?.textContent?.includes("新手引导"),
+    ),
+  ).toBe(true);
+  const chooseProxyMode = async (name) => {
+    const combo = proxyCard.getByRole("combobox", {
+      name: "代理模式",
+      exact: true,
+    });
+    await combo.focus();
+    await page.keyboard.press("ArrowDown");
+    const choices = await page.getByRole("option").allTextContents();
+    const index = choices.findIndex((text) => text.trim() === name);
+    expect(index).toBeGreaterThanOrEqual(0);
+    await page.keyboard.press("Home");
+    for (let step = 0; step < index; step++)
+      await page.keyboard.press("ArrowDown");
+    await page.keyboard.press("Enter");
+  };
+  await chooseProxyMode("手动配置");
+  const proxyMotion = await proxyDisclosure.evaluate((element) => {
+    const animations = element.getAnimations();
+    const timing = (property) => {
+      const animation = animations.find(
+        (item) => item.transitionProperty === property,
+      );
+      return animation?.effect?.getComputedTiming().duration;
+    };
+    const moving = animations.filter(
+      (animation) => animation.effect.getComputedTiming().duration > 0,
+    );
+    const previous = moving.map((animation) => animation.currentTime);
+    moving.forEach((animation) => animation.pause());
+    const samples = [0, 0.5, 1].map((progress) => {
+      moving.forEach((animation) => {
+        animation.currentTime =
+          animation.effect.getComputedTiming().duration * progress;
+      });
+      return {
+        height: element.getBoundingClientRect().height,
+        opacity: Number(getComputedStyle(element).opacity),
+      };
+    });
+    moving.forEach((animation, index) => {
+      animation.currentTime = previous[index];
+      animation.play();
+    });
+    return {
+      grid: timing("grid-template-rows"),
+      opacity: timing("opacity"),
+      samples,
+    };
+  });
+  expect(proxyMotion.grid).toBe(300);
+  expect(proxyMotion.opacity).toBe(220);
+  expect(proxyMotion.samples[0].height).toBeLessThanOrEqual(1);
+  expect(proxyMotion.samples[1].height).toBeGreaterThan(
+    proxyMotion.samples[0].height,
+  );
+  expect(proxyMotion.samples[1].height).toBeLessThan(
+    proxyMotion.samples[2].height,
+  );
+  expect(proxyMotion.samples.map((sample) => sample.opacity)).toEqual([
+    0,
+    expect.any(Number),
+    1,
+  ]);
+  expect(proxyMotion.samples[1].opacity).toBeGreaterThan(0);
+  expect(proxyMotion.samples[1].opacity).toBeLessThan(1);
+  await proxyDisclosure.evaluate((element) =>
+    Promise.allSettled(
+      element.getAnimations().map((animation) => animation.finished),
+    ),
+  );
+  await expect(
+    proxyCard.getByRole("combobox", { name: "代理协议" }),
+  ).toBeVisible();
+  await expect(
+    proxyCard.getByRole("textbox", { name: "代理服务器地址", exact: true }),
+  ).toHaveValue("127.0.0.1");
+  await expect(
+    proxyCard.getByRole("spinbutton", { name: "代理端口" }),
+  ).toHaveValue("7890");
+  await page.locator('.interface-motion-setting input[value="off"]').check({
+    force: true,
+  });
+  await chooseProxyMode("跟随系统（默认）");
+  await expect(proxyDisclosure).toBeHidden();
+  expect(
+    await proxyDisclosure.evaluate(
+      (element) => getComputedStyle(element).transitionDuration,
+    ),
+  ).toContain("0s");
+  await expect(
+    proxyCard.getByRole("textbox", { name: "代理服务器地址", exact: true }),
+  ).toHaveCount(0);
   expect(errors).toEqual([]);
   console.log(
     JSON.stringify(
@@ -392,6 +519,7 @@ try {
         motionChecks,
         checks: [
           "Background segments support clicks, arrow keys and a matching selection indicator",
+          "Network proxy settings appear after the local data card, omit the subtitle, and animate with interface motion enabled; they collapse immediately when motion is off",
           "Large PNG displays after startup and page navigation",
           "Light/dark themes and narrow windows retain the image",
           "Image stays in content; inactive pages and chrome have no image",

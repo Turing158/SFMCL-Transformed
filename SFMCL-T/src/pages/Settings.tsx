@@ -153,10 +153,6 @@ export function SettingsPage() {
                 setDraft((current) => ({ ...current, ...changes }))
               }
             />
-            <NetworkProxyFields
-              value={draft.networkProxy}
-              onChange={(value) => change("networkProxy", value)}
-            />
             <section className="panel settings-section has-surface">
               <PixelFrame />
               <h2>开始游戏界面</h2>
@@ -432,6 +428,10 @@ export function SettingsPage() {
               </p>
             </section>
             <LocalDataSettings />
+            <NetworkProxyFields
+              value={draft.networkProxy}
+              onChange={(value) => change("networkProxy", value)}
+            />
             <section className="panel settings-section has-surface">
               <PixelFrame />
               <div className="setting-row setting-row-compact">
