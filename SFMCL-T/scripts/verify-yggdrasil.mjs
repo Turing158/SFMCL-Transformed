@@ -649,6 +649,34 @@ try {
     console.log(
       "PASS OAuth denial/retry, expiry, cancellation, mode/page changes, late results and automatic single-profile login",
     );
+    const waits = await count("players.yggdrasil.oauth.wait");
+    const logins = await count("players.yggdrasil.login");
+    await page.evaluate(() => {
+      window.__pixelTest.failures["players.yggdrasil.oauth.begin"] =
+        "此版本未配置 LittleSkin 浏览器登录，请在「第三方登录」中选择 LittleSkin";
+    });
+    await enterAuthorization();
+    await expect(form.getByRole("alert")).toContainText("第三方登录");
+    await expect(form.getByLabel("密码", { exact: true })).toHaveCount(0);
+    const fallback = form.getByRole("button", { name: "使用第三方登录" });
+    await page.setViewportSize({ width: 375, height: 600 });
+    await expect(fallback).toBeVisible();
+    await fallback.scrollIntoViewIfNeeded();
+    await expect(fallback).toBeInViewport();
+    expect(await ui.evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(1);
+    await page.screenshot({ path: `${evidence}/oauth-missing-client.png` });
+    await fallback.click();
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await expect(server).toBeVisible();
+    await server.click();
+    await options.getByRole("option", { name: /LittleSkin/ }).click();
+    await expect(server).toHaveValue("https://littleskin.cn/api/yggdrasil");
+    expect(await count("players.yggdrasil.oauth.wait")).toBe(waits);
+    expect(await count("players.yggdrasil.login")).toBe(logins);
+    await page.evaluate(() => {
+      delete window.__pixelTest.failures["players.yggdrasil.oauth.begin"];
+    });
+    console.log("PASS a missing client ID offers manual third-party login without polling or submitting credentials");
   } else {
     await page.getByRole("button", { name: "返回上一级", exact: true }).click();
     await ui.getByRole("button", { name: "登录", exact: true }).click();

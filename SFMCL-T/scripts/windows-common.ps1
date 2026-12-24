@@ -14,6 +14,25 @@ function Invoke-Checked {
     }
 }
 
+function Get-LittleSkinBuildClientId {
+    # Only the public application identifier belongs in a distributed build.
+    # Never package the user-bound DPAPI file or any account credentials.
+    $id = $env:SFMCL_T_LITTLESKIN_CLIENT_ID
+    if ([string]::IsNullOrWhiteSpace($id)) {
+        $path = Join-Path ([Environment]::GetFolderPath('LocalApplicationData')) 'SFMCL-T\service-credentials\littleskin.dat'
+        if (-not (Test-Path -LiteralPath $path -PathType Leaf)) { return $null }
+        Add-Type -AssemblyName System.Security
+        $bytes = [Security.Cryptography.ProtectedData]::Unprotect(
+            [IO.File]::ReadAllBytes($path), $null, [Security.Cryptography.DataProtectionScope]::CurrentUser
+        )
+        $id = [Text.Encoding]::UTF8.GetString($bytes)
+    }
+    if ($id.Trim() -notmatch '^[0-9]+$') {
+        throw 'Expected a numeric LittleSkin public Client ID. Do not supply a client secret.'
+    }
+    return $id.Trim()
+}
+
 function Get-AvailableDevelopmentPort {
     param([ValidateRange(1024, 65535)][int]$PreferredPort = 1420)
     # Vite binds IPv4 loopback. ExclusiveAddressUse also detects wildcard

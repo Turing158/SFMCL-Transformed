@@ -177,3 +177,18 @@ test('Windows entry accepts old PowerShell parameters and propagates invalid com
   assert.notEqual(invalid.status, 0);
   assert.match(invalid.stderr, /NoExeCompression/);
 });
+
+test('Windows packaging checks the public LittleSkin ID without printing its value', {
+  skip: process.platform !== 'win32' && 'Windows PowerShell and MSVC are required',
+}, () => {
+  const script = fileURLToPath(new URL('../../build.mjs', import.meta.url));
+  for (const [id, valid] of [[' 1234567890 ', true], ['invalid-fixture', false]]) {
+    const run = spawnSync(process.execPath, [script, 'single', '--arch', 'x64', '--check'], {
+      env: { ...process.env, SFMCL_T_LITTLESKIN_CLIENT_ID: id }, encoding: 'utf8',
+    });
+    assert.equal(run.status === 0, valid, run.stderr);
+    const output = run.stdout + run.stderr;
+    assert.match(output, valid ? /public Client ID available/ : /Expected a numeric LittleSkin/);
+    assert.ok(!output.includes(id.trim()));
+  }
+});

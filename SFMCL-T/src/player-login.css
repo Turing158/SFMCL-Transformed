@@ -1,13 +1,8 @@
 /* Login controls and child pages; split buttons share the players.css frame. */
-.players-heading:has(.players-login-actions) {
-  flex-wrap: wrap;
-  row-gap: 8px;
-}
 .players-login-actions {
   display: flex;
   align-items: center;
   flex-shrink: 0;
-  margin-left: auto;
 }
 .players-login-chevron {
   transition: transform calc(180ms * var(--interface-motion-scale, 1)) ease;
@@ -363,6 +358,14 @@
 }
 .players-login-error .button {
   margin-top: 4px;
+}
+.players-littleskin-form .players-login-error {
+  display: flex;
+  flex-wrap: wrap;
+  column-gap: 8px;
+}
+.players-littleskin-form .players-login-error > :is(p, .players-yggdrasil-profiles) {
+  flex-basis: 100%;
 }
 .players-login-account {
   --surface-shape: var(--corner-card);

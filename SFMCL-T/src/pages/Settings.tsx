@@ -6,11 +6,12 @@ import { BackgroundSettings } from "../BackgroundSettings";
 import { SettingsSegments } from "../SettingsSegments";
 import { ThemePicker } from "../ThemePicker";
 import { PageHeader } from "../PageHeader";
+import { PageTabList } from "../PageTabList";
 import { useApp } from "../store";
 import { useOnboarding } from "../Onboarding";
 import { invalidateImages } from "../images";
 import { api, pick } from "../api";
-import { Button, TabList, TabPanel, PixelFrame } from "../components";
+import { Button, TabPanel, PixelFrame } from "../components";
 import { GameSettingsFields } from "./GameSettingsFields";
 import type { HomeNoticeLayout, Settings } from "../types";
 import { useTabContentTransition } from "../useTabContentTransition";
@@ -68,7 +69,11 @@ export function SettingsPage() {
   const change = <K extends keyof Settings>(key: K, value: Settings[K]) =>
     setDraft((s) => ({ ...s, [key]: value }));
   const toggle = (
-    key: "hardwareAcceleration" | "homeCleanMode" | "autoDownloadJava",
+    key:
+      | "hardwareAcceleration"
+      | "homeCleanMode"
+      | "autoDownloadJava"
+      | "titlebarTabs",
     title: string,
     description?: string,
   ) => (
@@ -91,9 +96,10 @@ export function SettingsPage() {
   return (
     <div className="settings-page" data-tab={tab} data-saving={autoSave.saving}>
       <PageHeader title="设置" />
-      <TabList
+      <PageTabList
         id="settings"
         className="settings-tabs"
+        titlebarTabs={draft.titlebarTabs}
         label="设置分类"
         value={tab}
         onValueChange={setTab}
@@ -139,6 +145,11 @@ export function SettingsPage() {
                   onChange={(value) => change("interfaceMotion", value)}
                 />
               </fieldset>
+              {toggle(
+                "titlebarTabs",
+                "标题栏标签页",
+                "在标题栏居中显示设置分类和联机服务。关闭后恢复页面顶部的标签栏。",
+              )}
               {app.data.desktopCapabilities?.hardwareAccelerationSetting !==
                 false &&
                 toggle(

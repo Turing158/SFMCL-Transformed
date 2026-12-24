@@ -39,6 +39,7 @@ $projectRoot = Join-Path $PSScriptRoot 'SFMCL-T'
 $scratch = $null
 $previousOutputEncoding = [Console]::OutputEncoding
 $previousCxxFlags = @{}
+$previousLittleSkinId = $env:SFMCL_T_LITTLESKIN_CLIENT_ID
 Push-Location -LiteralPath $PSScriptRoot
 try {
     # Cargo and Node emit UTF-8, including paths containing Chinese characters.
@@ -51,6 +52,12 @@ try {
         throw '-NoExeCompression applies only to single/all.'
     }
     Assert-DevelopmentTools -Targets $targets
+    $littleSkinId = Get-LittleSkinBuildClientId
+    if ($littleSkinId) {
+        Write-Host 'LittleSkin browser login: public Client ID available for packaging.'
+    } else {
+        Write-Warning 'No LittleSkin Client ID. Set SFMCL_T_LITTLESKIN_CLIENT_ID to enable browser login on clean installs.'
+    }
     if ($Check) {
         Write-Host "Build prerequisites OK. Modes: $($modes -join ', '); architectures: $($architectures -join ', ')"
         exit 0
@@ -69,6 +76,7 @@ try {
     [void][IO.Directory]::CreateDirectory($scratch)
     $cli = 'node_modules/@tauri-apps/cli/tauri.js'
     $artifacts = @()
+    $env:SFMCL_T_LITTLESKIN_CLIENT_ID = $littleSkinId
     foreach ($architectureName in $architectures) {
         $target = $targetByArchitecture[$architectureName]
         $binaryDirectory = Join-Path $metadata.target_directory "$target\release"
@@ -126,6 +134,7 @@ try {
     [Console]::Error.WriteLine($_.Exception.Message)
     exit 1
 } finally {
+    $env:SFMCL_T_LITTLESKIN_CLIENT_ID = $previousLittleSkinId
     [Console]::OutputEncoding = $previousOutputEncoding
     foreach ($cxxVariable in $previousCxxFlags.Keys) {
         [Environment]::SetEnvironmentVariable($cxxVariable, $previousCxxFlags[$cxxVariable], 'Process')

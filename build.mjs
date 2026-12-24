@@ -25,6 +25,12 @@ try {
   } else {
     const options = nativeOptions(process.platform, process.arch, args);
     const project = join(root, 'SFMCL-T');
+    const clientId = process.env.SFMCL_T_LITTLESKIN_CLIENT_ID?.trim();
+    if (!clientId) {
+      console.warn('Set SFMCL_T_LITTLESKIN_CLIENT_ID to enable LittleSkin browser login on clean installs.');
+    } else if (!/^[0-9]+$/.test(clientId)) {
+      throw new Error('Expected a numeric LittleSkin public Client ID. Do not supply a client secret.');
+    }
     checkNative(options, project);
     if (!options.check) await buildNative(options, project, join(root, 'release'));
   }

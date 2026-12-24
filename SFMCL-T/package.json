@@ -41,6 +41,7 @@
     "test:home-scroll": "node scripts/verify-home-scroll.mjs",
     "test:home-reorder": "node scripts/verify-home-reorder.mjs",
     "test:breadcrumbs": "node scripts/verify-breadcrumbs.mjs",
+    "test:titlebar-tabs": "node scripts/verify-titlebar-tabs.mjs",
     "test:page-retention": "node scripts/verify-page-retention.mjs",
     "test:packaging": "powershell.exe -NoProfile -ExecutionPolicy Bypass -File scripts/test-packaging.ps1",
     "test:native-packaging": "node --test scripts/native-packaging.test.mjs",

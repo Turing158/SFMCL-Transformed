@@ -191,7 +191,7 @@
     scale: 1;
   }
 }
-.multiplayer-page > .page-heading {
+.multiplayer-page .page-tabs-clip > .page-heading {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
 }

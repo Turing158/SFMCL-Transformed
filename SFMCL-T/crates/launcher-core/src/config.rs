@@ -51,6 +51,7 @@ pub struct Settings {
     pub theme: String,
     pub accent: String,
     pub interface_motion: String,
+    pub titlebar_tabs: bool,
     pub auto_update: bool,
     pub background_type: String,
     pub background: String,
@@ -167,6 +168,7 @@ impl Default for Settings {
             theme: "light".into(),
             accent: "forest".into(),
             interface_motion: "on".into(),
+            titlebar_tabs: true,
             auto_update: false,
             background_type: "none".into(),
             background: String::new(),
@@ -469,6 +471,26 @@ pub fn import_legacy(value: &Value, base: &Path) -> Settings {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn titlebar_tabs_default_on_and_persist_both_layouts() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path();
+        std::fs::write(path.join("settings.json"), br#"{"theme":"dark"}"#).unwrap();
+        let store = ConfigStore::open(path).unwrap();
+        let mut settings = store.get();
+        assert!(settings.titlebar_tabs);
+        for enabled in [false, true] {
+            settings.titlebar_tabs = enabled;
+            store.save(settings.clone()).unwrap();
+            let loaded = ConfigStore::open(path).unwrap().get();
+            assert_eq!(loaded.titlebar_tabs, enabled);
+            assert_eq!(
+                serde_json::to_value(loaded).unwrap()["titlebarTabs"],
+                enabled
+            );
+        }
+    }
+
     #[test]
     fn interface_motion_defaults_to_on_and_persists_supported_modes() {
         assert_eq!(Settings::default().interface_motion, "on");

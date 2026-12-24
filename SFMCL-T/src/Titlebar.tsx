@@ -1,12 +1,107 @@
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import {
+  type ReactNode,
+  createContext,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from "react";
 import { ArrowLeft, Copy, Minus, Square, X } from "lucide-react";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { desktop } from "./api";
+import { usePageActive } from "./PageActivity";
+import {
+  animateInterface,
+  interfaceMotionEnabled,
+  interfaceMotionTravel,
+} from "./interfaceMotion";
 import { useApp } from "./store";
 import { entryLabel, pagePath } from "./navigation";
 import { minimizeWindow } from "./windowMotion";
 
-export function Titlebar() {
+export const TitlebarTabHost = createContext<HTMLDivElement | null>(null);
+
+// Keep only the departing strip mounted while its page is cached. An inert
+// strip is purely visual and never reserves space in the new page's header.
+export function TitlebarTabStrip({
+  children,
+  visible,
+}: {
+  children: ReactNode;
+  visible: boolean;
+}) {
+  const active = usePageActive() && visible;
+  const [present, setPresent] = useState(active);
+  const ref = useRef<HTMLDivElement>(null);
+  const interrupted = useRef<Keyframe | null>(null);
+
+  useLayoutEffect(() => {
+    const strip = ref.current;
+    if (!strip) return;
+    if (!interfaceMotionEnabled()) {
+      interrupted.current = null;
+      setPresent(active);
+      return;
+    }
+
+    if (active) setPresent(true);
+    const travel = 6 * interfaceMotionTravel();
+    const shown = { opacity: 1, transform: "translateY(0)" };
+    const hidden = {
+      opacity: 0,
+      transform: "translateY(" + (active ? travel : -travel) + "px)",
+    };
+    const animation = animateInterface(
+      strip,
+      [
+        interrupted.current ?? (active ? hidden : shown),
+        active ? shown : hidden,
+      ],
+      {
+        id: active ? "sfmcl-t-titlebar-tabs-in" : "sfmcl-t-titlebar-tabs-out",
+        duration: active ? 220 : 140,
+        easing: active ? "cubic-bezier(0.22, 0.8, 0.25, 1)" : "ease-out",
+        fill: "both",
+      },
+    );
+    interrupted.current = null;
+    void animation.finished.then(
+      () => {
+        if (animation.playState !== "finished") return;
+        if (!active) setPresent(false);
+        animation.cancel();
+      },
+      () => {},
+    );
+    return () => {
+      // Reverse a rapid navigation from its current frame without flashing.
+      if (animation.playState === "running" && strip.isConnected) {
+        const { opacity, transform } = getComputedStyle(strip);
+        interrupted.current = { opacity, transform };
+      }
+      animation.cancel();
+    };
+  }, [active]);
+
+  if (!active && !present) return null;
+  return (
+    <div
+      ref={ref}
+      className="topbar-tab-strip"
+      inert={!active}
+      aria-hidden={!active}
+    >
+      {children}
+    </div>
+  );
+}
+
+export function Titlebar({
+  onTabHostChange,
+}: {
+  onTabHostChange: (host: HTMLDivElement | null) => void;
+}) {
+  const tabHost = useRef<HTMLDivElement>(null);
   const { route, navigate, run } = useApp();
   const path = pagePath(route);
   const parent = path.at(-2);
@@ -30,9 +125,10 @@ export function Titlebar() {
     const bar = titlebar.current;
     const list = breadcrumbs.current;
     const probes = measurements.current;
+    const host = tabHost.current;
     const drag = dragSpace.current;
     const buttons = controls.current;
-    if (!bar || !list || !probes || !drag || !buttons) return;
+    if (!bar || !list || !probes || !host || !drag || !buttons) return;
 
     const measure = () => {
       const barStyle = getComputedStyle(bar);
@@ -53,6 +149,19 @@ export function Titlebar() {
         parseFloat(controlsStyle.marginRight) -
         parseFloat(getComputedStyle(drag).minWidth) -
         (backWidth ? backWidth + gap : 0);
+      // Allow room for the three text tabs and the page title after reserving
+      // the native controls and drag space. Narrow windows use the page strip.
+      onTabHostChange(available >= 300 ? host : null);
+      // The window controls can push the live strip left of center. Remember
+      // its position before it leaves flex layout, including after a resize.
+      const strip = host.querySelector<HTMLElement>(
+        ".topbar-tab-strip:not([inert])",
+      );
+      if (strip) {
+        const left =
+          strip.getBoundingClientRect().left - bar.getBoundingClientRect().left;
+        strip.style.setProperty("--tab-strip-left", `${left}px`);
+      }
       const widths = Array.from(
         probes.querySelectorAll<HTMLElement>("[data-breadcrumb-width]"),
         (element) => element.getBoundingClientRect().width,
@@ -98,10 +207,16 @@ export function Titlebar() {
     };
     measure();
     const observer = new ResizeObserver(measure);
-    for (const element of [bar, probes.querySelector("ol")!, drag, buttons])
+    for (const element of [
+      bar,
+      probes.querySelector("ol")!,
+      host,
+      drag,
+      buttons,
+    ])
       observer.observe(element);
     return () => observer.disconnect();
-  }, [pathKey]);
+  }, [pathKey, onTabHostChange]);
 
   useEffect(() => {
     if (!desktop) return;
@@ -225,47 +340,55 @@ export function Titlebar() {
         <button className="breadcrumb-ellipsis">...</button>
         <span className="breadcrumb-separator">/</span>
       </div>
-      <div ref={dragSpace} className="topbar-drag-space" />
-      <div
-        ref={controls}
-        className="window-controls"
-        role="group"
-        aria-label="窗口控制"
-        data-tauri-drag-region="false"
-      >
-        <button
-          type="button"
-          aria-label="最小化窗口"
-          data-tooltip={buttonTitle("最小化窗口")}
-          disabled={!desktop}
-          onClick={() => control("minimize")}
+      <div className="topbar-end">
+        <div ref={dragSpace} className="topbar-drag-space" />
+        <div
+          ref={controls}
+          className="window-controls"
+          role="group"
+          aria-label="窗口控制"
+          data-tauri-drag-region="false"
         >
-          <Minus size={13} aria-hidden="true" />
-        </button>
-        <button
-          type="button"
-          aria-label={maximizeLabel}
-          data-tooltip={buttonTitle(maximizeLabel)}
-          disabled={!desktop}
-          onClick={() => control("toggleMaximize")}
-        >
-          {maximized ? (
-            <Copy size={13} aria-hidden="true" />
-          ) : (
-            <Square size={13} aria-hidden="true" />
-          )}
-        </button>
-        <button
-          type="button"
-          className="window-close"
-          aria-label="关闭窗口"
-          data-tooltip={buttonTitle("关闭窗口")}
-          disabled={!desktop}
-          onClick={() => control("close")}
-        >
-          <X size={15} aria-hidden="true" />
-        </button>
+          <button
+            type="button"
+            aria-label="最小化窗口"
+            data-tooltip={buttonTitle("最小化窗口")}
+            disabled={!desktop}
+            onClick={() => control("minimize")}
+          >
+            <Minus size={13} aria-hidden="true" />
+          </button>
+          <button
+            type="button"
+            aria-label={maximizeLabel}
+            data-tooltip={buttonTitle(maximizeLabel)}
+            disabled={!desktop}
+            onClick={() => control("toggleMaximize")}
+          >
+            {maximized ? (
+              <Copy size={13} aria-hidden="true" />
+            ) : (
+              <Square size={13} aria-hidden="true" />
+            )}
+          </button>
+          <button
+            type="button"
+            className="window-close"
+            aria-label="关闭窗口"
+            data-tooltip={buttonTitle("关闭窗口")}
+            disabled={!desktop}
+            onClick={() => control("close")}
+          >
+            <X size={15} aria-hidden="true" />
+          </button>
+        </div>
       </div>
+      {/* Last in focus order so Tab moves from the selected tab into the page. */}
+      <div
+        className="topbar-tabs"
+        ref={tabHost}
+        data-tauri-drag-region="false"
+      />
     </header>
   );
 }

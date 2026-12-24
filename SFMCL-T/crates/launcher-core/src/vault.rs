@@ -153,12 +153,25 @@ impl Vault {
         )
     }
     pub(crate) fn littleskin_client_id(&self) -> Result<String> {
-        let client_id = read_service_key(&self.service_directory.join("littleskin.dat"))?;
-        if client_id.is_empty() {
-            anyhow::bail!("此启动器尚未配置 LittleSkin 浏览器登录，请联系维护者");
-        }
-        Ok(client_id)
+        // Only the public OAuth client ID travels with the binary. A channel
+        // explicitly imported on this machine still takes precedence.
+        let local = read_service_key(&self.service_directory.join("littleskin.dat"))?;
+        resolve_littleskin_client_id(&local, option_env!("SFMCL_T_LITTLESKIN_CLIENT_ID"))
     }
+}
+
+fn resolve_littleskin_client_id(local: &str, bundled: Option<&str>) -> Result<String> {
+    let id = [Some(local), bundled]
+        .into_iter()
+        .flatten()
+        .map(str::trim)
+        .find(|id| !id.is_empty())
+        .context("此版本未配置 LittleSkin 浏览器登录，请在「第三方登录」中选择 LittleSkin")?;
+    anyhow::ensure!(
+        id.bytes().all(|b| b.is_ascii_graphic()),
+        "LittleSkin 应用标识格式无效，请联系维护者"
+    );
+    Ok(id.to_owned())
 }
 
 fn resolve_curseforge_key(
@@ -270,6 +283,27 @@ pub(crate) fn protect(bytes: &[u8]) -> Result<Vec<u8>> {
 #[cfg(windows)]
 fn unprotect(bytes: &[u8]) -> Result<Vec<u8>> {
     crypt(bytes, false)
+}
+
+#[cfg(test)]
+#[test]
+fn littleskin_prefers_imported_id_and_falls_back_to_the_bundled_public_id() {
+    assert_eq!(
+        resolve_littleskin_client_id("local", Some("bundled")).unwrap(),
+        "local"
+    );
+    assert_eq!(
+        resolve_littleskin_client_id("", Some(" bundled\r\n")).unwrap(),
+        "bundled"
+    );
+    for missing in [None, Some("  ")] {
+        assert!(resolve_littleskin_client_id("", missing)
+            .unwrap_err()
+            .to_string()
+            .contains("第三方登录"));
+    }
+    let error = resolve_littleskin_client_id("", Some("bad\ninput")).unwrap_err();
+    assert!(!error.to_string().contains("bad"));
 }
 
 #[cfg(test)]

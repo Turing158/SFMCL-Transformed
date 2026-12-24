@@ -64,3 +64,35 @@ html:root
 .notification-viewport {
   --scrollbar-thumb-color: var(--surface-line);
 }
+
+.scroll-edge-fades {
+  position: relative;
+  isolation: isolate;
+}
+.scroll-edge-fades::before,
+.scroll-edge-fades::after {
+  content: "";
+  position: absolute;
+  z-index: 1;
+  inset-inline: 0;
+  height: 24px;
+  pointer-events: none;
+  opacity: 0;
+  background: linear-gradient(
+    var(--scroll-edge-fade-direction, to bottom),
+    var(--scroll-edge-fade-color),
+    transparent
+  );
+  transition: opacity calc(280ms * var(--interface-motion-scale, 1)) ease-in-out;
+}
+.scroll-edge-fades::before {
+  top: 0;
+}
+.scroll-edge-fades::after {
+  --scroll-edge-fade-direction: to top;
+  bottom: 0;
+}
+.scroll-edge-fades[data-scroll-top]::before,
+.scroll-edge-fades[data-scroll-bottom]::after {
+  opacity: 1;
+}

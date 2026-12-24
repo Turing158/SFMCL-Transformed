@@ -18,6 +18,9 @@ const checks = [];
 page.on("pageerror", (error) => errors.push(error.message));
 await page.addInitScript(pixelAppFixture);
 await page.addInitScript(() => {
+  // This suite checks the original expanding service strip, including its
+  // width transitions. verify-titlebar-tabs covers the default titlebar layout.
+  window.__pixelTest.data.settings.titlebarTabs = false;
   const idle = {
     state: "idle",
     sessionId: null,

@@ -20,6 +20,7 @@ import { useOnboarding } from "../Onboarding";
 import { usePageActive } from "../PageActivity";
 import { usePlayerViewTransition } from "../usePlayerViewTransition";
 import { useCardListView } from "../useCardListView";
+import { useScrollEdges } from "../useScrollEdges";
 import { usePointerReorder } from "../usePointerReorder";
 import type { PointerReorderOptions } from "../usePointerReorder";
 import { usePlayerAppearanceTransition } from "../usePlayerAppearanceTransition";
@@ -224,6 +225,10 @@ export function Players() {
   );
   const cardsRoot = useRef<HTMLDivElement>(null);
   const playerKeys = app.data.players.map((player) => player.uuid);
+  const scrollEdges = useScrollEdges(
+    cardsRoot,
+    loginKind ? "" : JSON.stringify([view, playerKeys]),
+  );
   const {
     order,
     draggingKey,
@@ -348,9 +353,9 @@ export function Players() {
     setLoginMenuAnchor({
       element,
       positionElement,
-      x: rect.right,
+      x: rect.left,
       y: rect.bottom,
-      placement: "bottom-end",
+      placement: "bottom-start",
     });
   };
 
@@ -386,38 +391,6 @@ export function Players() {
                 : "角色管理"
         }
       />
-      {!loginKind && (
-        <header className="players-heading">
-          <div className="players-login-actions">
-            <Button
-              primary
-              disabled={app.busy}
-              data-player-login-trigger
-              aria-haspopup="menu"
-              aria-expanded={!!loginMenuAnchor}
-              aria-controls={loginMenuAnchor ? loginMenuId : undefined}
-              onClick={(event) => {
-                if (loginMenuAnchor) loginMenu.current?.close();
-                else openLoginMenu(event.currentTarget);
-              }}
-              onKeyDown={(event) => {
-                if (event.key === "ArrowDown") {
-                  event.preventDefault();
-                  openLoginMenu(event.currentTarget);
-                }
-              }}
-            >
-              <LogIn size={15} aria-hidden="true" />
-              登录
-              <ChevronDown
-                size={12}
-                aria-hidden="true"
-                className="players-login-chevron"
-              />
-            </Button>
-          </div>
-        </header>
-      )}
       {loginMenuAnchor && pageActive && !loginKind && !app.busy && (
         <ContextMenu
           ref={loginMenu}
@@ -441,6 +414,38 @@ export function Players() {
         />
       )}
       <div className="players-workspace">
+        {!loginKind && (
+          <div className="players-heading">
+            <div className="players-login-actions">
+              <Button
+                primary
+                disabled={app.busy}
+                data-player-login-trigger
+                aria-haspopup="menu"
+                aria-expanded={!!loginMenuAnchor}
+                aria-controls={loginMenuAnchor ? loginMenuId : undefined}
+                onClick={(event) => {
+                  if (loginMenuAnchor) loginMenu.current?.close();
+                  else openLoginMenu(event.currentTarget);
+                }}
+                onKeyDown={(event) => {
+                  if (event.key === "ArrowDown") {
+                    event.preventDefault();
+                    openLoginMenu(event.currentTarget);
+                  }
+                }}
+              >
+                <LogIn size={15} aria-hidden="true" />
+                登录
+                <ChevronDown
+                  size={12}
+                  aria-hidden="true"
+                  className="players-login-chevron"
+                />
+              </Button>
+            </div>
+          </div>
+        )}
         <section className="player-preview has-surface" aria-label="角色预览">
           <PixelFrame />
           <div className="players-stage">
@@ -496,6 +501,7 @@ export function Players() {
                 <div className="players-stage-top">
                   <Button
                     className="players-model"
+                    data-tooltip-placement="bottom"
                     disabled={
                       !!loginKind || !selected || selected.online || app.busy
                     }
@@ -793,109 +799,115 @@ export function Players() {
                 </div>
               ) : (
                 <div
-                  ref={cardsRoot}
-                  className="players-cards"
-                  data-player-sortable={!app.busy}
-                  role="region"
-                  aria-label="角色列表"
-                  tabIndex={0}
+                  className="players-cards-viewport scroll-edge-fades"
+                  data-scroll-top={scrollEdges.top || undefined}
+                  data-scroll-bottom={scrollEdges.bottom || undefined}
                 >
-                  {orderedPlayers.map((player) => {
-                    const accountKind = playerAccountKind(player);
-                    return (
-                      <div
-                        key={player.uuid}
-                        data-player-key={player.uuid}
-                        data-account-kind={accountKind}
-                        data-window-drag="false"
-                        data-player-placeholder={
-                          draggingKey === player.uuid ? "true" : undefined
-                        }
-                        className={`players-card has-surface ${selected?.uuid === player.uuid ? "selected" : ""}`}
-                        style={{
-                          viewTransitionName: `sfmcl-t-player-card-${CSS.escape(player.uuid)}`,
-                        }}
-                        onClick={(event) => {
-                          if (
-                            !app.busy &&
-                            !(event.target as Element).closest("button")
-                          )
-                            void app.selectPlayer(player.uuid);
-                        }}
-                      >
-                        <PixelFrame />
-                        <button
-                          type="button"
-                          className="players-select"
-                          aria-label={`选择角色 ${player.name}`}
-                          aria-pressed={selected?.uuid === player.uuid}
-                          aria-description="拖动调整顺序；也可按 Alt 加方向键移动角色"
-                          disabled={app.busy}
-                          onKeyDown={(event) => {
-                            if (!event.altKey || app.busy) return;
-                            const direction =
-                              event.key === "ArrowUp" ||
-                              event.key === "ArrowLeft"
-                                ? -1
-                                : event.key === "ArrowDown" ||
-                                    event.key === "ArrowRight"
-                                  ? 1
-                                  : 0;
-                            if (!direction) return;
-                            event.preventDefault();
-                            cancelReorder();
-                            const next = [...playerKeys];
-                            const from = next.indexOf(player.uuid);
-                            const to = from + direction;
-                            if (to < 0 || to >= next.length) return;
-                            next.splice(from, 1);
-                            next.splice(to, 0, player.uuid);
-                            const control = event.currentTarget;
-                            void app.reorderPlayers(next);
-                            requestAnimationFrame(() => control.focus());
+                  <div
+                    ref={cardsRoot}
+                    className="players-cards"
+                    data-player-sortable={!app.busy}
+                    role="region"
+                    aria-label="角色列表"
+                    tabIndex={0}
+                  >
+                    {orderedPlayers.map((player) => {
+                      const accountKind = playerAccountKind(player);
+                      return (
+                        <div
+                          key={player.uuid}
+                          data-player-key={player.uuid}
+                          data-account-kind={accountKind}
+                          data-window-drag="false"
+                          data-player-placeholder={
+                            draggingKey === player.uuid ? "true" : undefined
+                          }
+                          className={`players-card has-surface ${selected?.uuid === player.uuid ? "selected" : ""}`}
+                          style={{
+                            viewTransitionName: `sfmcl-t-player-card-${CSS.escape(player.uuid)}`,
                           }}
-                          onClick={() => void app.selectPlayer(player.uuid)}
-                        >
-                          <span className="players-avatar has-surface">
-                            <PixelFrame />
-                            <Skin player={player} face />
-                          </span>
-                          <span className="players-info">
-                            <strong>{player.name}</strong>
-                            <small>
-                              <PlayerAccountBadge player={player} />
-                            </small>
-                          </span>
-                        </button>
-                        {player.online && (
-                          <RefreshLoginButton player={player} />
-                        )}
-                        <button
-                          type="button"
-                          className="players-icon-button players-remove"
-                          aria-label={`移除 ${player.name}`}
-                          data-tooltip="移除角色"
-                          disabled={app.busy}
-                          onClick={async () => {
+                          onClick={(event) => {
                             if (
-                              await confirmAction(
-                                `移除角色 ${player.name}？此操作不会删除游戏存档。`,
-                              )
+                              !app.busy &&
+                              !(event.target as Element).closest("button")
                             )
-                              await app.run(() =>
-                                app.update(
-                                  "players.remove",
-                                  { id: player.uuid },
-                                  "角色已移除",
-                                ),
-                              );
+                              void app.selectPlayer(player.uuid);
                           }}
                         >
-                          <Trash2 size={14} aria-hidden="true" />
-                        </button>
-                      </div>
-                    );
-                  })}
+                          <PixelFrame />
+                          <button
+                            type="button"
+                            className="players-select"
+                            aria-label={`选择角色 ${player.name}`}
+                            aria-pressed={selected?.uuid === player.uuid}
+                            aria-description="拖动调整顺序；也可按 Alt 加方向键移动角色"
+                            disabled={app.busy}
+                            onKeyDown={(event) => {
+                              if (!event.altKey || app.busy) return;
+                              const direction =
+                                event.key === "ArrowUp" ||
+                                event.key === "ArrowLeft"
+                                  ? -1
+                                  : event.key === "ArrowDown" ||
+                                      event.key === "ArrowRight"
+                                    ? 1
+                                    : 0;
+                              if (!direction) return;
+                              event.preventDefault();
+                              cancelReorder();
+                              const next = [...playerKeys];
+                              const from = next.indexOf(player.uuid);
+                              const to = from + direction;
+                              if (to < 0 || to >= next.length) return;
+                              next.splice(from, 1);
+                              next.splice(to, 0, player.uuid);
+                              const control = event.currentTarget;
+                              void app.reorderPlayers(next);
+                              requestAnimationFrame(() => control.focus());
+                            }}
+                            onClick={() => void app.selectPlayer(player.uuid)}
+                          >
+                            <span className="players-avatar has-surface">
+                              <PixelFrame />
+                              <Skin player={player} face />
+                            </span>
+                            <span className="players-info">
+                              <strong>{player.name}</strong>
+                              <small>
+                                <PlayerAccountBadge player={player} />
+                              </small>
+                            </span>
+                          </button>
+                          {player.online && (
+                            <RefreshLoginButton player={player} />
+                          )}
+                          <button
+                            type="button"
+                            className="players-icon-button players-remove"
+                            aria-label={`移除 ${player.name}`}
+                            data-tooltip="移除角色"
+                            disabled={app.busy}
+                            onClick={async () => {
+                              if (
+                                await confirmAction(
+                                  `移除角色 ${player.name}？此操作不会删除游戏存档。`,
+                                )
+                              )
+                                await app.run(() =>
+                                  app.update(
+                                    "players.remove",
+                                    { id: player.uuid },
+                                    "角色已移除",
+                                  ),
+                                );
+                            }}
+                          >
+                            <Trash2 size={14} aria-hidden="true" />
+                          </button>
+                        </div>
+                      );
+                    })}
+                  </div>
                 </div>
               )}
               <div className="players-decoration" aria-hidden="true">

@@ -477,6 +477,15 @@ try {
             const panel = document
               .querySelector(".players-collection")
               .getBoundingClientRect();
+            const loginHeading = document
+              .querySelector(".players-heading")
+              .getBoundingClientRect();
+            const login = document
+              .querySelector("[data-player-login-trigger]")
+              .getBoundingClientRect();
+            const cards = document
+              .querySelector(".players-cards")
+              .getBoundingClientRect();
             const pageWidth =
               document.querySelector(".players-page").clientWidth;
             const [first, second] = Array.from(
@@ -490,7 +499,10 @@ try {
             return {
               beside:
                 panel.left > preview.right &&
-                Math.abs(preview.top - panel.top) < 1,
+                Math.abs(login.left - preview.left) < 1 &&
+                Math.abs(loginHeading.top - panel.top) < 1 &&
+                login.bottom < preview.top &&
+                Math.abs(preview.top - cards.top) < 1,
               pageWidth,
               previewWidth: preview.width,
               collectionWidth: panel.width,
@@ -526,10 +538,18 @@ try {
     }
   }
   check(
-    "Crossing below 1280px selects the list and narrower resizes preserve manually selected cards. Both views keep the preview on the left in both themes.",
+    "Crossing below 1280px selects the list and narrower resizes preserve manually selected cards. Login and preview align with the collection heading and cards in both views and themes.",
   );
 
   await go();
+  const scrollViewport = ui.locator(".players-cards-viewport");
+  const fadeOpacity = () =>
+    scrollViewport.evaluate((element) =>
+      ["::before", "::after"].map(
+        (edge) => getComputedStyle(element, edge).opacity,
+      ),
+    );
+  await expect.poll(fadeOpacity).toEqual(["0", "0"]);
   await page.evaluate(() => {
     window.__pixelTest.data.players.push(
       ...Array.from({ length: 37 }, (_, i) => ({
@@ -609,16 +629,19 @@ try {
       await list.evaluate((el) => {
         el.scrollTop = 0;
       });
+      await expect.poll(fadeOpacity).toEqual(["0", "1"]);
       await list.hover();
       await page.mouse.wheel(0, 250);
       await expect
         .poll(() => list.evaluate((el) => el.scrollTop))
         .toBeGreaterThan(0);
+      await expect.poll(fadeOpacity).toEqual(["1", "1"]);
       expect(await fixedRects()).toEqual(before);
       await list.locator(".players-card").last().scrollIntoViewIfNeeded();
       await list.evaluate((el) => {
         el.scrollTop = el.scrollHeight;
       });
+      await expect.poll(fadeOpacity).toEqual(["1", "0"]);
       const lastVisible = await list.evaluate((el) => {
         const box = el.getBoundingClientRect(),
           last = el.lastElementChild.getBoundingClientRect();
@@ -635,7 +658,7 @@ try {
     }
   }
   check(
-    "Fixed page at short and narrow sizes; only the 40-player list scrolls, with stable headings/preview and a reachable last item",
+    "Fixed page at short and narrow sizes; only the 40-player list scrolls, with stable headings, a reachable last item and fades only where more cards can be scrolled into view",
   );
 
   await page.setViewportSize({ width: 1024, height: 768 });

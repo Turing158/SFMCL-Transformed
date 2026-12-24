@@ -81,6 +81,7 @@ export interface Settings extends GameSettings {
   theme: string;
   accent: string;
   interfaceMotion: InterfaceMotion;
+  titlebarTabs: boolean;
   autoUpdate: boolean;
   backgroundType: string;
   background: string;

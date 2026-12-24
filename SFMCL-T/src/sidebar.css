@@ -261,39 +261,10 @@
 }
 .sidebar-favorites-viewport {
   --favorite-scrollbar-width: 6px;
-  position: relative;
-  isolation: isolate;
+  --scroll-edge-fade-color: var(--sidebar);
   height: 100%;
   max-height: 320px;
   min-height: 0;
-}
-/* Fixed overlays fade options into the rail background at the viewport edges. */
-.sidebar-favorites-viewport::before,
-.sidebar-favorites-viewport::after {
-  content: "";
-  position: absolute;
-  z-index: 1;
-  inset-inline: 0;
-  height: 24px;
-  pointer-events: none;
-  opacity: 0;
-  background: linear-gradient(
-    var(--favorite-fade-direction, to bottom),
-    var(--sidebar),
-    transparent
-  );
-  transition: opacity calc(280ms * var(--interface-motion-scale, 1)) ease-in-out;
-}
-.sidebar-favorites-viewport::before {
-  top: 0;
-}
-.sidebar-favorites-viewport::after {
-  --favorite-fade-direction: to top;
-  bottom: 0;
-}
-.sidebar-favorites-viewport[data-scroll-top]::before,
-.sidebar-favorites-viewport[data-scroll-bottom]::after {
-  opacity: 1;
 }
 .sidebar .sidebar-favorites {
   width: calc(100% + var(--rail-inset));

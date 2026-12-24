@@ -1,8 +1,9 @@
-import { useId, useLayoutEffect, useRef, useState } from "react";
+import { useId, useLayoutEffect, useRef } from "react";
 import { PixelFrame, ResourceImage } from "./components";
 import { useApp } from "./store";
 import { versionIcon } from "./versionIcon";
 import { FavoriteScrollbar } from "./FavoriteScrollbar";
+import { useScrollEdges } from "./useScrollEdges";
 import {
   VersionContextMenu,
   useVersionContextMenu,
@@ -12,7 +13,6 @@ export function FavoriteVersions({ collapsed }: { collapsed: boolean }) {
   const app = useApp();
   const list = useRef<HTMLOListElement>(null);
   const listId = useId();
-  const [scrollEdges, setScrollEdges] = useState({ top: false, bottom: false });
   const versions = [...app.favorites].reverse();
   const versionKeys = versions.map((version) => version.path).join("\n");
   const versionMenu = useVersionContextMenu(
@@ -25,34 +25,13 @@ export function FavoriteVersions({ collapsed }: { collapsed: boolean }) {
     if (!element) return;
     // The first favorite is at the bottom, including when the list overflows.
     element.scrollTop = element.scrollHeight;
-    const measure = () => {
-      const remaining = element.scrollHeight - element.clientHeight;
-      const next = {
-        top: element.scrollTop > 1,
-        bottom: remaining - element.scrollTop > 1,
-      };
-      setScrollEdges((previous) =>
-        previous.top === next.top && previous.bottom === next.bottom
-          ? previous
-          : next,
-      );
-    };
-    measure();
-    element.addEventListener("scroll", measure, { passive: true });
-    const observer = new ResizeObserver(measure);
-    observer.observe(element);
-    // Keep the edge fades in sync with wrapped names and rail resizing.
-    Array.from(element.children).forEach((item) => observer.observe(item));
-    return () => {
-      element.removeEventListener("scroll", measure);
-      observer.disconnect();
-    };
   }, [versionKeys]);
+  const scrollEdges = useScrollEdges(list, versionKeys);
 
   return (
     <div className="sidebar-favorites-space">
       <div
-        className="sidebar-favorites-viewport"
+        className="sidebar-favorites-viewport scroll-edge-fades"
         data-scroll-top={scrollEdges.top || undefined}
         data-scroll-bottom={scrollEdges.bottom || undefined}
       >

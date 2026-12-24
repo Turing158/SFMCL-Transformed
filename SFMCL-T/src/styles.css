@@ -357,6 +357,8 @@ pre {
   z-index: 40;
 }
 .topbar {
+  position: relative;
+  overflow: clip;
   /* Window controls and breadcrumbs share the sidebar's dark surface. */
   --ink: var(--chrome-ink);
   --muted: var(--chrome-muted);
@@ -455,6 +457,78 @@ pre {
 }
 .breadcrumb-measure .breadcrumb-separator {
   display: inline-block;
+}
+/* Equal flexible sides center the tabs until the window controls need
+   more room. The end group comes first in the keyboard focus order. */
+.topbar-end {
+  display: flex;
+  flex: 1;
+  align-self: stretch;
+  order: 1;
+}
+.topbar:has(> .topbar-tabs > .topbar-tab-strip:not([inert]))
+  > .topbar-breadcrumb:not(.breadcrumb-measure) {
+  flex: 1;
+  min-width: max-content;
+}
+.topbar-tabs:empty {
+  display: none;
+}
+.topbar-tabs {
+  align-self: stretch;
+  flex: none;
+}
+.topbar-tab-strip,
+.topbar-tab-items {
+  display: flex;
+  height: 100%;
+  gap: 3px;
+}
+.topbar-tab-strip[inert] {
+  /* Keep the final frame transparent until React removes the strip. */
+  opacity: 0;
+  position: absolute;
+  inset: 0;
+  width: max-content;
+  margin-inline: var(--tab-strip-left, auto) auto;
+  pointer-events: none;
+}
+.topbar-tab-items > button {
+  position: relative;
+  padding: 0 15px;
+  white-space: nowrap;
+  font-weight: 600;
+  color: var(--chrome-muted);
+  transition: color calc(180ms * var(--interface-motion-scale, 1)) ease;
+}
+.topbar-tab-items > button:is([aria-selected="true"], :hover:not(:disabled)) {
+  color: var(--chrome-ink);
+}
+.topbar-tab-items > button:focus-visible {
+  outline-offset: -4px;
+}
+.topbar-tab-items > button::after {
+  content: "";
+  position: absolute;
+  inset: auto 13px 0;
+  height: 2px;
+  background: var(--chrome-accent);
+  opacity: 0;
+  transform: scaleX(0);
+  transform-origin: center;
+  transition:
+    transform calc(240ms * var(--interface-motion-scale, 1))
+      cubic-bezier(0.2, 0.8, 0.2, 1),
+    opacity calc(180ms * var(--interface-motion-scale, 1)) ease;
+}
+.topbar-tab-items > button[aria-selected="true"]::after {
+  opacity: 1;
+  transform: scaleX(1);
+}
+@media (forced-colors: active) {
+  .topbar-tab-items > button[aria-selected="true"] {
+    text-decoration: underline;
+  }
 }
 .topbar-drag-space {
   flex: 1;
@@ -1889,6 +1963,33 @@ button.resource-row:hover {
 }
 .gamerules svg {
   color: var(--muted);
+}
+/* Keep the original strip's bottom spacing inside the animated row. */
+.page-tabs-region {
+  display: grid;
+  flex: none;
+  grid-template-rows: 1fr;
+  min-width: 0;
+  opacity: 1;
+  transform: none;
+  transition:
+    grid-template-rows calc(260ms * var(--interface-motion-scale, 1))
+      cubic-bezier(0.22, 0.8, 0.25, 1),
+    opacity calc(180ms * var(--interface-motion-scale, 1)) ease,
+    transform calc(260ms * var(--interface-motion-scale, 1))
+      cubic-bezier(0.22, 0.8, 0.25, 1);
+}
+.page-tabs-region[inert] {
+  grid-template-rows: 0fr;
+  opacity: 0;
+  transform: translateY(calc(-6px * var(--interface-motion-travel, 1)));
+  pointer-events: none;
+}
+.page-tabs-clip {
+  display: flow-root;
+  min-width: 0;
+  min-height: 0;
+  overflow: clip;
 }
 .settings-tabs {
   margin-bottom: 24px;

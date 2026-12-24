@@ -34,7 +34,7 @@ export type ContextMenuAnchor = {
   element: HTMLElement;
   /** Stable layout reference when the trigger itself animates. */
   positionElement?: HTMLElement;
-  placement?: "bottom-end";
+  placement?: "bottom-start";
 };
 export type ContextMenuHandle = { close: () => void };
 
@@ -154,11 +154,11 @@ export function ContextMenu({
     panel.style.maxHeight = `${height - margin * 2}px`;
     let anchorX = anchor.x;
     let anchorY = anchor.y;
-    if (anchor.placement === "bottom-end") {
+    if (anchor.placement === "bottom-start") {
       const rect = (
         anchor.positionElement ?? anchor.element
       ).getBoundingClientRect();
-      anchorX = rect.right - panel.offsetWidth;
+      anchorX = rect.left;
       anchorY = rect.bottom + 8;
       if (anchorY + panel.offsetHeight > top + height - margin)
         anchorY = rect.top - panel.offsetHeight - 8;
@@ -213,11 +213,9 @@ export function ContextMenu({
     }
   }, [submenu, compact, items, anchor]);
   useEffect(() => {
-    if (presentation) {
-      // The tutorial opens this menu during the page's slide-in. Keep its
-      // anchor aligned with the moving login button, including resize/scroll.
-      return visibleFrames(position);
-    }
+    // The login anchor can move during the side rail resize or tutorial slide.
+    const stopFollowing = anchor.placement ? visibleFrames(position) : null;
+    if (presentation) return stopFollowing ?? undefined;
     const outside = (event: PointerEvent) => {
       if (!layer.current?.contains(event.target as Node)) close(false);
     };
@@ -239,6 +237,7 @@ export function ContextMenu({
     window.addEventListener("blur", blur);
     window.visualViewport?.addEventListener("resize", position);
     return () => {
+      stopFollowing?.();
       clearTimeout(closeTimer.current);
       clearTimeout(subTimer.current);
       document.removeEventListener("pointerdown", outside, true);

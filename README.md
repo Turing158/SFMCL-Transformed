@@ -62,7 +62,9 @@ SFMCL-T 是 [StarFall Minecraft Launcher](https://github.com/Turing158/StarFall-
 
 第三方账号可在「角色管理 → 登录 → 第三方登录」填写验证服务器地址、站点账号和密码，例如 `https://littleskin.cn/api/yggdrasil`。支持兼容 authlib-injector 的 Yggdrasil API，以及通过 `X-Authlib-Injector-API-Location` 自动发现 API 的站点网址；Blessing Skin 站点须安装相应 Yggdrasil 插件。远程服务使用 HTTPS，本机测试服务可使用 HTTP。
 
-LittleSkin登录默认开放，可在「角色管理 → 登录 → LittleSkin登录」通过 OAuth 设备代码流登录。启动器显示授权码并打开浏览器，授权后自动读取角色列表，单角色自动添加，多角色由用户选择。支持取消、拒绝、过期重试和轮询降速；切换登录方式或离开页面会取消未完成的授权。OAuth 访问令牌、刷新令牌与 Minecraft 令牌均由 Rust 后端处理并通过系统凭据库加密保存，前端不接收这些凭据。刷新角色或启动游戏时会续期 OAuth 授权并获取 Minecraft 令牌。
+进入「角色管理 → 登录 → LittleSkin登录」后，启动器通过 OAuth 设备代码流获取授权码并打开浏览器。授权后自动读取角色列表，单角色自动添加，多角色由用户选择。支持取消、拒绝、过期重试和轮询降速。切换登录方式或离开页面会取消未完成的授权。Rust 后端通过系统凭据库加密保存 OAuth 访问令牌、刷新令牌与 Minecraft 令牌，前端不接收这些凭据。刷新角色或启动游戏时会续期授权并获取 Minecraft 令牌。
+
+如果旧版本提示尚未配置 LittleSkin 浏览器登录，请更新到已配置的发行版。也可进入「第三方登录」，在「验证服务器地址」下拉列表中选择 LittleSkin，使用站点账号和密码登录。
 
 单角色账号自动添加，多角色账号需选择一个角色；密码不会保存，令牌由当前系统用户的凭据库保护。不同验证站点的角色独立保存。第三方角色启动前会刷新登录，并自动下载、校验和缓存 authlib-injector 1.2.8；首次启动需要联网下载组件。皮肤、披风和名称请通过「打开验证站点」修改，再点击角色旁的刷新登录按钮同步。此类账号适用于单人游戏及采用对应验证服务的服务器，不能代替 Microsoft 正版认证。
 
@@ -244,6 +246,14 @@ SFMCL-Transformed/
 - [WebView2 Runtime](https://developer.microsoft.com/microsoft-edge/webview2/)：桌面开发时需要，构建发布包时无需预先安装系统环境。
 
 完整的源码运行、渠道配置、打包和跨平台验证说明见[开发文档](docs/development.md)。
+
+### 打包 LittleSkin 浏览器登录
+
+发行包只需带入已获准使用 [LittleSkin 设备代码流](https://manual.littlesk.in/advanced/oauth2/device-authorization-grant) 的公开数字 Client ID。请确认应用已对普通用户开放。这个标识可以从程序中读取，请勿填入 Client Secret、密码或令牌。
+
+- Windows 的 `build.ps1` 优先使用环境变量 `SFMCL_T_LITTLESKIN_CLIENT_ID`，未设置时自动读取当前用户通过 `--import-channel littleskin` 导入的标识。运行 `./build.ps1 -Check` 可检查是否已配置。单文件版与安装版均适用。
+- 在 Linux、macOS 或直接使用 Cargo、Tauri 构建时，编译前设置 `SFMCL_T_LITTLESKIN_CLIENT_ID`。GitHub Actions 的原生打包和 macOS 签名工作流读取同名仓库变量。
+- 用户本机已导入的 LittleSkin 配置优先于包内默认值。新安装的用户无需导入文件。请勿分发维护者的 `littleskin.dat` 或账号凭据。
 
 ## 许可与致谢
 

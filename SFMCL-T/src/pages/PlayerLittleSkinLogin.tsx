@@ -134,6 +134,15 @@ export function PlayerLittleSkinLogin({
                 重新授权 LittleSkin
               </Button>
             )}
+            {auth.step === 0 && (
+              <Button
+                disabled={app.busy}
+                onClick={() => app.openPlayerLogin("yggdrasil")}
+              >
+                <Globe size={14} />
+                使用第三方登录
+              </Button>
+            )}
           </div>
         ) : auth.state === "idle" ? (
           <Button primary disabled={app.busy} onClick={auth.start}>

@@ -29,6 +29,7 @@ import {
 } from "../components";
 import { Input, Select, Textarea } from "../controls";
 import { PageHeader } from "../PageHeader";
+import { PageTabList } from "../PageTabList";
 import { api, confirmAction, desktop, pick } from "../api";
 import { useApp } from "../store";
 import { useVisibleTasks } from "../tasks";
@@ -378,31 +379,31 @@ export function Multiplayer() {
           <Skin face player={localPlayer} onDraw={shareFace} />
         </span>
       )}
-      <PageHeader
-        title="联机"
-        action={
-          <div
-            className="multiplayer-service-switch"
-            data-collapsed={inSession}
-            aria-hidden={inSession}
-            inert={inSession}
-          >
-            <div className="multiplayer-service-switch-clip">
-              <TabList
-                id={`${id}-service`}
-                label="联机服务"
-                value={service}
-                disabled={mp.busy || mp.loading || !desktop || !!s.sessionId}
-                className="multiplayer-service-tabs"
-                onValueChange={(value) =>
-                  mp.changeService(value as MultiplayerService)
-                }
-                items={serviceTabs}
-              />
+      <PageHeader title="联机" />
+      <PageTabList
+        id={`${id}-service`}
+        label="联机服务"
+        value={service}
+        disabled={mp.busy || mp.loading || !desktop || !!s.sessionId}
+        className="multiplayer-service-tabs"
+        titlebarTabs={settings.titlebarTabs}
+        collapsed={inSession}
+        onValueChange={(value) => mp.changeService(value as MultiplayerService)}
+        items={serviceTabs}
+      >
+        {(tabs) => (
+          <header className="page-heading">
+            <div
+              className="multiplayer-service-switch"
+              data-collapsed={inSession}
+              aria-hidden={inSession}
+              inert={inSession}
+            >
+              <div className="multiplayer-service-switch-clip">{tabs}</div>
             </div>
-          </div>
-        }
-      />
+          </header>
+        )}
+      </PageTabList>
       {showComponentNotice && notice}
       <TabPanel
         ref={serviceContent}

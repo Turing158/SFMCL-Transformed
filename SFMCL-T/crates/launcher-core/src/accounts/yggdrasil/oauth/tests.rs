@@ -13,6 +13,7 @@ const SECOND: &str = "22222222222242228222222222222222";
 #[derive(Default)]
 struct Service {
     origin: String,
+    client_id: &'static str,
     requests: Vec<(String, Value, String, Instant)>,
     errors: VecDeque<String>,
     begin_error: String,
@@ -68,7 +69,7 @@ async fn serve(
             .push((path.into(), body.clone(), bearer.clone(), Instant::now()));
         assert!(body.get("client_secret").is_none());
         if path == "/oauth/device_code" {
-            assert_eq!(body["client_id"], "sfmcl-test");
+            assert!(body["client_id"] == s.client_id);
             assert_eq!(body["scope"], SCOPE);
             assert!(!body["scope"]
                 .as_str()
@@ -86,7 +87,7 @@ async fn serve(
                 Json(json!({"user_code": "TEST-CODE", "device_code": "private-device", "verification_uri": format!("{}/oauth/link", s.origin), "verification_uri_complete": format!("{}/oauth/link?user_code=TEST-CODE", s.origin), "expires_in":300, "interval":1})).into_response()
             }
         } else if path == "/oauth/token" {
-            assert_eq!(body["client_id"], "sfmcl-test");
+            assert!(body["client_id"] == s.client_id);
             if s.redirect {
                 (
                     StatusCode::TEMPORARY_REDIRECT,
@@ -177,6 +178,7 @@ impl Harness {
         let origin = format!("http://{}", listener.local_addr().unwrap());
         let state = Arc::new(Mutex::new(Service {
             origin: origin.clone(),
+            client_id: "sfmcl-test",
             ..Service::default()
         }));
         let router = Router::new().fallback(serve).with_state(state.clone());
@@ -577,26 +579,63 @@ async fn cancelled_profile_exchange_cannot_save_and_rotated_refresh_survives_api
 }
 
 #[tokio::test]
-async fn missing_client_and_whitelist_errors_are_actionable() {
+async fn whitelist_errors_are_actionable_and_client_id_stays_out_of_settings() {
     let h = Harness::new().await;
     h.state.lock().unwrap().begin_error = "invalid_client".into();
     let error = h.accounts.begin_littleskin().await.err().unwrap();
     assert!(format!("{error:#}").contains("白名单"));
-    std::fs::remove_file(h.dir.path().join("service-credentials/littleskin.dat")).unwrap();
-    assert!(h
-        .accounts
-        .begin_littleskin()
-        .await
-        .err()
-        .unwrap()
-        .to_string()
-        .contains("维护者"));
-    assert_eq!(h.state.lock().unwrap().requests.len(), 1);
     let old: Tokens =
         serde_json::from_value(json!({"access":"old", "refresh":"", "expires_at":0})).unwrap();
     assert!(old.littleskin.is_none());
     let settings = serde_json::to_string(&h.accounts.config.get()).unwrap();
     assert!(!settings.contains("littleskinClientId") && !settings.contains("sfmcl-test"));
+}
+
+#[tokio::test]
+async fn clean_install_uses_the_build_client_id_or_offers_third_party_login() {
+    let h = Harness::new().await;
+    let path = h.dir.path().join("service-credentials/littleskin.dat");
+    std::fs::remove_file(&path).unwrap();
+    let bundled = option_env!("SFMCL_T_LITTLESKIN_CLIENT_ID")
+        .unwrap_or_default()
+        .trim();
+    if bundled.is_empty() {
+        let error = h.accounts.begin_littleskin().await.err().unwrap();
+        assert!(error.to_string().contains("第三方登录"));
+        assert!(h.state.lock().unwrap().requests.is_empty());
+    } else {
+        h.state.lock().unwrap().client_id = bundled;
+        let login = h.login().await;
+        let player = h
+            .accounts
+            .complete_yggdrasil(&login.session_id, SECOND)
+            .await
+            .unwrap();
+        h.accounts.refresh(&player.uuid).await.unwrap();
+        assert_eq!(h.state.lock().unwrap().rotation, 1);
+        assert!(!path.exists());
+    }
+}
+
+#[tokio::test]
+#[ignore = "requests a real device code with the packaged LittleSkin client ID"]
+async fn packaged_littleskin_can_request_a_device_code_without_a_local_channel() {
+    let dir = tempfile::tempdir().unwrap();
+    let vault = Vault::open_with_service_directory(dir.path(), dir.path().join("empty")).unwrap();
+    let accounts = Accounts::open(
+        dir.path(),
+        Arc::new(vault),
+        Arc::new(ConfigStore::open(dir.path()).unwrap()),
+        Arc::new(Jobs::default()),
+    )
+    .unwrap();
+    let device = accounts.begin_littleskin().await.unwrap();
+    accounts.cancel_yggdrasil(&device.session_id);
+    assert!(!device.user_code.is_empty());
+    assert!(device
+        .verification_uri
+        .starts_with("https://open.littleskin.cn/"));
+    assert!(accounts.list().is_empty());
 }
 
 #[tokio::test]

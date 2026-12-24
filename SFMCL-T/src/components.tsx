@@ -6,6 +6,8 @@ import {
   useRef,
   useState,
 } from "react";
+import { createPortal } from "react-dom";
+import { TitlebarTabStrip } from "./Titlebar";
 import { useApp } from "./store";
 import { useImageResource } from "./useImageResource";
 import { backgroundLimit, iconLimit } from "./imagePreview";
@@ -164,6 +166,7 @@ export function TabList({
   items,
   className = "",
   disabled = false,
+  titlebar,
   separator,
 }: {
   id: string;
@@ -179,9 +182,11 @@ export function TabList({
   }[];
   className?: string;
   disabled?: boolean;
+  titlebar?: { host: HTMLElement; visible: boolean };
   separator?: ReactNode;
 }) {
   const ref = useRef<HTMLDivElement>(null);
+  const inTitlebar = !!titlebar;
   const [indicator, setIndicator] = useState<{
     left: number;
     top: number;
@@ -191,7 +196,7 @@ export function TabList({
 
   useLayoutEffect(() => {
     const list = ref.current;
-    if (!list) return;
+    if (!list || inTitlebar) return;
     const measure = () => {
       const selected = list.querySelector<HTMLElement>(
         '[role="tab"][aria-selected="true"]',
@@ -225,24 +230,34 @@ export function TabList({
       .querySelectorAll('[role="tab"]')
       .forEach((tab) => observer.observe(tab));
     return () => observer.disconnect();
-  }, [value, items]);
+  }, [value, items, inTitlebar]);
 
+  const selectTab = (next: string) => {
+    // The fixed strip remains reachable even at the bottom of a long page.
+    if (titlebar && next !== value) {
+      document
+        .getElementById(`${id}-panel`)
+        ?.closest("main")
+        ?.scrollTo({ top: 0, behavior: "instant" });
+    }
+    onValueChange(next);
+  };
   const focusTab = (index: number) => {
     if (disabled) return;
     const item = items[index];
     if (!item) return;
-    onValueChange(item.value);
+    selectTab(item.value);
     const button =
       ref.current?.querySelectorAll<HTMLButtonElement>('[role="tab"]')[index];
     button?.focus({ preventScroll: true });
     button?.scrollIntoView({ block: "nearest", inline: "nearest" });
   };
-  return (
-    <div className={`has-surface tabs ${className}`}>
-      <PixelFrame />
+  const tabs = (
+    <>
+      {!inTitlebar && <PixelFrame />}
       <div
         ref={ref}
-        className="tab-items"
+        className={inTitlebar ? "topbar-tab-items" : "tab-items"}
         role="tablist"
         aria-label={label}
         onKeyDown={(event) => {
@@ -270,7 +285,7 @@ export function TabList({
           focusTab(next);
         }}
       >
-        {indicator && (
+        {!inTitlebar && indicator && (
           <span
             className="tab-indicator has-surface"
             aria-hidden="true"
@@ -299,18 +314,22 @@ export function TabList({
               aria-selected={value === item.value}
               aria-busy={item.loading || undefined}
               tabIndex={value === item.value ? 0 : -1}
-              className={`has-surface ${value === item.value ? "active" : ""}`}
+              className={
+                inTitlebar
+                  ? undefined
+                  : `has-surface ${value === item.value ? "active" : ""}`
+              }
               onClick={(event) => {
-                onValueChange(item.value);
+                selectTab(item.value);
                 event.currentTarget.scrollIntoView({
                   block: "nearest",
                   inline: "nearest",
                 });
               }}
             >
-              <PixelFrame />
+              {!inTitlebar && <PixelFrame />}
               <span className="tab-content">
-                {item.icon}
+                {!inTitlebar && item.icon}
                 {item.label}
                 {(item.loading || item.count !== undefined) && (
                   <Badge
@@ -333,7 +352,15 @@ export function TabList({
           </Fragment>
         ))}
       </div>
-    </div>
+    </>
+  );
+  return titlebar ? (
+    createPortal(
+      <TitlebarTabStrip visible={titlebar.visible}>{tabs}</TitlebarTabStrip>,
+      titlebar.host,
+    )
+  ) : (
+    <div className={`has-surface tabs ${className}`}>{tabs}</div>
   );
 }
 

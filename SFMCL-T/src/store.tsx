@@ -68,6 +68,7 @@ const fallback: Settings = {
   theme: "light",
   accent: "forest",
   interfaceMotion: "on",
+  titlebarTabs: true,
   autoUpdate: false,
   backgroundType: "none",
   background: "",
@@ -247,6 +248,7 @@ export function Provider({ children }: { children: ReactNode }) {
         ...backgroundDefaults,
         ...launchSettingDefaults,
         ...value.settings,
+        titlebarTabs: value.settings.titlebarTabs ?? fallback.titlebarTabs,
         interfaceMotion:
           value.settings.interfaceMotion ?? fallback.interfaceMotion,
         downloadTaskDisplay:
@@ -478,6 +480,7 @@ export function Provider({ children }: { children: ReactNode }) {
           ...backgroundDefaults,
           ...launchSettingDefaults,
           ...saved,
+          titlebarTabs: saved.titlebarTabs ?? fallback.titlebarTabs,
           interfaceMotion: saved.interfaceMotion ?? fallback.interfaceMotion,
         };
         // Resolve bg.png/bg.jpg again when switching back to the config directory.

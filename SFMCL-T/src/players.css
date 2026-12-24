@@ -2,6 +2,7 @@
 .players-page {
   --players-stage: var(--soft);
   --players-font: PlayerPixel, "Microsoft YaHei", monospace;
+  --players-heading-gap: clamp(6px, 1.5cqh, 12px);
   /* Account identity nameplate tokens — Light mode */
   --ms-ink: #0b6645;
   --ms-badge-bg-top: color-mix(in srgb, #daf8ea 84%, var(--panel));
@@ -75,10 +76,8 @@
   align-items: center;
 }
 .players-heading {
-  flex-shrink: 0;
-  justify-content: flex-end;
-  gap: 16px;
-  margin-bottom: clamp(10px, 3cqh, 28px);
+  grid-area: 1 / 1;
+  min-height: max(36px, var(--button-height));
 }
 .players-page .button {
   min-height: var(--button-compact-height);
@@ -94,9 +93,16 @@
   display: grid;
   grid-template-columns: min(40cqw, clamp(280px, 54cqh, 420px)) minmax(0, 1fr);
   grid-template-rows: minmax(0, 1fr);
-  gap: clamp(12px, 3cqw, 28px);
+  column-gap: clamp(12px, 3cqw, 28px);
   align-items: stretch;
   overflow-anchor: none;
+}
+.players-workspace:has(> .players-heading) {
+  grid-template-rows: auto minmax(0, 1fr);
+  row-gap: var(--players-heading-gap);
+}
+.players-heading + .player-preview {
+  grid-row: 2;
 }
 
 /* Shared feedback covers raw buttons, login forms and the rename dialog. */
@@ -218,6 +224,7 @@
   min-width: 0;
 }
 .player-preview {
+  grid-column: 1;
   padding: 2px;
   display: flex;
   flex-direction: column;
@@ -608,6 +615,7 @@
   opacity: 1;
 }
 .players-collection {
+  grid-area: 1 / 2 / -1;
   min-width: 0;
   min-height: 0;
   display: flex;
@@ -618,7 +626,7 @@
   justify-content: space-between;
   gap: 12px;
   min-height: 36px;
-  margin-bottom: clamp(6px, 1.5cqh, 12px);
+  margin-bottom: var(--players-heading-gap);
 }
 .players-collection-heading h2 {
   display: flex;
@@ -650,8 +658,16 @@
   --surface-fill: var(--soft);
   color: var(--accent);
 }
+.players-cards-viewport {
+  --scroll-edge-fade-color: var(--bg);
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-height: 0;
+}
 .players-cards {
   position: relative;
+  z-index: 0;
   flex: 1;
   min-height: 0;
   display: grid;
@@ -1008,7 +1024,7 @@ body[data-player-dragging="true"] * {
 }
 @container players (max-width: 580px) {
   .players-workspace {
-    gap: 10px;
+    column-gap: 10px;
   }
   .players-identity {
     padding: 10px;
@@ -1030,7 +1046,7 @@ body[data-player-dragging="true"] * {
 @container players (max-width: 400px) {
   .players-workspace {
     grid-template-columns: 32cqw minmax(0, 1fr);
-    gap: 8px;
+    column-gap: 8px;
   }
   .players-identity {
     padding: 8px 6px;

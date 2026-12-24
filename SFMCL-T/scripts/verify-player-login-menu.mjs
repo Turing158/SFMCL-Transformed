@@ -324,7 +324,7 @@ try {
           const panel = await menu.boundingBox();
           return Math.max(
             Math.abs(panel.y - button.y - button.height - 8),
-            Math.abs(panel.x + panel.width - button.x - button.width),
+            Math.abs(panel.x - button.x),
           );
         })
         .toBeLessThanOrEqual(1);
@@ -352,7 +352,7 @@ try {
     .poll(async () => {
       const button = await trigger.boundingBox();
       const panel = await menu.boundingBox();
-      return Math.abs(panel.x + panel.width - button.x - button.width);
+      return Math.abs(panel.x - button.x);
     })
     .toBeLessThanOrEqual(1);
   await page.keyboard.press("Escape");
