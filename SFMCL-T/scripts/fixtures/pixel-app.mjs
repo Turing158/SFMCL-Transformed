@@ -63,6 +63,7 @@ export function pixelAppFixture({
     offlineLan: false,
     theme: "light",
     accent: "forest",
+    customPalette: null,
     backgroundType: "none",
     background: "",
     hardwareAcceleration: true,
@@ -74,6 +75,14 @@ export function pixelAppFixture({
     downloadConcurrency: 8,
     downloadConnectionLimit: 16,
     downloadCacheDir: "",
+    networkProxy: {
+      mode: "system",
+      protocol: "http",
+      host: "127.0.0.1",
+      port: 7890,
+      username: "",
+      password: "",
+    },
     microsoftClientId: "",
     closeOnLaunch: false,
   };

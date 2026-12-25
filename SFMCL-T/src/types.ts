@@ -71,6 +71,15 @@ export interface NetworkProxySettings {
   password: string;
 }
 
+export interface PaletteColors {
+  accent: string;
+  sidebar: string;
+  panel: string;
+  bg: string;
+}
+
+export type CustomPalette = Record<"light" | "dark", PaletteColors>;
+
 export interface Settings extends GameSettings {
   schemaVersion: number;
   onboardingVersion?: number;
@@ -80,6 +89,7 @@ export interface Settings extends GameSettings {
   activePlayer: string;
   theme: string;
   accent: string;
+  customPalette?: CustomPalette | null;
   interfaceMotion: InterfaceMotion;
   titlebarTabs: boolean;
   autoUpdate: boolean;
@@ -361,7 +371,12 @@ export interface LocalDataResult {
   recoveryPath?: string | null;
 }
 export interface Bootstrap {
-  desktopCapabilities?: { platform?: string; powershellAvailable?: boolean; hardwareAccelerationSetting: boolean; hideToTray: boolean };
+  desktopCapabilities?: {
+    platform?: string;
+    powershellAvailable?: boolean;
+    hardwareAccelerationSetting: boolean;
+    hideToTray: boolean;
+  };
   localDataResult?: LocalDataResult | null;
   defaultDownloadCacheDir?: string;
   backgroundPath?: string;

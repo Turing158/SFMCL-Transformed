@@ -5,6 +5,7 @@ import { FolderOpen } from "lucide-react";
 import { BackgroundSettings } from "../BackgroundSettings";
 import { SettingsSegments } from "../SettingsSegments";
 import { ThemePicker } from "../ThemePicker";
+import { usePaletteEdits } from "../PaletteEditor";
 import { PageHeader } from "../PageHeader";
 import { PageTabList } from "../PageTabList";
 import { useApp } from "../store";
@@ -66,6 +67,7 @@ export function SettingsPage() {
   useLayoutEffect(() => () => previewInterfaceMotion(), []);
   const downloadSource = draft.minecraftDownloadSource || "auto";
   const { setDraft } = autoSave;
+  const paletteEdits = usePaletteEdits(setDraft);
   const change = <K extends keyof Settings>(key: K, value: Settings[K]) =>
     setDraft((s) => ({ ...s, [key]: value }));
   const toggle = (
@@ -94,7 +96,11 @@ export function SettingsPage() {
     </div>
   );
   return (
-    <div className="settings-page" data-tab={tab} data-saving={autoSave.saving}>
+    <div
+      className="settings-page"
+      data-tab={tab}
+      data-saving={autoSave.saving || paletteEdits.hasPending}
+    >
       <PageHeader title="设置" />
       <PageTabList
         id="settings"
@@ -134,7 +140,9 @@ export function SettingsPage() {
               <ThemePicker
                 theme={draft.theme}
                 accent={draft.accent}
-                onChange={change}
+                customPalette={draft.customPalette}
+                edits={paletteEdits}
+                onChange={(update) => setDraft((s) => ({ ...s, ...update }))}
               />
               <fieldset className="field interface-motion-setting">
                 <legend>界面动画</legend>

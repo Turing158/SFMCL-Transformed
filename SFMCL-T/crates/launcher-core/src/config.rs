@@ -8,6 +8,38 @@ use serde_json::Value;
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct PaletteColors {
+    pub accent: String,
+    pub sidebar: String,
+    pub panel: String,
+    pub bg: String,
+}
+
+impl PaletteColors {
+    fn valid(&self) -> bool {
+        [&self.accent, &self.sidebar, &self.panel, &self.bg]
+            .into_iter()
+            .all(|color| {
+                color.len() == 7
+                    && color.starts_with('#')
+                    && color[1..].bytes().all(|b| b.is_ascii_hexdigit())
+            })
+    }
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct CustomPalette {
+    pub light: PaletteColors,
+    pub dark: PaletteColors,
+}
+
+impl CustomPalette {
+    fn valid(&self) -> bool {
+        self.light.valid() && self.dark.valid()
+    }
+}
+
 #[derive(Clone, Debug, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
 pub struct Settings {
@@ -50,6 +82,7 @@ pub struct Settings {
     pub offline_lan: bool,
     pub theme: String,
     pub accent: String,
+    pub custom_palette: Option<CustomPalette>,
     pub interface_motion: String,
     pub titlebar_tabs: bool,
     pub auto_update: bool,
@@ -167,6 +200,7 @@ impl Default for Settings {
             offline_lan: false,
             theme: "light".into(),
             accent: "forest".into(),
+            custom_palette: None,
             interface_motion: "on".into(),
             titlebar_tabs: true,
             auto_update: false,
@@ -267,8 +301,13 @@ impl Settings {
         if !["light", "dark", "system"].contains(&self.theme.as_str()) {
             bail!("未知主题");
         }
-        if !["forest", "nether", "end", "sift"].contains(&self.accent.as_str()) {
+        if !["forest", "nether", "end", "sift", "custom"].contains(&self.accent.as_str()) {
             bail!("未知主题配色");
+        }
+        if self.custom_palette.as_ref().is_some_and(|p| !p.valid())
+            || (self.accent == "custom" && self.custom_palette.is_none())
+        {
+            bail!("自定义配色需要完整的明暗两套颜色，格式为 #RRGGBB");
         }
         if !["system", "reduced", "on", "off"].contains(&self.interface_motion.as_str()) {
             bail!("未知界面动画设置");
@@ -335,8 +374,12 @@ impl ConfigStore {
         if settings.custom_info == "TMCL" {
             settings.custom_info = crate::brand::PRODUCT_NAME.into();
         }
-        // Retired palettes use the unchanged Overworld palette on next startup.
-        if ["puce", "ebony"].contains(&settings.accent.as_str()) {
+        if settings.custom_palette.as_ref().is_some_and(|p| !p.valid()) {
+            settings.custom_palette = None;
+        }
+        if ["puce", "ebony"].contains(&settings.accent.as_str())
+            || (settings.accent == "custom" && settings.custom_palette.is_none())
+        {
             settings.accent = "forest".into();
         }
         Ok(Self {
@@ -748,6 +791,46 @@ mod tests {
             assert!(store.save(settings).is_err());
             assert_eq!(ConfigStore::open(dir.path()).unwrap().get().accent, "sift");
         }
+    }
+    #[test]
+    fn custom_palette_persists_across_presets_and_rejects_invalid_colors() {
+        let dir = tempfile::tempdir().unwrap();
+        let store = ConfigStore::open(dir.path()).unwrap();
+        let mut settings = store.get();
+        settings.accent = "custom".into();
+        assert!(store.save(settings.clone()).is_err());
+        let palette = serde_json::json!({
+            "light": {"accent":"#4567AB","sidebar":"#102030","panel":"#ffffff","bg":"#eeeeee"},
+            "dark": {"accent":"#88aaff","sidebar":"#101010","panel":"#222222","bg":"#111111"}
+        });
+        settings.custom_palette = Some(serde_json::from_value(palette.clone()).unwrap());
+        for accent in ["custom", "end", "custom"] {
+            settings.accent = accent.into();
+            store.save(settings.clone()).unwrap();
+            let loaded = ConfigStore::open(dir.path()).unwrap().get();
+            assert_eq!(loaded.accent, accent);
+            assert_eq!(
+                serde_json::to_value(loaded).unwrap()["customPalette"],
+                palette
+            );
+        }
+        for invalid in ["#FFF", "1234567", "#1122gg", "#12345678", "red", "#红红"] {
+            settings.custom_palette.as_mut().unwrap().dark.bg = invalid.into();
+            assert!(store.save(settings.clone()).is_err());
+        }
+        let loaded = ConfigStore::open(dir.path()).unwrap().get();
+        assert_eq!(
+            serde_json::to_value(loaded).unwrap()["customPalette"],
+            palette
+        );
+        std::fs::write(
+            dir.path().join("settings.json"),
+            serde_json::to_vec(&settings).unwrap(),
+        )
+        .unwrap();
+        let recovered = ConfigStore::open(dir.path()).unwrap().get();
+        assert_eq!(recovered.accent, "forest");
+        assert!(recovered.custom_palette.is_none());
     }
     #[test]
     fn retired_palettes_open_and_import_as_overworld() {

@@ -107,6 +107,7 @@ pub(crate) fn create_main_window(
     let appearance = serde_json::json!({
         "theme": settings.theme,
         "accent": settings.accent,
+        "customPalette": settings.custom_palette,
         "interfaceMotion": settings.interface_motion,
     });
     let session = saved

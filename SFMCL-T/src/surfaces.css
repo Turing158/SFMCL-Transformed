@@ -137,7 +137,7 @@
 :is(.button, .icon-button):hover:not(:disabled) {
   --surface-fill: var(--soft);
   --surface-edge: var(--accent);
-  color: var(--accent);
+  color: var(--accent-text, var(--accent));
 }
 :is(.button, .icon-button):active:not(:disabled) {
   --surface-highlight: transparent;
@@ -392,7 +392,7 @@ button.resource-row:hover,
     ease;
 }
 .tab-items > button.active {
-  color: var(--accent);
+  color: var(--accent-text, var(--accent));
 }
 @media (hover: hover) {
   .tab-items > button:hover:not(:disabled),
@@ -492,7 +492,7 @@ button.resource-row:hover,
 .tab-items > button.active .tab-count {
   --surface-edge: var(--accent);
   --surface-fill: var(--soft);
-  color: var(--accent);
+  color: var(--accent-text, var(--accent));
 }
 .badge.completed {
   --surface-edge: color-mix(in srgb, var(--surface-success), var(--panel) 60%);

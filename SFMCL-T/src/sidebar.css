@@ -11,12 +11,12 @@
 }
 .sidebar {
   --rail-inset: calc(8px + 4px * var(--rail-open));
-  --rail-edge: color-mix(in srgb, var(--sidebar), white 9%);
-  --rail-fill: color-mix(in srgb, var(--sidebar), white 4%);
-  --rail-edge-hover: color-mix(in srgb, var(--sidebar), white 22%);
-  --rail-fill-hover: color-mix(in srgb, var(--sidebar), white 10%);
+  --rail-edge: color-mix(in srgb, var(--sidebar), var(--chrome-ink) 9%);
+  --rail-fill: color-mix(in srgb, var(--sidebar), var(--chrome-ink) 4%);
+  --rail-edge-hover: color-mix(in srgb, var(--sidebar), var(--chrome-ink) 22%);
+  --rail-fill-hover: color-mix(in srgb, var(--sidebar), var(--chrome-ink) 10%);
   --rail-shadow: color-mix(in srgb, var(--sidebar), #000 55%);
-  --sidebar-tip: color-mix(in srgb, var(--accent), #fff 55%);
+  --sidebar-tip: var(--chrome-accent);
   position: relative;
   display: flex;
   flex-direction: column;
@@ -24,7 +24,7 @@
   min-width: 0;
   min-height: 0;
   padding: 0 var(--rail-inset) 14px;
-  color: #fff;
+  color: var(--chrome-ink);
   background: var(--sidebar);
   overflow-y: auto;
   overflow-x: hidden;
@@ -34,10 +34,6 @@
 }
 :root[data-theme="dark"] .sidebar {
   --rail-shadow: color-mix(in srgb, var(--sidebar), black 80%);
-  --rail-edge: color-mix(in srgb, var(--sidebar), white 9%);
-  --rail-fill: color-mix(in srgb, var(--sidebar), white 4%);
-  --rail-edge-hover: color-mix(in srgb, var(--sidebar), white 22%);
-  --rail-fill-hover: color-mix(in srgb, var(--sidebar), white 10%);
 }
 .sidebar > * {
   position: relative;
@@ -64,7 +60,7 @@
   min-height: var(--topbar-height);
   /* Balance the navigation gap below with space above the brand. */
   padding: 10px 0 0;
-  color: #fff;
+  color: var(--chrome-ink);
   background: none;
   text-align: left;
   font-size: 22px;
@@ -186,7 +182,7 @@
   :is(.profile-button, .sidebar-collapse, .sidebar-task):hover:not(:disabled) {
   --surface-edge: var(--rail-edge-hover);
   --surface-fill: var(--rail-fill-hover);
-  color: #fff;
+  color: var(--chrome-ink);
 }
 .sidebar nav button[aria-current="page"] {
   --surface-edge: var(--accent);
@@ -365,17 +361,17 @@
 }
 .sidebar
   .sidebar-favorite:not(.active):is(:hover, :focus-visible):not(:disabled) {
-  --surface-edge: color-mix(in srgb, var(--sidebar), #fff 12%);
-  --surface-fill: color-mix(in srgb, var(--sidebar), #fff 12%);
-  color: #fff;
+  --surface-edge: color-mix(in srgb, var(--sidebar), var(--chrome-ink) 12%);
+  --surface-fill: color-mix(in srgb, var(--sidebar), var(--chrome-ink) 12%);
+  color: var(--chrome-ink);
 }
 .sidebar .sidebar-favorite.active {
-  --surface-edge: color-mix(in srgb, var(--sidebar), #fff 26%);
+  --surface-edge: color-mix(in srgb, var(--sidebar), var(--chrome-ink) 26%);
   --surface-fill: color-mix(in srgb, var(--sidebar), #000 16%);
-  color: #fff;
+  color: var(--chrome-ink);
 }
 .sidebar .sidebar-favorite.active:is(:hover, :focus-visible):not(:disabled) {
-  --surface-edge: color-mix(in srgb, var(--sidebar), #fff 38%);
+  --surface-edge: color-mix(in srgb, var(--sidebar), var(--chrome-ink) 38%);
 }
 .sidebar .sidebar-favorite > .surface-frame {
   inset-block: calc(2px * var(--rail-open))

@@ -316,7 +316,7 @@ input.pixel-checkbox:focus-visible {
 .pixel-switch-label {
   grid-area: 1 / 1;
   padding: 0 32px 0 8px;
-  color: var(--accent);
+  color: var(--accent-text, var(--accent));
   font-size: 12px;
   font-weight: 600;
   line-height: 26px;
@@ -572,7 +572,7 @@ input.pixel-range-input:focus-visible::-moz-range-thumb {
 }
 .pixel-select-trigger[aria-expanded="true"] > .pixel-icon {
   transform: rotate(180deg);
-  color: var(--accent);
+  color: var(--accent-text, var(--accent));
 }
 .pixel-select-value {
   overflow: hidden;
@@ -673,14 +673,14 @@ input.pixel-range-input:focus-visible::-moz-range-thumb {
   border-image-source: var(--px-frame-active-menu);
 }
 .pixel-select-option[aria-selected="true"] {
-  color: var(--accent);
+  color: var(--accent-text, var(--accent));
 }
 .pixel-select-option[aria-selected="true"]::before {
   opacity: 1;
 }
 .pixel-select-option:not([aria-disabled="true"]):hover,
 .pixel-select-option.is-active {
-  color: var(--accent);
+  color: var(--accent-text, var(--accent));
 }
 .pixel-select-option:not([aria-disabled="true"]):hover::after,
 .pixel-select-option.is-active::after {

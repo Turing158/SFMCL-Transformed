@@ -17,8 +17,8 @@
   --sidebar-muted: color-mix(in srgb, var(--sidebar), white 76%);
   --chrome-ink: #fff;
   --chrome-muted: var(--sidebar-muted);
-  --chrome-line: color-mix(in srgb, var(--sidebar), white 17%);
-  --chrome-hover: color-mix(in srgb, var(--sidebar), white 14%);
+  --chrome-line: color-mix(in srgb, var(--sidebar), var(--chrome-ink) 17%);
+  --chrome-hover: color-mix(in srgb, var(--sidebar), var(--chrome-ink) 14%);
   --chrome-accent: color-mix(in srgb, var(--accent), white 55%);
   --button-height: 38px;
   --button-compact-height: 28px;
@@ -27,11 +27,11 @@
   --window-chrome-inset: 12px;
   color-scheme: light;
 }
-/* The gallery previews all four palettes in the current color scheme. */
-:root,
+/* The editor reads both schemes from the same rules as the gallery. */
+:is(:root, .palette-sample),
 .dimension-card[data-accent="forest"] {
   --bg: #f6f8f5;
-  --panel: #fff;
+  --panel: #ffffff;
   --ink: #24332c;
   --muted: #64736b;
   --line: #e3e9e3;
@@ -46,7 +46,7 @@
   --shadow-color: color-mix(in srgb, var(--sidebar), black 60%);
   color-scheme: dark;
 }
-:root[data-theme="dark"],
+:is(:root, .palette-sample)[data-theme="dark"],
 :root[data-theme="dark"] .dimension-card[data-accent="forest"] {
   --bg: #121b17;
   --panel: #1b2821;
@@ -62,7 +62,7 @@
 /* Dimension palettes reference the Minecraft Wiki landscape images:
    Nether: netherrack, lava and basalt; End: end stone, obsidian and purpur;
    Sift: cyan sky, pink vegetation and white/grey trees. */
-:root[data-accent="nether"],
+:is(:root, .palette-sample)[data-accent="nether"],
 .dimension-card[data-accent="nether"] {
   --bg: #fbf3ed;
   --panel: #fffaf6;
@@ -75,7 +75,7 @@
   --soft: #f6e3d6;
   --sidebar: #3b1d1a;
 }
-:root[data-accent="end"],
+:is(:root, .palette-sample)[data-accent="end"],
 .dimension-card[data-accent="end"] {
   --bg: #f7f6e9;
   --panel: #fffdf2;
@@ -88,7 +88,7 @@
   --soft: #efe5f2;
   --sidebar: #272030;
 }
-:root[data-accent="sift"],
+:is(:root, .palette-sample)[data-accent="sift"],
 .dimension-card[data-accent="sift"] {
   --bg: #edf9f6;
   --panel: #fffafb;
@@ -101,7 +101,7 @@
   --soft: #f9e5ec;
   --sidebar: #214d51;
 }
-:root[data-theme="dark"][data-accent="nether"],
+:is(:root, .palette-sample)[data-theme="dark"][data-accent="nether"],
 :root[data-theme="dark"] .dimension-card[data-accent="nether"] {
   --bg: #1e1313;
   --panel: #2e1d1b;
@@ -114,7 +114,7 @@
   --soft: #452b21;
   --sidebar: #231314;
 }
-:root[data-theme="dark"][data-accent="end"],
+:is(:root, .palette-sample)[data-theme="dark"][data-accent="end"],
 :root[data-theme="dark"] .dimension-card[data-accent="end"] {
   --bg: #15111d;
   --panel: #231d2e;
@@ -127,7 +127,7 @@
   --soft: #372a44;
   --sidebar: #1b1425;
 }
-:root[data-theme="dark"][data-accent="sift"],
+:is(:root, .palette-sample)[data-theme="dark"][data-accent="sift"],
 :root[data-theme="dark"] .dimension-card[data-accent="sift"] {
   --bg: #12272c;
   --panel: #1d363c;
@@ -359,7 +359,7 @@ pre {
 .topbar {
   position: relative;
   overflow: clip;
-  /* Window controls and breadcrumbs share the sidebar's dark surface. */
+  /* Window controls and breadcrumbs share the sidebar's surface. */
   --ink: var(--chrome-ink);
   --muted: var(--chrome-muted);
   --line: var(--chrome-line);
@@ -795,6 +795,7 @@ pre {
   content: attr(data-text);
 }
 .page-heading {
+  color: var(--bg-ink, var(--ink));
   display: flex;
   align-items: center;
   justify-content: flex-end;
@@ -802,6 +803,7 @@ pre {
   margin-bottom: 24px;
 }
 .page-heading .page-description {
+  color: var(--bg-muted, var(--muted));
   min-width: 0;
   font-size: 12px;
   margin: 0 auto 0 0;
@@ -1644,7 +1646,7 @@ table {
 th {
   text-align: left;
   font-size: 10px;
-  color: var(--muted);
+  color: var(--bg-muted, var(--muted));
   font-weight: 500;
   padding: 10px 8px;
   background: var(--bg);
@@ -1896,6 +1898,7 @@ button.resource-row:hover {
   border-radius: 0;
 }
 .markdown pre {
+  color: var(--bg-ink, var(--ink));
   overflow: auto;
   background: var(--bg);
   padding: 13px;

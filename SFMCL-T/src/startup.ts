@@ -1,4 +1,5 @@
 import { isTauri } from "@tauri-apps/api/core";
+import { setAppearance, type Appearance } from "./appearance";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { failStartup, initializeStartupScreen } from "./startupScreen";
 import { setStartupWindow } from "./startupWindow";
@@ -26,9 +27,7 @@ if (import.meta.hot) {
 
 declare global {
   interface Window {
-    __SFMCL_T_APPEARANCE__?: {
-      theme: string;
-      accent: string;
+    __SFMCL_T_APPEARANCE__?: Appearance & {
       interfaceMotion?: InterfaceMotion;
     };
   }
@@ -39,15 +38,7 @@ const disposeInterfaceMotion = initializeInterfaceMotion(
   appearance?.interfaceMotion,
 );
 if (import.meta.hot) import.meta.hot.dispose(disposeInterfaceMotion);
-if (appearance) {
-  document.documentElement.dataset.theme =
-    appearance.theme === "system"
-      ? matchMedia("(prefers-color-scheme: dark)").matches
-        ? "dark"
-        : "light"
-      : appearance.theme;
-  document.documentElement.dataset.accent = appearance.accent;
-}
+if (appearance) setAppearance(appearance);
 initializeStartupScreen();
 
 if (isTauri()) {

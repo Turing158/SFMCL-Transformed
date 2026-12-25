@@ -25,6 +25,7 @@ import { withJavaPaths, launchSettingDefaults } from "./gameSettings";
 import { changedValues, flushAutoSaves } from "./autoSave";
 import { playerPreviewDefaults } from "./playerPreview";
 import { setInterfaceMotion } from "./interfaceMotion";
+import { applyAppearance, darkPreference, setAppearance } from "./appearance";
 import { backgroundDefaults } from "./background";
 import { networkProxyDefaults } from "./networkProxy";
 import { useAllVersions } from "./useAllVersions";
@@ -158,7 +159,7 @@ export function Provider({ children }: { children: ReactNode }) {
     settings: fallback,
     players: [],
     dataDir: "",
-    version: "1.1.1",
+    version: "1.1.2",
   });
   const [versions, setVersions] = useState<Version[]>([]);
   const [versionsRevision, setVersionsRevision] = useState(0);
@@ -613,22 +614,14 @@ export function Provider({ children }: { children: ReactNode }) {
     if (data.localDataResult.success) notify(data.localDataResult.message);
     else setError(data.localDataResult.message);
   }, [initialized, data.localDataResult, setPage, notify, setError]);
-  useEffect(() => {
+  const { theme, accent, customPalette } = data.settings;
+  useLayoutEffect(() => {
     if (!initialized) return;
-    const media = matchMedia("(prefers-color-scheme: dark)");
-    const apply = () => {
-      document.documentElement.dataset.theme =
-        data.settings.theme === "system"
-          ? media.matches
-            ? "dark"
-            : "light"
-          : data.settings.theme;
-      document.documentElement.dataset.accent = data.settings.accent;
-    };
-    apply();
-    media.addEventListener("change", apply);
-    return () => media.removeEventListener("change", apply);
-  }, [data.settings.theme, data.settings.accent, initialized]);
+    setAppearance({ theme, accent, customPalette });
+    const media = matchMedia(darkPreference);
+    media.addEventListener("change", applyAppearance);
+    return () => media.removeEventListener("change", applyAppearance);
+  }, [theme, accent, customPalette, initialized]);
   useLayoutEffect(() => {
     if (initialized) setInterfaceMotion(data.settings.interfaceMotion);
   }, [data.settings.interfaceMotion, initialized]);

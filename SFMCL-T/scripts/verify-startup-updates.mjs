@@ -14,7 +14,7 @@ const errors = [];
 const checks = [];
 const available = {
   status: "available",
-  currentVersion: "1.1.1",
+  currentVersion: "1.1.2",
   latestVersion: "1.2.0",
   htmlUrl: "https://github.com/Turing158/SFMCL-Transformed/releases/tag/v1.2.0",
 };
@@ -132,7 +132,7 @@ try {
     dialog(update).getByRole("heading", { name: "v1.2.0", exact: true }),
   ).toBeVisible();
   await expect(
-    dialog(update).getByText("当前版本 v1.1.1", { exact: true }),
+    dialog(update).getByText("当前版本 v1.1.2", { exact: true }),
   ).toBeVisible();
   await expect(
     dialog(update).getByText("稳定版", { exact: true }),
@@ -196,8 +196,8 @@ try {
 
   for (const result of [
     "failure",
-    { status: "latest", currentVersion: "1.1.1", latestVersion: "1.1.1" },
-    { status: "unpublished", currentVersion: "1.1.1" },
+    { status: "latest", currentVersion: "1.1.2", latestVersion: "1.1.2" },
+    { status: "unpublished", currentVersion: "1.1.2" },
   ]) {
     const page = await fresh({ result });
     await expect.poll(() => calls(page)).toBe(1);
@@ -345,7 +345,7 @@ try {
       theme,
       accent,
       viewport: { width, height: 720 },
-      result: { ...available, latestVersion, currentVersion: "1.1.1" },
+      result: { ...available, latestVersion, currentVersion: "1.1.2" },
     });
     await expect.poll(() => calls(page)).toBe(1);
     await finish(page);

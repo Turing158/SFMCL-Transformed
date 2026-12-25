@@ -251,7 +251,8 @@ try {
     "Cache: icon opens default and custom directories, folder picker edits save automatically, cancel/reopen work, write errors preserve input and previous settings, blank input restores default",
   );
 
-  await expect(gallery.getByRole("radio")).toHaveCount(4);
+  await expect(gallery.getByRole("radio")).toHaveCount(5);
+  await expect(gallery.locator(".dimension-card")).toHaveCount(4);
   await expect(modes.getByRole("button")).toHaveCount(3);
   await expect(page.getByRole("combobox", { name: "主题配色" })).toHaveCount(0);
   const images = gallery.locator("img");
