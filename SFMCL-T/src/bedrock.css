@@ -1,0 +1,141 @@
+@container resource-center (max-width: 420px) {
+  .minecraft-version-tabs .tab-items:has(#minecraft-version-types-tab-bedrock) {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+.bedrock-catalog.catalog-layout {
+  min-width: 0;
+  align-items: start;
+  grid-template-areas: "toolbar" "filters" "results";
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: auto auto 1fr;
+}
+.bedrock-catalog .catalog-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin-bottom: 12px;
+  padding: 0;
+  border: 0;
+}
+.bedrock-catalog .catalog-actions {
+  display: flex;
+  flex-wrap: wrap;
+  margin-left: auto;
+  gap: 8px;
+}
+.bedrock-catalog .catalog-sort {
+  width: 128px;
+}
+.bedrock-catalog .catalog-filter-fields {
+  align-items: start;
+}
+.bedrock-catalog fieldset {
+  border: 0;
+  padding: 0;
+  margin: 0;
+  display: grid;
+  gap: 4px;
+  min-width: 0;
+}
+.bedrock-catalog legend {
+  font-size: 11px;
+  margin-bottom: 6px;
+  padding: 0;
+  color: var(--muted);
+}
+.bedrock-catalog .catalog-filter-fields fieldset label {
+  flex-direction: row;
+  align-items: center;
+  color: var(--ink);
+  font-size: 12px;
+  min-height: 28px;
+  cursor: pointer;
+}
+.bedrock-catalog .catalog-project-info {
+  width: 100%;
+  grid-column: 1 / -1;
+  text-align: left;
+}
+.bedrock-catalog .catalog-project-title {
+  flex-wrap: wrap;
+}
+.bedrock-tags {
+  display: flex;
+  gap: 6px;
+  margin-top: 4px;
+  font-size: 10px;
+  line-height: 18px;
+}
+.bedrock-tags span {
+  --tag: var(--muted);
+  padding: 0 6px;
+  background: color-mix(in srgb, var(--tag) 14%, transparent);
+  color: color-mix(in srgb, var(--tag) 52%, var(--ink));
+  border-radius: 3px;
+}
+.bedrock-tags [data-kind="release"] {
+  --tag: #269451;
+}
+.bedrock-tags [data-kind="preview"] {
+  --tag: #975ada;
+}
+.bedrock-tags [data-kind="beta"] {
+  --tag: #d97919;
+}
+.bedrock-tags [data-kind="GDK"] {
+  --tag: #3285e5;
+}
+.bedrock-install-actions {
+  flex-wrap: wrap;
+}
+.bedrock-catalog .catalog-filter-toggle {
+  display: inline-flex;
+}
+.bedrock-catalog .catalog-filters:not(.is-open) {
+  grid-template-rows: 0fr;
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+}
+.bedrock-catalog .catalog-filters:not(.is-open) .catalog-filters-clip {
+  overflow: hidden;
+}
+@container resource-center (min-width: 850px) {
+  .bedrock-catalog.catalog-layout[data-sidebar] {
+    grid-template-columns: 200px minmax(0, 1fr);
+    grid-template-areas: "toolbar toolbar" "filters results";
+    column-gap: 20px;
+    grid-template-rows: auto 1fr;
+  }
+  .bedrock-catalog[data-sidebar] .catalog-filters {
+    grid-template-rows: 1fr;
+    visibility: visible;
+    opacity: 1;
+    pointer-events: auto;
+    margin: 0;
+    position: sticky;
+    top: 0;
+    max-height: calc(100dvh - 120px);
+    overflow: auto;
+  }
+  .bedrock-catalog .catalog-filter-panel {
+    --surface-fill: var(--surface-well);
+    padding: 16px;
+  }
+  .bedrock-catalog .catalog-filter-panel > .surface-frame {
+    display: block;
+  }
+  .bedrock-catalog .catalog-filter-fields {
+    align-items: stretch;
+    flex-direction: column;
+    gap: 16px;
+  }
+  .bedrock-catalog .catalog-filter-fields label {
+    flex: none;
+  }
+  .bedrock-catalog .catalog-filters-clip {
+    overflow: visible;
+  }
+}

@@ -19,7 +19,7 @@ export function useNavigationTransition(route: NavigationEntry) {
                   entry.page,
                   entry.tab,
                   entry.resource.kind,
-                  entry.resource.kind === "minecraft"
+                  entry.resource.kind !== "project"
                     ? entry.resource.version.id
                     : [
                         entry.resource.project.source,

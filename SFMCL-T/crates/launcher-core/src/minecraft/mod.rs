@@ -1,5 +1,7 @@
 pub mod arguments;
 mod authlib_injector;
+#[cfg(windows)]
+pub mod bedrock;
 pub mod commands;
 pub mod crash;
 #[cfg(any(windows, target_os = "linux", target_os = "macos"))]

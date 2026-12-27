@@ -36,6 +36,8 @@ use sfmcl_t_core::{
 };
 
 pub struct Runtime {
+    #[cfg(windows)]
+    bedrock: Arc<sfmcl_t_core::minecraft::bedrock::Manager>,
     pub request_gate: tokio::sync::RwLock<()>,
     pub updater: crate::launcher_update::Updater,
     pub settings: Arc<ConfigStore>,
@@ -149,6 +151,8 @@ impl Runtime {
             jobs.clone(),
         );
         Ok(Self {
+            #[cfg(windows)]
+            bedrock: sfmcl_t_core::minecraft::bedrock::Manager::new(directory.join("bedrock"))?,
             request_gate: Default::default(),
             updater: Default::default(),
             settings,
@@ -775,6 +779,29 @@ async fn dispatch(app: tauri::AppHandle, r: Arc<Runtime>, op: &str, p: Value) ->
                 job.finish(&result);
             });
             Ok(json!(job_id))
+        }
+        #[cfg(windows)]
+        "bedrock.catalog" => {
+            r.bedrock.catalog(&r.installer.client, p["refresh"] == true).await
+        }
+        #[cfg(windows)]
+        "bedrock.installed" => r.bedrock.installed().await,
+        #[cfg(windows)]
+        "bedrock.install" => Ok(json!(r.bedrock.start(
+            &r.installer,
+            text(&p, "id")?,
+            text(&p, "name")?,
+            p["downloadOnly"].as_bool().context("缺少下载方式")?,
+            p["currentId"].as_str().map(str::to_owned),
+        )?)),
+        #[cfg(windows)]
+        "bedrock.launch" => r.bedrock.launch(text(&p, "id")?).await,
+        #[cfg(windows)]
+        "bedrock.store" => r.bedrock.store(text(&p, "id")?).await,
+        #[cfg(windows)]
+        "bedrock.favorite" => {
+            let favorite = p["favorite"].as_bool().context("缺少收藏状态")?;
+            r.bedrock.favorite(text(&p, "id")?, favorite).await
         }
         "manifest" => r.installer.manifest().await,
         "loaders" => Ok(json!(

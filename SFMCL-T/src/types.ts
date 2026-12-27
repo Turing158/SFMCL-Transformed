@@ -370,6 +370,12 @@ export interface LocalDataResult {
   path: string;
   recoveryPath?: string | null;
 }
+export interface BedrockBuild {
+  id: string;
+  version: string;
+  channel: "release" | "preview" | "beta";
+  packageType: "GDK" | "UWP";
+}
 export interface Bootstrap {
   desktopCapabilities?: {
     platform?: string;

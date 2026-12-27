@@ -550,6 +550,11 @@
   transform: rotate(8deg) scale(1.1);
 }
 @container local-versions (max-width: 620px) {
+  .bedrock-local .version-list .version-controls {
+    display: flex;
+    grid-column: 1 / -1;
+    grid-row: 2;
+  }
   .versions-heading {
     display: grid;
     grid-template-columns: minmax(0, 1fr) auto;

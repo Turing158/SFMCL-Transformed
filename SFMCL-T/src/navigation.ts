@@ -1,4 +1,5 @@
 import type {
+  BedrockBuild,
   DatapackBrowseTarget,
   LocalResource,
   ManifestVersion,
@@ -42,6 +43,7 @@ export const resourceTabNames: Record<ResourceTab, string> = {
   modpack: "整合包",
 };
 export type ResourcePage =
+  | { kind: "bedrock"; version: BedrockBuild }
   | { kind: "minecraft"; version: ManifestVersion }
   | {
       kind: "project";
@@ -65,6 +67,7 @@ export type PlayerNavigationEntry = {
 );
 export type ResourceNavigationEntry = {
   page: "resources";
+  bedrock?: boolean;
   tab?: ResourceTab;
   resource?: ResourcePage;
   datapackTarget?: DatapackBrowseTarget;
@@ -74,6 +77,7 @@ export type ResourceNavigationEntry = {
 export type PrimaryNavigationEntry =
   | {
       page: Exclude<Page, "resources" | "downloads" | "players">;
+      bedrock?: boolean;
       detail?: never;
       login?: never;
     }
@@ -219,6 +223,8 @@ export function resolveNavigation(
 export function entryLabel(entry: NavigationEntry) {
   if (entry.page === "resources") {
     if (entry.tab === "java") return "下载 Java";
+    if (entry.resource?.kind === "bedrock")
+      return `基岩版 ${entry.resource.version.version} · 安装配置`;
     if (entry.resource?.kind === "minecraft")
       return `${entry.resource.version.id} · 安装配置`;
     if (entry.resource?.kind === "project")
@@ -269,7 +275,13 @@ export function pagePath(entry: NavigationEntry): NavigationEntry[] {
     return [
       ...(entry.returnTo
         ? pagePath(entry.returnTo)
-        : [{ page: "resources" as const, tab: entry.tab ?? "minecraft" }]),
+        : [
+            {
+              page: "resources" as const,
+              tab: entry.tab ?? "minecraft",
+              ...(entry.bedrock && { bedrock: true }),
+            },
+          ]),
       entry,
     ];
   if (entry.detail?.kind === "resources" && entry.detail.resource)

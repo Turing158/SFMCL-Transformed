@@ -21,6 +21,7 @@ import { ModpackExportPage } from "./ModpackExportPage";
 import { ModpackUpdatePage } from "./ModpackUpdatePage";
 import { LoaderModifyPage } from "./LoaderModifyPage";
 import { CatalogView } from "./CatalogView";
+import { BedrockVersions } from "./BedrockVersions";
 import {
   gameDirectoryName,
   gameDirectoryPath,
@@ -29,7 +30,15 @@ import {
 import { selectGameDirectory } from "../selectGameDirectory";
 import { useApp } from "../store";
 import { api, confirmAction } from "../api";
-import { Badge, Button, Empty, ResourceImage, PixelFrame } from "../components";
+import {
+  Badge,
+  Button,
+  Empty,
+  ResourceImage,
+  PixelFrame,
+  TabList,
+  TabPanel,
+} from "../components";
 import type { Version } from "../types";
 import { versionIcon } from "../versionIcon";
 import {
@@ -84,6 +93,12 @@ export function Versions() {
     false,
   );
   const current = app.route;
+  const windows = app.data.desktopCapabilities?.platform === "windows";
+  const bedrock =
+    windows &&
+    current.page === "versions" &&
+    !current.detail &&
+    current.bedrock;
   const currentVersion = current.detail
     ? (versions.find(
         (version) => version.path === current.detail.version.path,
@@ -198,9 +213,8 @@ export function Versions() {
         onVersionChange={(version) => app.openVersionPage("resources", version)}
       />
     );
-  return (
-    <div className="version-management">
-      <PageHeader title="版本管理" />
+  const javaVersions = !bedrock && (
+    <>
       <div className="toolbar panel has-surface versions-directory-toolbar">
         <PixelFrame />
         <FolderOpen size={20} aria-hidden="true" />
@@ -658,6 +672,37 @@ export function Versions() {
         </VersionDirectoryResults>
       </section>
       <VersionContextMenu state={versionMenu} />
+    </>
+  );
+  const edition = bedrock ? "bedrock" : "java";
+  return (
+    <div className="version-management">
+      <PageHeader title="版本管理" />
+      {windows ? (
+        <>
+          <TabList
+            id="version-edition"
+            label="游戏类型"
+            value={edition}
+            onValueChange={(value) =>
+              app.navigate({ page: "versions", bedrock: value === "bedrock" })
+            }
+            items={[
+              { value: "java", label: "Java 版" },
+              { value: "bedrock", label: "基岩版" },
+            ]}
+          />
+          <TabPanel id="version-edition" value={edition}>
+            {bedrock ? (
+              <BedrockVersions view={view} setView={setView} />
+            ) : (
+              javaVersions
+            )}
+          </TabPanel>
+        </>
+      ) : (
+        javaVersions
+      )}
       {importPack && (
         <ModpackInstallDialog
           onClose={() => {

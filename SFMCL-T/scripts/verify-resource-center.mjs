@@ -837,7 +837,9 @@ try {
     window.__pixelTest.failures["resources.download"] = "测试下载失败，请重试";
   });
   await submitDownload.click();
-  await expect(dialog.getByRole("alert")).toContainText("测试下载失败，请重试");
+  await expect(dialog.locator('.resource-error[role="alert"]')).toContainText(
+    "测试下载失败，请重试",
+  );
   await expect(submitDownload).toBeEnabled();
   await page.evaluate(() => {
     delete window.__pixelTest.failures["resources.download"];
@@ -1020,7 +1022,9 @@ try {
       .getByRole("button", { name: "选择文件夹", exact: true })
       .click();
     await submitDownload.click();
-    await expect(dialog.getByRole("alert")).toContainText("测试数据包下载失败");
+    await expect(dialog.locator('.resource-error[role="alert"]')).toContainText(
+      "测试数据包下载失败",
+    );
     await expect(submitDownload).toBeEnabled();
     await page.evaluate(() => {
       delete window.__pixelTest.failures["resources.download"];
@@ -1117,7 +1121,7 @@ try {
   for (const [tab, count] of [
     [/^材质包/, 2],
     [/^光影/, 1],
-    [/^存档/, 1],
+    [/^存档/, 3],
     [/^模组/, 2],
   ]) {
     await page.getByRole("tab", { name: tab }).click();
@@ -1212,6 +1216,45 @@ try {
   ).toHaveCount(0);
   checks.push(
     "Local resource migration covers per-version listing/counts, enable/disable, pack deletion, world detail, directories and mobile layout without changing the active launch version",
+  );
+  await page.addInitScript(() => {
+    window.__pixelTest.data.desktopCapabilities = { platform: "windows" };
+    const builds = [
+      { version: "1.26.71.1", channel: "release", packageType: "GDK" },
+      { version: "1.21.120.20", channel: "preview", packageType: "UWP" },
+    ].map((build) => ({
+      ...build,
+      id: [build.packageType, build.channel, build.version].join(":"),
+    }));
+    const invoke = window.__TAURI_INTERNALS__.invoke;
+    window.__TAURI_INTERNALS__.invoke = async (command, args) => {
+      if (command === "request" && args.operation === "bedrock.catalog")
+        return { items: builds, warnings: [] };
+      if (command === "request" && args.operation === "bedrock.installed")
+        return {
+          items: [{ build: builds[0], name: null, favorite: false }],
+          wdapp: false,
+        };
+      return invoke(command, args);
+    };
+  });
+  await page.reload();
+  await nav("资源中心");
+  const bedrockTab = page.getByRole("tab", { name: "基岩版", exact: true });
+  await expect(bedrockTab).toBeInViewport({ ratio: 0.95 });
+  await bedrockTab.click();
+  const catalog = page.locator(".bedrock-catalog");
+  const cards = catalog.locator(".catalog-project-info");
+  await expect(cards).toHaveCount(2);
+  await catalog.getByRole("button", { name: "筛选", exact: true }).click();
+  await catalog.getByRole("checkbox", { name: "GDK 新版" }).check();
+  await catalog.getByRole("checkbox", { name: "已安装", exact: true }).check();
+  await expect(cards).toHaveCount(1);
+  await cards.click();
+  await expect(page.locator(".bedrock-local")).toContainText("1.26.71.1");
+  await expect(page.locator(".versions-directory-toolbar")).toHaveCount(0);
+  checks.push(
+    "Windows Bedrock tab stays visible at 375px, combines filters and opens the registered game without a Java directory toolbar",
   );
   expect(errors).toEqual([]);
   const result = { checks, layouts, errors };

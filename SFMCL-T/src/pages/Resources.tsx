@@ -28,6 +28,8 @@ import { PageTitle } from "../PageHeader";
 import { ProjectPage } from "./ProjectPage";
 import { MinecraftInstallPage } from "./MinecraftInstallPage";
 import { MinecraftInstall } from "./MinecraftInstall";
+import { BedrockInstallPage } from "./BedrockInstallPage";
+import { bedrockIcon, useBedrockCatalog } from "./bedrock";
 import { JavaDownloads } from "./JavaDownloads";
 import { CatalogView } from "./CatalogView";
 import { useCardListView } from "../useCardListView";
@@ -97,15 +99,24 @@ function ResourceCatalog() {
   const tab = route?.tab === "java" ? "minecraft" : (route?.tab ?? "minecraft");
   const datapackTarget = tab === "datapack" ? route?.datapackTarget : undefined;
   const isMinecraft = tab === "minecraft";
+  const windows = app.data.desktopCapabilities?.platform === "windows";
+  const bedrock = windows && isMinecraft && !!route?.bedrock;
   const [filters, setFilters] = useSessionState(
     "Resources.filters",
     initialFilters,
   );
   const [query, setQuery] = useSessionState("Resources.query", "");
-  const [minecraftQuery, setMinecraftQuery] = useSessionState(
+  const [javaQuery, setJavaQuery] = useSessionState(
     "Resources.minecraftQuery",
     "",
   );
+  const [bedrockQuery, setBedrockQuery] = useSessionState(
+    "Resources.bedrockQuery",
+    "",
+  );
+  const minecraftQuery = bedrock ? bedrockQuery : javaQuery;
+  const setMinecraftQuery = bedrock ? setBedrockQuery : setJavaQuery;
+  const catalog = useBedrockCatalog(bedrock, bedrockQuery);
   const [versionInput, setVersionInput] = useSessionState(
     "Resources.versionInput",
     "",
@@ -150,6 +161,7 @@ function ResourceCatalog() {
     app.navigate({
       page: "resources",
       tab,
+      ...(bedrock && { bedrock: true }),
       resource:
         datapackTarget && resource.kind === "project"
           ? { ...resource, gameVersion: datapackTarget.version.version }
@@ -157,7 +169,7 @@ function ResourceCatalog() {
       ...(datapackTarget && route ? { datapackTarget, returnTo: route } : {}),
     });
   };
-  const backToList = () => app.openResources(tab);
+  const backToList = () => app.navigate({ page: "resources", tab, bedrock });
   useLayoutEffect(() => {
     const page = root.current?.closest<HTMLElement>(".page");
     if (detail && page) page.scrollTop = 0;
@@ -188,7 +200,7 @@ function ResourceCatalog() {
     setFilters((current) => ({ ...current, ...change, offset: 0 }));
   const changeTab = (value: string) => {
     const next = value as ResourceTab;
-    app.openResources(next);
+    app.navigate({ page: "resources", tab: next, bedrock: route?.bedrock });
     if (next === tab) return;
     if (next !== "minecraft") {
       changeFilters({
@@ -312,7 +324,11 @@ function ResourceCatalog() {
           <SearchField
             label={isMinecraft ? "搜索可安装版本" : "搜索资源"}
             placeholder={
-              isMinecraft ? "搜索 Minecraft 版本…" : `搜索${kindLabel}…`
+              bedrock
+                ? "搜索基岩版版本…"
+                : isMinecraft
+                  ? "搜索 Minecraft 版本…"
+                  : `搜索${kindLabel}…`
             }
             value={isMinecraft ? minecraftQuery : query}
             onValueChange={(value) => {
@@ -342,11 +358,15 @@ function ResourceCatalog() {
         >
           {isMinecraft && <PixelFrame />}
           <ResourceImage
-            path={`/assets/DefaultGameIcon/${isMinecraft ? "Minecraft" : filters.source === "modrinth" ? "modrinth" : "curseForge"}.png`}
+            path={
+              bedrock
+                ? bedrockIcon
+                : `/assets/DefaultGameIcon/${isMinecraft ? "Minecraft" : filters.source === "modrinth" ? "modrinth" : "curseForge"}.png`
+            }
             alt=""
           />
           {isMinecraft ? (
-            <span>官方版本</span>
+            <span>{bedrock ? "基岩版" : "官方版本"}</span>
           ) : (
             <Select
               aria-label="资源来源"
@@ -399,6 +419,20 @@ function ResourceCatalog() {
         >
           {isMinecraft ? (
             <MinecraftInstall
+              bedrock={bedrock ? catalog : undefined}
+              onEditionChange={
+                windows
+                  ? (value) =>
+                      app.navigate({
+                        page: "resources",
+                        tab: "minecraft",
+                        bedrock: value,
+                      })
+                  : undefined
+              }
+              onBedrockSelect={(version) =>
+                openDetail({ kind: "bedrock", version })
+              }
               query={minecraftQuery}
               view={view}
               onViewChange={setView}
@@ -726,6 +760,14 @@ function ResourceCatalog() {
             </div>
           )}
         </div>
+        {bedrock && detail?.kind === "bedrock" && (
+          <BedrockInstallPage
+            key={detail.version.id}
+            version={detail.version}
+            catalog={catalog}
+            onBack={backToList}
+          />
+        )}
         {detail?.kind === "minecraft" && (
           <MinecraftInstallPage
             key={detail.version.id}
