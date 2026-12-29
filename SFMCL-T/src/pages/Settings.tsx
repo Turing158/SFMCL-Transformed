@@ -1,5 +1,5 @@
 import { useSessionState } from "../windowSession";
-import { Input, Select, Switch } from "../controls";
+import { Input, NumberInput, Select, Switch } from "../controls";
 import { useEffect, useLayoutEffect } from "react";
 import { FolderOpen } from "lucide-react";
 import { BackgroundSettings } from "../BackgroundSettings";
@@ -379,54 +379,32 @@ export function SettingsPage() {
                     <option value="bmclapi">镜像优先</option>
                   </Select>
                 </div>
-                <label className="field download-count-field">
-                  同时下载数
-                  <Input
-                    type="number"
+                <div className="field download-count-field">
+                  <label htmlFor="download-concurrency">同时下载数</label>
+                  <NumberInput
+                    id="download-concurrency"
+                    aria-label="同时下载数"
                     min={1}
                     max={32}
                     value={draft.downloadConcurrency}
-                    onChange={(e) =>
-                      change("downloadConcurrency", Number(e.target.value))
-                    }
-                    onBlur={() =>
-                      change(
-                        "downloadConcurrency",
-                        Math.min(
-                          32,
-                          Math.max(
-                            1,
-                            Math.round(draft.downloadConcurrency) || 1,
-                          ),
-                        ),
-                      )
+                    onValueChange={(value) =>
+                      change("downloadConcurrency", value)
                     }
                   />
-                </label>
-                <label className="field download-count-field">
-                  同时连接数
-                  <Input
-                    type="number"
+                </div>
+                <div className="field download-count-field">
+                  <label htmlFor="download-connection-limit">同时连接数</label>
+                  <NumberInput
+                    id="download-connection-limit"
+                    aria-label="同时连接数"
                     min={1}
-                    max={32}
+                    max={128}
                     value={draft.downloadConnectionLimit ?? 16}
-                    onChange={(e) =>
-                      change("downloadConnectionLimit", Number(e.target.value))
-                    }
-                    onBlur={() =>
-                      change(
-                        "downloadConnectionLimit",
-                        Math.min(
-                          32,
-                          Math.max(
-                            1,
-                            Math.round(draft.downloadConnectionLimit) || 1,
-                          ),
-                        ),
-                      )
+                    onValueChange={(value) =>
+                      change("downloadConnectionLimit", value)
                     }
                   />
-                </label>
+                </div>
                 <label className="field download-task-display">
                   侧栏下载任务
                   <Select

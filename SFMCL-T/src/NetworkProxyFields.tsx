@@ -1,5 +1,6 @@
 import { PixelFrame } from "./components";
-import { Input, Select } from "./controls";
+import { useId } from "react";
+import { Input, NumberInput, Select } from "./controls";
 import { networkProxyDefaults, networkProxyError } from "./networkProxy";
 import type { NetworkProxySettings } from "./types";
 
@@ -10,6 +11,7 @@ export function NetworkProxyFields({
   value: NetworkProxySettings | undefined;
   onChange: (value: NetworkProxySettings) => void;
 }) {
+  const portId = useId();
   const change = <K extends keyof NetworkProxySettings>(
     key: K,
     next: NetworkProxySettings[K],
@@ -71,17 +73,18 @@ export function NetworkProxyFields({
                 onChange={(event) => change("host", event.target.value)}
               />
             </label>
-            <label className="field">
-              代理端口
-              <Input
+            <div className="field">
+              <label htmlFor={portId}>代理端口</label>
+              <NumberInput
+                id={portId}
                 aria-label="代理端口"
-                type="number"
                 min={1}
                 max={65535}
-                value={Number.isNaN(value.port) ? "" : value.port}
-                onChange={(event) => change("port", event.target.valueAsNumber)}
+                clampOnBlur={false}
+                value={value.port}
+                onValueChange={(port) => change("port", port)}
               />
-            </label>
+            </div>
           </div>
           <div className="form-grid">
             <label className="field">

@@ -7,14 +7,10 @@ use std::{path::Path, process::Stdio, sync::Arc, time::Duration};
 
 const AGENT: &[u8] = include_bytes!("../../../../resources/offline-lan-agent.jar");
 
-pub(super) fn validate_version(version: &Value) -> Result<()> {
+pub(super) fn supports_version(version: &Value) -> bool {
     // Loader remapping can rename the inherited authentication method again.
-    // Do not present a successful offline mode for a loader we haven't verified.
-    ensure!(
-        version["mainClass"] == "net.minecraft.client.main.Main",
-        "离线局域网目前支持原版 Minecraft，此加载器尚未适配；请关闭该设置后启动"
-    );
-    Ok(())
+    version["mainClass"] == "net.minecraft.client.main.Main"
+        && super::versions::offline_lan_loader(version) == "Vanilla"
 }
 
 pub(super) async fn prepare(
@@ -24,7 +20,6 @@ pub(super) async fn prepare(
     java: &str,
     job: &Arc<Job>,
 ) -> Result<String> {
-    validate_version(version)?;
     let jar_id = version["jar"]
         .as_str()
         .or(version["id"].as_str())
@@ -121,17 +116,26 @@ mod tests {
     use std::io::Read;
 
     #[test]
-    fn unsupported_loaders_cannot_silently_start_with_offline_mode_enabled() {
-        assert!(validate_version(
-            &serde_json::json!({"mainClass":"net.minecraft.client.main.Main"})
-        )
-        .is_ok());
+    fn offline_lan_requires_a_vanilla_entry_point_and_compatible_libraries() {
+        let mut version = serde_json::json!({"mainClass":"net.minecraft.client.main.Main"});
+        assert!(supports_version(&version));
+        version["libraries"] = serde_json::json!([{"name":"optifine:OptiFine:1.21.4"}]);
+        assert!(supports_version(&version));
+        for library in [
+            "net.fabricmc:fabric-loader:0.16.9",
+            "net.minecraftforge:forge:1.21.4",
+            "net.neoforged:neoforge:21.4",
+            "org.quiltmc:quilt-loader:0.26.0",
+        ] {
+            version["libraries"] = serde_json::json!([{"name":library}]);
+            assert!(!supports_version(&version), "{library}");
+        }
         for main in [
             "net.fabricmc.loader.impl.launch.knot.KnotClient",
             "cpw.mods.bootstraplauncher.BootstrapLauncher",
             "net.minecraft.launchwrapper.Launch",
         ] {
-            assert!(validate_version(&serde_json::json!({"mainClass":main})).is_err());
+            assert!(!supports_version(&serde_json::json!({"mainClass":main})));
         }
     }
 

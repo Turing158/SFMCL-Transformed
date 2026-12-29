@@ -22,13 +22,19 @@ import type {
   TextareaHTMLAttributes,
 } from "react";
 
-export function PixelIcon({ name }: { name: "check" | "chevron" | "close" }) {
+export function PixelIcon({
+  name,
+}: {
+  name: "check" | "chevron" | "close" | "minus" | "plus";
+}) {
   const paths = {
     check:
       "M1 6H3V8H5V10H7V8H9V6H11V4H13V2H15V5H13V7H11V9H9V11H7V13H5V11H3V9H1Z",
     chevron: "M3 6h4v3h6V6h4v5h-4v3H7v-3H3z",
     close:
       "M3 3h3v3h3v3h2V6h3V3h3v3h-3v3h-3v2h3v3h3v3h-3v-3h-3v-3H9v3H6v3H3v-3h3v-3h3V9H6V6H3z",
+    minus: "M4 9h12v2H4z",
+    plus: "M9 4h2v5h5v2h-5v5H9v-5H4V9h5z",
   };
   return (
     <svg
@@ -60,6 +66,106 @@ export const Input = forwardRef<
       ref={ref}
       className={`pixel-input pixel-surface ${className}`}
     />
+  );
+});
+
+export const NumberInput = forwardRef<
+  HTMLInputElement,
+  Omit<
+    InputHTMLAttributes<HTMLInputElement>,
+    "type" | "value" | "defaultValue" | "onChange" | "min" | "max" | "step"
+  > & {
+    value: number | "";
+    min: number;
+    max: number;
+    step?: number;
+    emptyValue?: number;
+    clampOnBlur?: boolean;
+    decrementLabel?: string;
+    incrementLabel?: string;
+    onValueChange: (value: number) => void;
+    "aria-label": string;
+  }
+>(function NumberInput(
+  {
+    className = "",
+    value,
+    min,
+    max,
+    step = 1,
+    emptyValue,
+    clampOnBlur = true,
+    decrementLabel,
+    incrementLabel,
+    disabled,
+    readOnly,
+    children,
+    onValueChange,
+    onBlur,
+    "aria-label": label,
+    ...props
+  },
+  ref,
+) {
+  const hasValue = typeof value === "number" && Number.isFinite(value);
+  const current = hasValue ? value : (emptyValue ?? min);
+  const blocked = disabled || readOnly;
+  const clamp = (next: number) =>
+    Math.min(
+      max,
+      Math.max(min, Number.isFinite(next) ? next : (emptyValue ?? min)),
+    );
+  const adjust = (amount: number) =>
+    onValueChange(
+      clamp((hasValue ? value : (emptyValue ?? min - amount)) + amount),
+    );
+  return (
+    <span
+      className={`pixel-number-input pixel-surface ${className}`}
+      data-disabled={blocked || undefined}
+    >
+      <button
+        type="button"
+        className="pixel-number-step"
+        aria-label={decrementLabel ?? `减少${label}`}
+        aria-controls={props.id}
+        disabled={blocked || current <= min}
+        onClick={() => adjust(-step)}
+      >
+        <PixelIcon name="minus" />
+      </button>
+      {children ?? (
+        <input
+          {...props}
+          ref={ref}
+          type="number"
+          inputMode="numeric"
+          aria-label={label}
+          min={min}
+          max={max}
+          step={step}
+          value={hasValue ? value : ""}
+          disabled={disabled}
+          readOnly={readOnly}
+          onChange={(event) => onValueChange(event.target.valueAsNumber)}
+          onBlur={(event) => {
+            if (clampOnBlur)
+              onValueChange(clamp(Math.round(event.currentTarget.valueAsNumber)));
+            onBlur?.(event);
+          }}
+        />
+      )}
+      <button
+        type="button"
+        className="pixel-number-step"
+        aria-label={incrementLabel ?? `增加${label}`}
+        aria-controls={props.id}
+        disabled={blocked || current >= max}
+        onClick={() => adjust(step)}
+      >
+        <PixelIcon name="plus" />
+      </button>
+    </span>
   );
 });
 

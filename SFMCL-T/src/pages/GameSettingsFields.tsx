@@ -1,4 +1,4 @@
-import { Input, Select, Slider, Switch, Textarea } from "../controls";
+import { Input, NumberInput, Select, Slider, Switch, Textarea } from "../controls";
 import { useEffect, useId, useState, type ReactNode } from "react";
 import { ChevronDown, FolderOpen, RefreshCw } from "lucide-react";
 import { useApp } from "../store";
@@ -128,6 +128,7 @@ function CommandFields({
   windows: boolean;
   powershellAvailable: boolean;
 }) {
+  const timeoutId = useId();
   const change = <K extends keyof CommandSettings>(
     key: K,
     value: CommandSettings[K],
@@ -172,19 +173,18 @@ function CommandFields({
             )}
           </Select>
         </label>
-        <label className="field">
-          超时时间（秒）
-          <Input
+        <div className="field">
+          <label htmlFor={timeoutId}>超时时间（秒）</label>
+          <NumberInput
+            id={timeoutId}
             aria-label={`${title}超时时间`}
-            type="number"
             min={1}
             max={3600}
+            clampOnBlur={false}
             value={config.timeoutSeconds}
-            onChange={(event) =>
-              change("timeoutSeconds", event.target.valueAsNumber)
-            }
+            onValueChange={(value) => change("timeoutSeconds", value)}
           />
-        </label>
+        </div>
       </div>
       <label className="field">
         命令内容
@@ -273,6 +273,7 @@ export function GameSettingsFields({
   version?: Version;
 }) {
   const app = useApp();
+  const fieldId = useId();
   const [monitors, setMonitors] = useState<MonitorOptions>({
     supported: true,
     monitors: [],
@@ -543,18 +544,18 @@ export function GameSettingsFields({
                 className={refreshingMemory ? "spin" : undefined}
               />
             </Button>
-            <label className="number-unit">
-              <Input
-                type="number"
+            <div className="number-unit">
+              <NumberInput
                 aria-label="内存 MB"
                 min={memoryMin}
                 max={memoryMax}
                 value={draft.memoryMb}
                 disabled={memoryDisabled}
-                onChange={(e) =>
+                clampOnBlur={false}
+                onValueChange={(value) =>
                   change(
                     "memoryMb",
-                    Math.min(memoryMax, e.target.valueAsNumber || 0),
+                    Math.min(memoryMax, value || 0),
                   )
                 }
                 onBlur={() => {
@@ -562,7 +563,7 @@ export function GameSettingsFields({
                 }}
               />
               <span>MB</span>
-            </label>
+            </div>
           </div>
           <div className="memory-range-limits" aria-hidden="true">
             <span>{memoryMin} MB</span>
@@ -582,44 +583,28 @@ export function GameSettingsFields({
       </SettingsCard>
       <SettingsCard group="window" title="游戏窗口" {...cardProps}>
         <div className="window-size-row">
-          <label className="field">
-            宽度
-            <Input
-              type="number"
+          <div className="field">
+            <label htmlFor={`${fieldId}-width`}>宽度</label>
+            <NumberInput
+              id={`${fieldId}-width`}
+              aria-label="宽度"
               min={320}
               max={16384}
               value={draft.width}
-              onChange={(e) => change("width", Number(e.target.value))}
-              onBlur={() =>
-                change(
-                  "width",
-                  Math.min(
-                    16384,
-                    Math.max(320, Math.round(draft.width) || 320),
-                  ),
-                )
-              }
+              onValueChange={(value) => change("width", value)}
             />
-          </label>
-          <label className="field">
-            高度
-            <Input
-              type="number"
+          </div>
+          <div className="field">
+            <label htmlFor={`${fieldId}-height`}>高度</label>
+            <NumberInput
+              id={`${fieldId}-height`}
+              aria-label="高度"
               min={240}
               max={16384}
               value={draft.height}
-              onChange={(e) => change("height", Number(e.target.value))}
-              onBlur={() =>
-                change(
-                  "height",
-                  Math.min(
-                    16384,
-                    Math.max(240, Math.round(draft.height) || 240),
-                  ),
-                )
-              }
+              onValueChange={(value) => change("height", value)}
             />
-          </label>
+          </div>
           <div className="field window-fullscreen">
             全屏启动
             <Switch
@@ -683,30 +668,34 @@ export function GameSettingsFields({
         </div>
         {draft.windowMode === "custom" && (
           <div className="form-grid">
-            <label className="field">
-              横向位置（像素）
-              <Input
+            <div className="field">
+              <label htmlFor={`${fieldId}-x`}>横向位置（像素）</label>
+              <NumberInput
+                id={`${fieldId}-x`}
                 aria-label="窗口横向位置"
-                type="number"
                 min={-131072}
                 max={131072}
+                emptyValue={0}
+                clampOnBlur={false}
                 disabled={draft.fullscreen || !monitors.supported}
                 value={draft.windowX}
-                onChange={(e) => change("windowX", e.target.valueAsNumber)}
+                onValueChange={(value) => change("windowX", value)}
               />
-            </label>
-            <label className="field">
-              纵向位置（像素）
-              <Input
+            </div>
+            <div className="field">
+              <label htmlFor={`${fieldId}-y`}>纵向位置（像素）</label>
+              <NumberInput
+                id={`${fieldId}-y`}
                 aria-label="窗口纵向位置"
-                type="number"
                 min={-131072}
                 max={131072}
+                emptyValue={0}
+                clampOnBlur={false}
                 disabled={draft.fullscreen || !monitors.supported}
                 value={draft.windowY}
-                onChange={(e) => change("windowY", e.target.valueAsNumber)}
+                onValueChange={(value) => change("windowY", value)}
               />
-            </label>
+            </div>
           </div>
         )}
         {monitorError && (
@@ -826,22 +815,24 @@ export function GameSettingsFields({
                   }}
                 />
               </label>
-              <label className="field">
-                服务器端口
-                <Input
+              <div className="field">
+                <label htmlFor={`${fieldId}-server-port`}>服务器端口</label>
+                <NumberInput
+                  id={`${fieldId}-server-port`}
                   aria-label="服务器端口"
-                  type="number"
                   min={1}
                   max={65535}
+                  emptyValue={25565}
+                  clampOnBlur={false}
                   value={draft.serverPort === 25565 ? "" : draft.serverPort}
-                  onChange={(e) =>
+                  onValueChange={(value) =>
                     change(
                       "serverPort",
-                      e.target.value === "" ? 25565 : e.target.valueAsNumber,
+                      Number.isNaN(value) ? 25565 : value,
                     )
                   }
                 />
-              </label>
+              </div>
             </div>
             {draft.serverHost.trim() && !validServerHost(draft.serverHost) && (
               <p className="inline-error">

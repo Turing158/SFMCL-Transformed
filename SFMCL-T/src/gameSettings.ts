@@ -176,7 +176,7 @@ export function prepareSettings(draft: Settings, saved: Settings): Settings {
     downloadConcurrency: validInteger(draft.downloadConcurrency, 1, 32)
       ? draft.downloadConcurrency
       : saved.downloadConcurrency,
-    downloadConnectionLimit: validInteger(draft.downloadConnectionLimit, 1, 32)
+    downloadConnectionLimit: validInteger(draft.downloadConnectionLimit, 1, 128)
       ? draft.downloadConnectionLimit
       : saved.downloadConnectionLimit,
     downloadCacheDir: absoluteSettingsPath(draft.downloadCacheDir)

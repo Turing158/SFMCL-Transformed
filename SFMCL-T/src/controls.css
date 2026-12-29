@@ -62,7 +62,8 @@
 input.pixel-input,
 textarea.pixel-input,
 .pixel-select-trigger,
-.pixel-search {
+.pixel-search,
+.pixel-number-input {
   --pixel-frame: none;
   --pixel-background: var(--pixel-field-background);
   --pixel-background-size: var(--pixel-field-background-size);
@@ -87,13 +88,15 @@ textarea.pixel-input,
 }
 input.pixel-input:hover:not(:disabled),
 textarea.pixel-input:hover:not(:disabled),
-.pixel-select-trigger:hover:not(:disabled) {
+.pixel-select-trigger:hover:not(:disabled),
+.pixel-number-input:hover:not([data-disabled="true"]):not(:has(> input:disabled)) {
   --pixel-field-border: var(--px-frame-active-color);
 }
 input.pixel-input:focus,
 textarea.pixel-input:focus,
 .pixel-select-trigger:focus-visible,
-.pixel-select-trigger[aria-expanded="true"] {
+.pixel-select-trigger[aria-expanded="true"],
+.pixel-number-input:focus-within {
   --pixel-field-border: var(--px-frame-active-color);
   --pixel-surface: var(--soft);
   outline: 2px solid transparent;
@@ -114,14 +117,63 @@ textarea.pixel-input:disabled {
   opacity: 0.48;
   cursor: not-allowed;
 }
-input.pixel-input[type="number"] {
+input.pixel-input[type="number"],
+.pixel-number-input > input {
   appearance: textfield;
   -moz-appearance: textfield;
 }
 input.pixel-input::-webkit-inner-spin-button,
-input.pixel-input::-webkit-outer-spin-button {
+input.pixel-input::-webkit-outer-spin-button,
+.pixel-number-input > input::-webkit-inner-spin-button,
+.pixel-number-input > input::-webkit-outer-spin-button {
   appearance: none;
   margin: 0;
+}
+.pixel-number-input {
+  display: grid;
+  grid-template-columns: 24px minmax(0, 1fr) 24px;
+  min-width: 0;
+  min-height: 44px;
+  border: 2px solid transparent;
+  color: var(--ink);
+  font-size: 12px;
+  line-height: 20px;
+}
+.pixel-number-input > input {
+  width: 100%;
+  min-width: 0;
+  min-height: 0;
+  padding: 10px 0;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+  outline: none;
+}
+.pixel-number-input:has(input:user-invalid, input[aria-invalid="true"]) {
+  --pixel-field-border: var(--px-frame-error-color);
+}
+.pixel-number-step {
+  display: grid;
+  place-items: center;
+  min-width: 0;
+  padding: 0;
+  color: var(--muted);
+}
+.pixel-number-step:is(:hover, :focus-visible):not(:disabled) {
+  color: var(--accent);
+}
+.pixel-number-step:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -5px;
+}
+.pixel-number-input[data-disabled="true"],
+.pixel-number-input:has(> input:disabled) {
+  opacity: 0.48;
+}
+.pixel-number-input > input:disabled {
+  cursor: not-allowed;
 }
 textarea.pixel-textarea {
   min-height: 102px;

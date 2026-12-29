@@ -2106,7 +2106,7 @@ button.resource-row:hover {
   font-size: 11px;
   color: var(--muted);
 }
-.number-unit input {
+.number-unit > .pixel-number-input {
   width: 95px;
   font-size: 12px;
 }

@@ -97,7 +97,8 @@ impl Installer {
             game_version: id.clone(),
             directory: settings.active_dir.clone(),
             player_name: player.name.clone(),
-            offline_lan: settings.offline_lan,
+            // The resolved version determines whether the agent can run.
+            offline_lan: false,
             running: false,
         });
         let installer = self.clone();
@@ -137,15 +138,16 @@ impl Installer {
         root: &std::path::Path,
         id: &str,
         player: LaunchIdentity,
-        settings: crate::config::Settings,
+        mut settings: crate::config::Settings,
         job: Arc<Job>,
         options: LaunchOptions,
     ) -> Result<()> {
         job.step(0, "解析版本与兼容 Java");
         let version = versions::resolve(root, id)?;
         let directory = versions::game_directory(root, id, settings.isolation)?;
-        if settings.offline_lan {
-            super::offline_lan::validate_version(&version)?;
+        if settings.offline_lan && !super::offline_lan::supports_version(&version) {
+            settings.offline_lan = false;
+            job.log("当前加载器暂不支持离线局域网，本次启动已自动关闭".into());
         }
         job.set_launch_context(LaunchContext {
             direct_root: root == std::path::Path::new(&settings.active_dir),
@@ -306,6 +308,7 @@ mod tests {
             .update(|settings| {
                 settings.active_dir = temp.path().join("game").to_string_lossy().into_owned();
                 settings.isolation = true;
+                settings.offline_lan = true;
                 settings.game_dirs = vec![GameDirectory {
                     direct_root: false,
                     name: "test".into(),
@@ -318,7 +321,7 @@ mod tests {
         std::fs::create_dir_all(version.join("mods")).unwrap();
         std::fs::write(
             version.join("test.json"),
-            br#"{"id":"test","libraries":[{"name":"net.fabricmc:fabric-loader:0.16.9"}]}"#,
+            br#"{"id":"test","mainClass":"net.fabricmc.loader.impl.launch.knot.KnotClient","libraries":[{"name":"net.fabricmc:fabric-loader:0.16.9"}]}"#,
         )
         .unwrap();
         let mut archive = zip::ZipWriter::new(
@@ -375,6 +378,8 @@ mod tests {
         assert_eq!(job.status, Status::Failed);
         assert_eq!(job.current_step, 0);
         assert!(job.error.unwrap().contains("ui.jar 需要 missing_library"));
+        assert!(!job.launch.unwrap().offline_lan);
+        assert!(installer.settings.get().offline_lan);
         assert!(installer.downloads.snapshots().await.is_empty());
         assert!(crate::resources::install::mod_edit_guard(&version, &installer.jobs).is_ok());
     }

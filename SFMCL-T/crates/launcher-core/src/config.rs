@@ -291,8 +291,8 @@ impl Settings {
         if !(1..=32).contains(&self.download_concurrency) {
             bail!("下载并发必须在 1–32 之间");
         }
-        if !(1..=32).contains(&self.download_connection_limit) {
-            bail!("同时连接数必须在 1–32 之间");
+        if !(1..=128).contains(&self.download_connection_limit) {
+            bail!("同时连接数必须在 1–128 之间");
         }
         if !self.download_cache_dir.is_empty() && !Path::new(&self.download_cache_dir).is_absolute()
         {
@@ -644,18 +644,18 @@ mod tests {
         assert_eq!(settings.download_connection_limit, 16);
         let directory = tempfile::tempdir().unwrap();
         let store = ConfigStore::open(directory.path()).unwrap();
-        for limit in [1, 2, 4, 8, 10, 16, 32] {
+        for limit in [1, 2, 4, 8, 10, 16, 32, 33, 64, 127, 128] {
             settings.download_connection_limit = limit;
             store.save(settings.clone()).unwrap();
             let loaded = ConfigStore::open(directory.path()).unwrap().get();
             assert_eq!(loaded.download_connection_limit, limit);
             assert_eq!(loaded.download_concurrency, 2);
         }
-        for limit in [0, 33] {
+        for limit in [0, 129] {
             settings.download_connection_limit = limit;
             assert!(store.save(settings.clone()).is_err());
         }
-        assert_eq!(store.get().download_connection_limit, 32);
+        assert_eq!(store.get().download_connection_limit, 128);
     }
     #[test]
     fn fresh_settings_use_the_package_default_game_directory() {

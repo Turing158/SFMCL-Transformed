@@ -9,14 +9,13 @@ import type { PointerEvent as ReactPointerEvent, WheelEvent } from "react";
 import {
   ExternalLink,
   FolderOpen,
-  Minus,
-  Plus,
   RotateCcw,
   X,
   ChevronLeft,
   ChevronRight,
 } from "lucide-react";
 import { Button, PixelFrame } from "../components";
+import { NumberInput } from "../controls";
 import { api } from "../api";
 import { openLocalResource } from "../localResources";
 import { useApp } from "../store";
@@ -120,11 +119,6 @@ export function ScreenshotViewer({
   }, [next, requestClose, navigate, previous]);
 
   const resetView = () => setView({ scale: 1, x: 0, y: 0 });
-  const adjustScale = (amount: number) =>
-    setView((current) => ({
-      ...current,
-      scale: clampScale(current.scale + amount),
-    }));
   const zoomLabel = `${Math.round(view.scale * 100)}%`;
   const nameText = useScreenshotTextTransition<HTMLSpanElement>(
     item.name,
@@ -326,50 +320,51 @@ export function ScreenshotViewer({
           </strong>
         </div>
         <div className="screenshot-viewer-controls">
-          <Button
-            aria-label="缩小预览"
-            data-tooltip="缩小"
-            onClick={() => adjustScale(-0.25)}
-            disabled={view.scale <= minScale}
+          <NumberInput
+            className="screenshot-viewer-zoom-control"
+            aria-label="预览缩放百分比"
+            decrementLabel="缩小预览"
+            incrementLabel="放大预览"
+            min={minScale * 100}
+            max={maxScale * 100}
+            step={25}
+            value={view.scale * 100}
+            onValueChange={(percentage) =>
+              setView((current) => ({
+                ...current,
+                scale: clampScale(percentage / 100),
+              }))
+            }
           >
-            <Minus size={16} aria-hidden="true" />
-          </Button>
-          <span
-            ref={zoomText.host}
-            className="screenshot-viewer-zoom screenshot-viewer-text"
-          >
-            <input
-              ref={zoomText.current}
-              className="screenshot-viewer-text-current"
-              type="text"
-              inputMode="decimal"
-              aria-label="预览缩放百分比"
-              value={zoomDraft ?? zoomLabel}
-              onFocus={(event) => {
-                cancelZoomEdit.current = false;
-                setZoomDraft(zoomLabel);
-                event.currentTarget.select();
-              }}
-              onChange={(event) => setZoomDraft(event.currentTarget.value)}
-              onBlur={(event) => applyZoom(event.currentTarget.value)}
-              onKeyDown={(event) => {
-                event.stopPropagation();
-                if (event.key === "Enter" || event.key === "Escape") {
-                  event.preventDefault();
-                  cancelZoomEdit.current = event.key === "Escape";
-                  event.currentTarget.blur();
-                }
-              }}
-            />
-          </span>
-          <Button
-            aria-label="放大预览"
-            data-tooltip="放大"
-            onClick={() => adjustScale(0.25)}
-            disabled={view.scale >= maxScale}
-          >
-            <Plus size={16} aria-hidden="true" />
-          </Button>
+            <span
+              ref={zoomText.host}
+              className="screenshot-viewer-zoom screenshot-viewer-text"
+            >
+              <input
+                ref={zoomText.current}
+                className="screenshot-viewer-text-current"
+                type="text"
+                inputMode="decimal"
+                aria-label="预览缩放百分比"
+                value={zoomDraft ?? zoomLabel}
+                onFocus={(event) => {
+                  cancelZoomEdit.current = false;
+                  setZoomDraft(zoomLabel);
+                  event.currentTarget.select();
+                }}
+                onChange={(event) => setZoomDraft(event.currentTarget.value)}
+                onBlur={(event) => applyZoom(event.currentTarget.value)}
+                onKeyDown={(event) => {
+                  event.stopPropagation();
+                  if (event.key === "Enter" || event.key === "Escape") {
+                    event.preventDefault();
+                    cancelZoomEdit.current = event.key === "Escape";
+                    event.currentTarget.blur();
+                  }
+                }}
+              />
+            </span>
+          </NumberInput>
           <Button
             aria-label="重置预览"
             data-tooltip="重置预览"

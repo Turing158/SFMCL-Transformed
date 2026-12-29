@@ -27,7 +27,7 @@ import {
   TabList,
   TabPanel,
 } from "../components";
-import { Input, Select, Textarea } from "../controls";
+import { Input, NumberInput, Select, Textarea } from "../controls";
 import { PageHeader } from "../PageHeader";
 import { PageTabList } from "../PageTabList";
 import { api, confirmAction, desktop, pick } from "../api";
@@ -698,17 +698,20 @@ export function Multiplayer() {
                         <div className="multiplayer-field">
                           <label htmlFor={`${id}-port`}>游戏端口</label>
                           <div className="multiplayer-port-row">
-                            <Input
+                            <NumberInput
                               id={`${id}-port`}
+                              aria-label="游戏端口"
                               required
-                              value={mp.port}
-                              onChange={(event) =>
-                                mp.changePort(event.target.value)
+                              min={1}
+                              max={65535}
+                              clampOnBlur={false}
+                              value={mp.port === "" ? "" : Number(mp.port)}
+                              onValueChange={(value) =>
+                                mp.changePort(
+                                  Number.isNaN(value) ? "" : String(value),
+                                )
                               }
                               disabled={preparing || mp.portAction === "check"}
-                              pattern="[0-9]{1,5}"
-                              inputMode="numeric"
-                              maxLength={5}
                               placeholder="游戏中显示的端口"
                               autoComplete="off"
                             />

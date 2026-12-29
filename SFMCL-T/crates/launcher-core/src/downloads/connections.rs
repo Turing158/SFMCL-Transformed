@@ -23,7 +23,7 @@ impl Connections {
     pub fn new(limit: usize) -> Arc<Self> {
         Arc::new(Self {
             state: Mutex::new(State {
-                limit: limit.clamp(1, 32),
+                limit: limit.clamp(1, 128),
                 active: 0,
                 groups: HashMap::new(),
                 served: HashMap::new(),
@@ -35,7 +35,7 @@ impl Connections {
         })
     }
     pub fn set_limit(&self, limit: usize) {
-        self.state.lock().unwrap_or_else(|e| e.into_inner()).limit = limit.clamp(1, 32);
+        self.state.lock().unwrap_or_else(|e| e.into_inner()).limit = limit.clamp(1, 128);
         self.changed.notify_waiters();
     }
     pub async fn acquire(self: &Arc<Self>, group: &str) -> Permit {

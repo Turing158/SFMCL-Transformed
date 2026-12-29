@@ -80,7 +80,7 @@ pub fn loader(version: &Value) -> &'static str {
     }
 }
 
-fn offline_lan_loader(version: &Value) -> &'static str {
+pub(super) fn offline_lan_loader(version: &Value) -> &'static str {
     match loader(version) {
         "OptiFine" => "Vanilla",
         other => other,

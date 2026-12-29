@@ -123,13 +123,13 @@ try {
       async () => (await invoke("bootstrap")).settings.downloadConnectionLimit,
     )
     .toBe(1);
-  await limit.fill("33");
+  await limit.fill("129");
   await limit.blur();
   await expect
     .poll(
       async () => (await invoke("bootstrap")).settings.downloadConnectionLimit,
     )
-    .toBe(32);
+    .toBe(128);
   await limit.fill("2");
   await limit.blur();
   await expect
@@ -142,7 +142,7 @@ try {
     fullPage: true,
   });
   checks.push(
-    "Native default, independent file/connection controls, auto-save and 1..32 bounds",
+    "Native default, independent file/connection controls, auto-save and 1..128 connection bounds",
   );
   const id = await begin("valid", "原生分片验证", "native-valid.bin");
   await page.locator(".sidebar-task").click();
