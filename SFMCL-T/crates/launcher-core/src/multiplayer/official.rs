@@ -150,8 +150,8 @@ impl RoomApi {
         let urls = crate::vault::playtogether_api_urls()?;
         Ok(Self {
             client: Client::builder()
-                .connect_timeout(Duration::from_secs(3))
-                .timeout(Duration::from_secs(8))
+                .connect_timeout(Duration::from_secs(8))
+                .timeout(Duration::from_secs(15))
                 .redirect(reqwest::redirect::Policy::none())
                 .build()?,
             endpoints: configured_endpoints(&ENDPOINTS, urls),

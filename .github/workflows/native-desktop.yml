@@ -80,6 +80,8 @@ jobs:
         id: build_native
         env:
           SFMCL_T_LITTLESKIN_CLIENT_ID: ${{ vars.SFMCL_T_LITTLESKIN_CLIENT_ID }}
+          SFMCL_T_PLAYTOGETHER_CONFIG: ${{ secrets.SFMCL_T_PLAYTOGETHER_CONFIG }}
+          SFMCL_T_BUNDLED_CURSEFORGE_API_KEY: ${{ secrets.SFMCL_T_BUNDLED_CURSEFORGE_API_KEY }}
         working-directory: SFMCL-T
         run: npm run package -- --arch "${{ matrix.arch }}"
       - name: Verify package layout and architecture

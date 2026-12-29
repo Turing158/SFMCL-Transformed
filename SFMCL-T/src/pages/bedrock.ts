@@ -13,6 +13,7 @@ export const channels = {
 export const packages = { GDK: "GDK 新版", UWP: "UWP 旧版" };
 export const installStates = { installed: "已安装", missing: "未安装" };
 export const bedrockIcon = "/assets/element/bedrock.png";
+export const gdkJobTitle = "安装 Microsoft GDK 核心工具包";
 export const pageSize = 20;
 export const emptyFilters = {
   channels: [] as string[],
@@ -24,9 +25,15 @@ export type Filters = typeof emptyFilters;
 export interface Installation {
   build: BedrockBuild;
   name: string | null;
-  favorite: boolean;
+  managed: boolean;
+  icon: string | null;
+  deploymentWarning?: string | null;
 }
-type Scan = { items: Installation[]; wdapp: boolean };
+type Scan = {
+  items: Installation[];
+  wdapp: boolean;
+  developerMode: boolean | null;
+};
 type Catalog = { items: BedrockBuild[]; warnings: string[] };
 
 export function series(version: string) {
@@ -61,11 +68,12 @@ export function useBedrockInstalled(enabled: boolean) {
   const [scan, setScan] = useState<Scan>();
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
-  const completed = useTaskSelector(
+  const lastDeployment = useTaskSelector(
     ({ jobs }) =>
       jobs.find(
         (job) =>
-          job.title.startsWith("安装基岩版 ") && job.status === "completed",
+          (job.title.startsWith("安装基岩版 ") || job.title === gdkJobTitle) &&
+          (job.status === "completed" || job.status === "failed"),
       )?.id,
   );
   const refresh = () => setRevision((value) => value + 1);
@@ -92,7 +100,7 @@ export function useBedrockInstalled(enabled: boolean) {
       current = false;
       window.removeEventListener("focus", refresh);
     };
-  }, [active, enabled, revision, completed]);
+  }, [active, enabled, revision, lastDeployment]);
   return { scan, loading, error, refresh };
 }
 

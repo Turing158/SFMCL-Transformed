@@ -28,6 +28,8 @@ import { PageTitle } from "../PageHeader";
 import { ProjectPage } from "./ProjectPage";
 import { MinecraftInstallPage } from "./MinecraftInstallPage";
 import { MinecraftInstall } from "./MinecraftInstall";
+import { BedrockCatalog } from "./BedrockCatalog";
+import { BedrockTestingBanner } from "./BedrockTestingBanner";
 import { BedrockInstallPage } from "./BedrockInstallPage";
 import { bedrockIcon, useBedrockCatalog } from "./bedrock";
 import { JavaDownloads } from "./JavaDownloads";
@@ -140,8 +142,24 @@ function ResourceCatalog() {
   const [retry, setRetry] = useState(0);
   const detail =
     app.route.page === "resources" ? app.route.resource : undefined;
+  const activeTab = bedrock ? "bedrock" : tab;
+  const tabs = [
+    { value: "minecraft", label: "Minecraft", icon: <Gamepad2 size={17} /> },
+    ...kinds.map(({ id, label, icon: Icon }) => ({
+      value: id,
+      label,
+      icon: <Icon size={17} />,
+    })),
+  ];
+  if (windows) {
+    tabs.push({
+      value: "bedrock",
+      label: "Minecraft 基岩版",
+      icon: <Gamepad2 size={17} />,
+    });
+  }
   const catalogContent = useTabContentTransition(
-    ["minecraft", ...kinds.map((kind) => kind.id)].indexOf(tab),
+    tabs.findIndex((item) => item.value === activeTab),
     !detail,
   );
   const root = useRef<HTMLElement>(null);
@@ -199,8 +217,8 @@ function ResourceCatalog() {
   const changeFilters = (change: Partial<typeof filters>) =>
     setFilters((current) => ({ ...current, ...change, offset: 0 }));
   const changeTab = (value: string) => {
-    const next = value as ResourceTab;
-    app.navigate({ page: "resources", tab: next, bedrock: route?.bedrock });
+    const next = value === "bedrock" ? "minecraft" : (value as ResourceTab);
+    app.navigate({ page: "resources", tab: next, bedrock: value === "bedrock" });
     if (next === tab) return;
     if (next !== "minecraft") {
       changeFilters({
@@ -391,25 +409,15 @@ function ResourceCatalog() {
           id="resource-center"
           label="资源中心分类"
           className="resource-center-tabs"
-          value={tab}
+          overlayScrollbar
+          value={activeTab}
           onValueChange={changeTab}
-          items={[
-            {
-              value: "minecraft",
-              label: "Minecraft",
-              icon: <Gamepad2 size={17} />,
-            },
-            ...kinds.map(({ id, label, icon: Icon }) => ({
-              value: id,
-              label,
-              icon: <Icon size={17} />,
-            })),
-          ]}
+          items={tabs}
         />
       </div>
       <TabPanel
         id="resource-center"
-        value={tab}
+        value={activeTab}
         className="resource-center-content"
       >
         <div
@@ -417,22 +425,17 @@ function ResourceCatalog() {
           className="resource-catalog"
           hidden={!!detail}
         >
-          {isMinecraft ? (
+          {bedrock && <BedrockTestingBanner />}
+          {bedrock ? (
+            <BedrockCatalog
+              catalog={catalog}
+              view={view}
+              onViewChange={setView}
+              query={bedrockQuery}
+              onSelect={(version) => openDetail({ kind: "bedrock", version })}
+            />
+          ) : isMinecraft ? (
             <MinecraftInstall
-              bedrock={bedrock ? catalog : undefined}
-              onEditionChange={
-                windows
-                  ? (value) =>
-                      app.navigate({
-                        page: "resources",
-                        tab: "minecraft",
-                        bedrock: value,
-                      })
-                  : undefined
-              }
-              onBedrockSelect={(version) =>
-                openDetail({ kind: "bedrock", version })
-              }
               query={minecraftQuery}
               view={view}
               onViewChange={setView}
@@ -765,7 +768,6 @@ function ResourceCatalog() {
             key={detail.version.id}
             version={detail.version}
             catalog={catalog}
-            onBack={backToList}
           />
         )}
         {detail?.kind === "minecraft" && (

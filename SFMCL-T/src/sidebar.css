@@ -285,49 +285,14 @@
   width: 0;
 }
 .sidebar-favorites-scrollbar {
-  position: absolute;
-  z-index: 2;
+  --overlay-thumb-color: var(--sidebar-tip);
   top: 0;
   bottom: 0;
   right: calc(-1 * var(--rail-inset));
   width: var(--favorite-scrollbar-width);
-  opacity: 0;
-  outline-offset: -1px;
-  touch-action: none;
-  user-select: none;
-  transition: opacity calc(220ms * var(--interface-motion-scale, 1)) ease;
-}
-.sidebar-favorites-viewport:hover > .sidebar-favorites-scrollbar,
-.sidebar-favorites-scrollbar:is(
-  :hover,
-  :focus-visible,
-  [data-scrolling],
-  [data-dragging]
-) {
-  opacity: 1;
-}
-.sidebar-favorites-scrollbar:not([data-scrollable]) {
-  opacity: 0;
-  pointer-events: none;
 }
 .sidebar-favorites-scrollbar-thumb {
-  position: absolute;
-  top: 0;
-  left: 0;
   width: 100%;
-  border: 1px solid transparent;
-  border-radius: 2px;
-  background: color-mix(in srgb, var(--sidebar-tip) 40%, transparent);
-  background-clip: padding-box;
-  transition: background-color calc(180ms * var(--interface-motion-scale, 1))
-    ease;
-}
-.sidebar-favorites-scrollbar:is(:hover, :focus-visible)
-  .sidebar-favorites-scrollbar-thumb {
-  background-color: color-mix(in srgb, var(--sidebar-tip) 65%, transparent);
-}
-.sidebar-favorites-scrollbar[data-dragging] .sidebar-favorites-scrollbar-thumb {
-  background-color: color-mix(in srgb, var(--sidebar-tip) 85%, transparent);
 }
 .sidebar-favorites > li {
   flex: 0 0 auto;

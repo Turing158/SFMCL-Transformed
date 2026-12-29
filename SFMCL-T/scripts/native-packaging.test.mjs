@@ -35,7 +35,11 @@ function fixture(t, [platform, arch, triple, suffixes]) {
     await buildNative(selected, project, release, (file, args, settings) => {
       calls.push(file);
       assert.equal(settings.cwd, project);
-      if (file === 'npm') return assert.deepEqual(args, ['ci']);
+      if (file === 'npm') {
+        assert.ok(!('SFMCL_T_BUNDLED_CURSEFORGE_API_KEY' in settings.env));
+        assert.ok(!('SFMCL_T_PLAYTOGETHER_CONFIG' in settings.env));
+        return assert.deepEqual(args, ['ci']);
+      }
       if (file === 'cargo') {
         assert.deepEqual(args, ['metadata', '--format-version', '1', '--no-deps', '--locked']);
         return JSON.stringify({ target_directory: target, packages: [{ name: 'sfmcl-t', version: cargoVersion }] });
@@ -191,4 +195,71 @@ test('Windows packaging checks the public LittleSkin ID without printing its val
     assert.match(output, valid ? /public Client ID available/ : /Expected a numeric LittleSkin/);
     assert.ok(!output.includes(id.trim()));
   }
+});
+
+const channels = {
+  SFMCL_T_LITTLESKIN_CLIENT_ID: '1234567890',
+  SFMCL_T_BUNDLED_CURSEFORGE_API_KEY: 'fixture-key-$with-symbols',
+  SFMCL_T_PLAYTOGETHER_CONFIG: JSON.stringify({
+    api_url: 'https://rooms.fixture.invalid',
+    fallback_api_urls: ['https://fallback.fixture.invalid/'],
+    shared_node_urls: ['wss://relay.fixture.invalid', 'udp://relay.fixture.invalid:11010'],
+  }),
+};
+
+test('package checks validate service inputs without echoing credentials or endpoints', () => {
+  const script = fileURLToPath(new URL('./build-channels.mjs', import.meta.url));
+  for (const [overrides, valid] of [
+    [{}, true],
+    [{ SFMCL_T_BUNDLED_CURSEFORGE_API_KEY: 'fixture-key\ninvalid' }, false],
+    [{ SFMCL_T_PLAYTOGETHER_CONFIG: 'invalid-fixture-json' }, false],
+    [{ SFMCL_T_PLAYTOGETHER_CONFIG: '{"api_url":"http://rooms.fixture.invalid"}' }, false],
+    [{ SFMCL_T_PLAYTOGETHER_CONFIG: '{"api_url":"https://rooms.fixture.invalid","access":"fixture-token"}' }, false],
+    [{ SFMCL_T_PLAYTOGETHER_CONFIG: '{"api_url":"https://rooms.fixture.invalid","fallback_api_urls":false}' }, false],
+    [{ SFMCL_T_PLAYTOGETHER_CONFIG: '{"api_url":"https://rooms.fixture.invalid","shared_node_urls":["udp://relay.fixture.invalid"]}' }, false],
+  ]) {
+    const run = spawnSync(process.execPath, [script], {
+      env: { ...process.env, ...channels, ...overrides }, encoding: 'utf8',
+    });
+    const output = run.stdout + run.stderr;
+    assert.ok(!output.includes('fixture') && !output.includes('1234567890'));
+    assert.equal(run.status === 0, valid);
+    if (valid) {
+      assert.match(output, /SFMCL multiplayer configuration available/);
+      assert.match(output, /CurseForge API key available/);
+    }
+  }
+});
+
+test('Windows resolves only service channels, preferring build variables, then SFMCL-T, then legacy CurseForge', {
+  skip: process.platform !== 'win32' && 'Windows DPAPI is required',
+}, t => {
+  const data = mkdtempSync(join(tmpdir(), 'sfmcl-build-channels-'));
+  t.after(() => rmSync(data, { recursive: true, force: true }));
+  const script = fileURLToPath(new URL('./windows-common.ps1', import.meta.url));
+  const run = spawnSync('powershell.exe', ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-Command', `
+    $ErrorActionPreference = 'Stop'
+    . $env:TEST_CHANNEL_HELPERS
+    Add-Type -AssemblyName System.Security
+    $root = $env:TEST_CHANNEL_ROOT
+    function Save-Fixture($product, $name, $value) {
+      $dir = Join-Path $root "$product/service-credentials"
+      [void][IO.Directory]::CreateDirectory($dir)
+      $bytes = [Text.Encoding]::UTF8.GetBytes($value)
+      $data = [Security.Cryptography.ProtectedData]::Protect($bytes, $null, 'CurrentUser')
+      [IO.File]::WriteAllBytes((Join-Path $dir "$name.dat"), $data)
+    }
+    Save-Fixture SFMCL-T credentials 'fixture-token'
+    Save-Fixture TMCL playtogether 'fixture-ignored'
+    if (Get-BuildChannel -Channel playtogether -LocalData $root) { exit 1 }
+    Save-Fixture TMCL curseforge 'fixture-legacy'
+    if ((Get-BuildChannel -Channel curseforge -LocalData $root) -cne 'fixture-legacy') { exit 2 }
+    Save-Fixture SFMCL-T curseforge 'fixture-current'
+    if ((Get-BuildChannel -Channel curseforge -LocalData $root) -cne 'fixture-current') { exit 3 }
+    if ((Get-BuildChannel -Channel curseforge -Override ' fixture-env ' -LocalData $root) -cne 'fixture-env') { exit 4 }
+    Save-Fixture SFMCL-T playtogether $env:SFMCL_T_PLAYTOGETHER_CONFIG
+    if ((Get-BuildChannel -Channel playtogether -LocalData $root) -cne $env:SFMCL_T_PLAYTOGETHER_CONFIG) { exit 5 }
+  `], { env: { ...process.env, ...channels, TEST_CHANNEL_ROOT: data, TEST_CHANNEL_HELPERS: script }, encoding: 'utf8' });
+  assert.ok(!(run.stdout + run.stderr).includes('fixture'));
+  assert.equal(run.status, 0, run.stderr);
 });

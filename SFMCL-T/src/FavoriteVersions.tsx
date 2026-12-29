@@ -2,7 +2,7 @@ import { useId, useLayoutEffect, useRef } from "react";
 import { PixelFrame, ResourceImage } from "./components";
 import { useApp } from "./store";
 import { versionIcon } from "./versionIcon";
-import { FavoriteScrollbar } from "./FavoriteScrollbar";
+import { OverlayScrollbar } from "./OverlayScrollbar";
 import { useScrollEdges } from "./useScrollEdges";
 import {
   VersionContextMenu,
@@ -118,7 +118,8 @@ export function FavoriteVersions({ collapsed }: { collapsed: boolean }) {
             );
           })}
         </ol>
-        <FavoriteScrollbar
+        <OverlayScrollbar
+          label="收藏版本滚动条"
           list={list}
           listId={listId}
           contentKey={versionKeys}

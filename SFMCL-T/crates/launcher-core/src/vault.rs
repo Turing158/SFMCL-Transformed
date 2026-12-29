@@ -136,8 +136,6 @@ impl Vault {
                 Ok(String::new())
             },
             || {
-                // Shared by this user's development and installed profiles, outside
-                // the repository, application bundle and webview asset scopes.
                 let key = read_service_key(&self.service_directory.join("curseforge.dat"))?;
                 #[cfg(windows)]
                 if key.is_empty() {
@@ -150,6 +148,7 @@ impl Vault {
                 }
                 Ok(key)
             },
+            option_env!("SFMCL_T_BUNDLED_CURSEFORGE_API_KEY"),
         )
     }
     pub(crate) fn littleskin_client_id(&self) -> Result<String> {
@@ -160,12 +159,16 @@ impl Vault {
     }
 }
 
-fn resolve_littleskin_client_id(local: &str, bundled: Option<&str>) -> Result<String> {
-    let id = [Some(local), bundled]
+fn service_value<'a>(local: &'a str, bundled: Option<&'a str>) -> Option<&'a str> {
+    [Some(local), bundled]
         .into_iter()
         .flatten()
         .map(str::trim)
-        .find(|id| !id.is_empty())
+        .find(|value| !value.is_empty())
+}
+
+fn resolve_littleskin_client_id(local: &str, bundled: Option<&str>) -> Result<String> {
+    let id = service_value(local, bundled)
         .context("此版本未配置 LittleSkin 浏览器登录，请在「第三方登录」中选择 LittleSkin")?;
     anyhow::ensure!(
         id.bytes().all(|b| b.is_ascii_graphic()),
@@ -178,6 +181,7 @@ fn resolve_curseforge_key(
     environment: Option<&str>,
     legacy: impl FnOnce() -> Result<String>,
     service_key: impl FnOnce() -> Result<String>,
+    bundled: Option<&str>,
 ) -> Result<String> {
     if let Some(key) = environment.map(str::trim).filter(|key| !key.is_empty()) {
         return Ok(key.to_owned());
@@ -186,7 +190,9 @@ fn resolve_curseforge_key(
     if !legacy.trim().is_empty() {
         return Ok(legacy.trim().to_owned());
     }
-    service_key()
+    Ok(service_value(&service_key()?, bundled)
+        .unwrap_or_default()
+        .to_owned())
 }
 
 #[cfg(windows)]
@@ -221,16 +227,15 @@ pub(crate) fn playtogether_api_urls() -> Result<Vec<String>> {
         &base
             .data_local_dir()
             .join("SFMCL-T/service-credentials/playtogether.dat"),
+        option_env!("SFMCL_T_PLAYTOGETHER_CONFIG"),
     )
 }
 
-fn read_playtogether_api_urls(path: &Path) -> Result<Vec<String>> {
-    let plaintext = read_service_key(path).context("无法读取SFMCL联机配置")?;
-    anyhow::ensure!(
-        !plaintext.is_empty(),
-        "此启动器尚未配置SFMCL联机，请联系维护者"
-    );
-    playtogether::parse(&plaintext)?.api_urls()
+fn read_playtogether_api_urls(path: &Path, bundled: Option<&str>) -> Result<Vec<String>> {
+    let local = read_service_key(path).context("无法读取SFMCL联机配置")?;
+    let config =
+        service_value(&local, bundled).context("此启动器尚未配置SFMCL联机，请联系维护者")?;
+    playtogether::parse(config)?.api_urls()
 }
 
 #[cfg(windows)]
@@ -308,6 +313,34 @@ fn littleskin_prefers_imported_id_and_falls_back_to_the_bundled_public_id() {
 
 #[cfg(test)]
 #[test]
+fn curseforge_uses_the_packaged_key_only_when_local_sources_are_empty() {
+    let bundled = Some(" bundled ");
+    let empty = || Ok(String::new());
+    let unused = || panic!("unexpected credential lookup");
+    assert_eq!(
+        resolve_curseforge_key(Some(" override "), unused, unused, bundled).unwrap(),
+        "override"
+    );
+    assert_eq!(
+        resolve_curseforge_key(None, || Ok(" legacy ".into()), unused, bundled).unwrap(),
+        "legacy"
+    );
+    assert_eq!(
+        resolve_curseforge_key(Some("  "), empty, || Ok("service".into()), bundled).unwrap(),
+        "service"
+    );
+    assert_eq!(
+        resolve_curseforge_key(None, empty, empty, bundled).unwrap(),
+        "bundled"
+    );
+    assert!(resolve_curseforge_key(None, empty, empty, None)
+        .unwrap()
+        .is_empty());
+    assert!(resolve_curseforge_key(None, empty, || anyhow::bail!("unreadable"), bundled).is_err());
+}
+
+#[cfg(test)]
+#[test]
 fn removing_an_offline_account_without_tokens_does_not_create_a_vault() {
     let dir = tempfile::tempdir().unwrap();
     let vault = Vault::open(dir.path()).unwrap();
@@ -361,10 +394,17 @@ mod tests {
     fn official_multiplayer_configuration_is_encrypted_and_reloadable() {
         let dir = tempfile::tempdir().unwrap();
         let path = dir.path().join("playtogether.dat");
-        assert!(read_playtogether_api_urls(&path)
+        assert!(read_playtogether_api_urls(&path, None)
             .unwrap_err()
             .to_string()
             .contains("尚未配置"));
+        let bundled = Some(
+            r#"{"api_url":"https://default.invalid/","fallback_api_urls":["https://backup.invalid"]}"#,
+        );
+        assert_eq!(
+            read_playtogether_api_urls(&path, bundled).unwrap(),
+            ["https://default.invalid", "https://backup.invalid"]
+        );
         let sample = serde_json::json!({
             "api_url": "https://rooms.example.com",
             "shared_node_urls": ["wss://relay.example.com"]
@@ -376,7 +416,7 @@ mod tests {
             .windows(sample.len())
             .any(|window| window == sample.as_bytes()));
         assert_eq!(
-            read_playtogether_api_urls(&path).unwrap(),
+            read_playtogether_api_urls(&path, bundled).unwrap(),
             ["https://rooms.example.com"]
         );
         let sample = serde_json::json!({
@@ -386,7 +426,7 @@ mod tests {
         .to_string();
         std::fs::write(&path, protect(sample.as_bytes()).unwrap()).unwrap();
         assert_eq!(
-            read_playtogether_api_urls(&path).unwrap(),
+            read_playtogether_api_urls(&path, None).unwrap(),
             ["https://rooms.example.com", "https://backup.example.com"]
         );
         for invalid in [
@@ -395,11 +435,14 @@ mod tests {
             "private-invalid-json",
         ] {
             std::fs::write(&path, protect(invalid.as_bytes()).unwrap()).unwrap();
-            let error = format!("{:#}", read_playtogether_api_urls(&path).unwrap_err());
+            let error = format!(
+                "{:#}",
+                read_playtogether_api_urls(&path, bundled).unwrap_err()
+            );
             assert!(error.contains("配置无效") && !error.contains(invalid));
         }
         std::fs::write(&path, b"corrupted-configuration-file").unwrap();
-        assert!(read_playtogether_api_urls(&path).is_err());
+        assert!(read_playtogether_api_urls(&path, bundled).is_err());
     }
 
     #[test]
@@ -421,24 +464,6 @@ mod tests {
         );
         std::fs::write(&path, b"corrupted-credential-file").unwrap();
         assert!(read_service_key(&path).is_err());
-    }
-
-    #[test]
-    fn empty_environment_falls_back_without_overriding_legacy_credentials() {
-        assert_eq!(
-            resolve_curseforge_key(Some("  "), || Ok(String::new()), || Ok("service".into()))
-                .unwrap(),
-            "service"
-        );
-        assert_eq!(
-            resolve_curseforge_key(Some(" override "), || panic!("unused"), || panic!("unused"))
-                .unwrap(),
-            "override"
-        );
-        assert_eq!(
-            resolve_curseforge_key(None, || Ok(" legacy ".into()), || panic!("unused")).unwrap(),
-            "legacy"
-        );
     }
 
     #[test]

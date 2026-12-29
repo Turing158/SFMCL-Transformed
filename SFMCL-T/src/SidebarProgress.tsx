@@ -82,6 +82,14 @@ function currentProgress(tasks: Tasks) {
   return undefined;
 }
 
+function idleProgress({ jobs, downloads }: Tasks) {
+  // The installation can fail after its download has finished and detached.
+  const latest = jobs[0];
+  if (latest?.status === "failed") return jobInfo(latest);
+  const download = downloads.find((d) => d.status === "failed") ?? downloads[0];
+  return download && downloadInfo(download);
+}
+
 export function useSidebarProgress(tasks: Tasks, enabled: boolean) {
   const current = useMemo(() => currentProgress(tasks), [tasks]);
   const active = enabled && !!current;
@@ -172,7 +180,9 @@ export function useSidebarProgress(tasks: Tasks, enabled: boolean) {
     [],
   );
 
-  return { info: current ?? last, active, visible, present, ref };
+  const fallback = current ?? idleProgress(tasks);
+  const info = current ?? (fallback?.kind === "job" ? fallback : last);
+  return { info, fallback, active, visible, present, ref };
 }
 
 // Clone only the previous committed layer. React owns the current content, so

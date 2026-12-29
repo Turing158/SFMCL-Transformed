@@ -14,23 +14,35 @@ function Invoke-Checked {
     }
 }
 
-function Get-LittleSkinBuildClientId {
-    # Only the public application identifier belongs in a distributed build.
-    # Never package the user-bound DPAPI file or any account credentials.
-    $id = $env:SFMCL_T_LITTLESKIN_CLIENT_ID
-    if ([string]::IsNullOrWhiteSpace($id)) {
-        $path = Join-Path ([Environment]::GetFolderPath('LocalApplicationData')) 'SFMCL-T\service-credentials\littleskin.dat'
-        if (-not (Test-Path -LiteralPath $path -PathType Leaf)) { return $null }
-        Add-Type -AssemblyName System.Security
-        $bytes = [Security.Cryptography.ProtectedData]::Unprotect(
-            [IO.File]::ReadAllBytes($path), $null, [Security.Cryptography.DataProtectionScope]::CurrentUser
-        )
-        $id = [Text.Encoding]::UTF8.GetString($bytes)
+function Get-BuildChannel {
+    param(
+        [ValidateSet('littleskin', 'playtogether', 'curseforge')]
+        [string]$Channel,
+        [string]$Override,
+        [string]$LocalData = [Environment]::GetFolderPath('LocalApplicationData')
+    )
+    if (-not [string]::IsNullOrWhiteSpace($Override)) { return $Override.Trim() }
+    # Only read the named service files. The profile vault also holds user tokens.
+    $products = @('SFMCL-T')
+    if ($Channel -eq 'curseforge') { $products += 'TMCL' }
+    foreach ($product in $products) {
+        $path = Join-Path $LocalData "$product\service-credentials\$Channel.dat"
+        if (-not (Test-Path -LiteralPath $path -PathType Leaf)) { continue }
+        $bytes = $null
+        try {
+            Add-Type -AssemblyName System.Security
+            $bytes = [Security.Cryptography.ProtectedData]::Unprotect(
+                [IO.File]::ReadAllBytes($path), $null, [Security.Cryptography.DataProtectionScope]::CurrentUser
+            )
+            $value = [Text.UTF8Encoding]::new($false, $true).GetString($bytes).Trim()
+            if ($value.Contains([char]0)) { throw 'Invalid channel data.' }
+            if ($value) { return $value }
+        } catch {
+            throw "Cannot read the $product $Channel build channel. Reimport it or set the build variable."
+        } finally {
+            if ($null -ne $bytes) { [Array]::Clear($bytes, 0, $bytes.Length) }
+        }
     }
-    if ($id.Trim() -notmatch '^[0-9]+$') {
-        throw 'Expected a numeric LittleSkin public Client ID. Do not supply a client secret.'
-    }
-    return $id.Trim()
 }
 
 function Get-AvailableDevelopmentPort {

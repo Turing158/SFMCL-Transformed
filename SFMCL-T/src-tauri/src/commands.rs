@@ -787,6 +787,13 @@ async fn dispatch(app: tauri::AppHandle, r: Arc<Runtime>, op: &str, p: Value) ->
         #[cfg(windows)]
         "bedrock.installed" => r.bedrock.installed().await,
         #[cfg(windows)]
+        "bedrock.openDeveloperSettings" => {
+            app.opener().open_url("ms-settings:developers", None::<&str>)?;
+            Ok(Value::Null)
+        }
+        #[cfg(windows)]
+        "bedrock.installGdkCore" => Ok(json!(r.bedrock.start_gdk_core(&r.installer)?)),
+        #[cfg(windows)]
         "bedrock.install" => Ok(json!(r.bedrock.start(
             &r.installer,
             text(&p, "id")?,
@@ -798,6 +805,13 @@ async fn dispatch(app: tauri::AppHandle, r: Arc<Runtime>, op: &str, p: Value) ->
         "bedrock.launch" => r.bedrock.launch(text(&p, "id")?).await,
         #[cfg(windows)]
         "bedrock.store" => r.bedrock.store(text(&p, "id")?).await,
+        #[cfg(windows)]
+        "bedrock.customize" => {
+            let icon = serde_json::from_value(p["icon"].clone())?;
+            r.bedrock.customize(text(&p, "id")?, text(&p, "name")?, icon).await
+        }
+        #[cfg(windows)]
+        "bedrock.uninstall" => r.bedrock.uninstall(text(&p, "id")?).await,
         #[cfg(windows)]
         "bedrock.favorite" => {
             let favorite = p["favorite"].as_bool().context("缺少收藏状态")?;

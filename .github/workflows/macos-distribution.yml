@@ -33,13 +33,17 @@ jobs:
         with:
           node-version: 22
           architecture: ${{ matrix.arch }}
+      - name: Prepare the native build
+        run: |
+          rustup update stable && rustup default stable
+          npm ci
       - name: Build the native application
         env:
           SFMCL_T_LITTLESKIN_CLIENT_ID: ${{ vars.SFMCL_T_LITTLESKIN_CLIENT_ID }}
+          SFMCL_T_PLAYTOGETHER_CONFIG: ${{ secrets.SFMCL_T_PLAYTOGETHER_CONFIG }}
+          SFMCL_T_BUNDLED_CURSEFORGE_API_KEY: ${{ secrets.SFMCL_T_BUNDLED_CURSEFORGE_API_KEY }}
         run: |
-          rustup update stable && rustup default stable
           node ../build.mjs dmg --arch "$ARCH" --check
-          npm ci
           npm run tauri -- build --ci --no-bundle --target "$TRIPLE" -- --locked
       - name: Sign the app and disk image, notarize and staple both
         env:

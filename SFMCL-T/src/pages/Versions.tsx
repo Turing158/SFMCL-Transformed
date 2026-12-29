@@ -22,6 +22,7 @@ import { ModpackUpdatePage } from "./ModpackUpdatePage";
 import { LoaderModifyPage } from "./LoaderModifyPage";
 import { CatalogView } from "./CatalogView";
 import { BedrockVersions } from "./BedrockVersions";
+import { BedrockTestingBanner } from "./BedrockTestingBanner";
 import {
   gameDirectoryName,
   gameDirectoryPath,
@@ -48,6 +49,7 @@ import {
 import { versionPayload } from "../versionActions";
 import { matchesVersionFilter } from "../installOptions";
 import { useVersionViewTransition } from "../useVersionViewTransition";
+import { useTabContentTransition } from "../useTabContentTransition";
 import { useCardListView } from "../useCardListView";
 import { useLoaderModifications } from "../useLoaderModifications";
 import { VersionDirectoryResults } from "../VersionDirectoryResults";
@@ -174,7 +176,11 @@ export function Versions() {
       !exportVersion &&
       !updateVersion &&
       !loaderVersion,
-    versionKeys,
+    bedrock ? "bedrock" : versionKeys,
+  );
+  const tabContent = useTabContentTransition(
+    bedrock ? 1 : 0,
+    windows && current.page === "versions" && !current.detail,
   );
   const [view, setView] = useCardListView(
     "grid",
@@ -213,6 +219,12 @@ export function Versions() {
         onVersionChange={(version) => app.openVersionPage("resources", version)}
       />
     );
+  const importButton = (
+    <Button onClick={() => setImportPack(true)}>
+      <Download size={17} aria-hidden="true" />
+      导入整合包
+    </Button>
+  );
   const javaVersions = !bedrock && (
     <>
       <div className="toolbar panel has-surface versions-directory-toolbar">
@@ -320,15 +332,7 @@ export function Versions() {
             <PixelFrame />
             <RefreshCw size={17} />
           </button>
-          <button
-            className="icon-button has-surface"
-            aria-label="导入整合包"
-            data-tooltip="导入整合包"
-            onClick={() => setImportPack(true)}
-          >
-            <PixelFrame />
-            <Download size={17} />
-          </button>
+          {!windows && importButton}
         </div>
       </div>
       <section className="versions-local" aria-label="本地游戏">
@@ -684,6 +688,7 @@ export function Versions() {
             id="version-edition"
             label="游戏类型"
             value={edition}
+            actions={!bedrock && importButton}
             onValueChange={(value) =>
               app.navigate({ page: "versions", bedrock: value === "bedrock" })
             }
@@ -692,9 +697,16 @@ export function Versions() {
               { value: "bedrock", label: "基岩版" },
             ]}
           />
-          <TabPanel id="version-edition" value={edition}>
+          <TabPanel ref={tabContent} id="version-edition" value={edition}>
             {bedrock ? (
-              <BedrockVersions view={view} setView={setView} />
+              <>
+                <BedrockTestingBanner />
+                <BedrockVersions
+                  view={view}
+                  setView={setView}
+                  resultsRef={viewMotion.root}
+                />
+              </>
             ) : (
               javaVersions
             )}

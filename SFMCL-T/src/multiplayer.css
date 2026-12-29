@@ -1019,8 +1019,6 @@
   display: flex;
   align-items: center;
   gap: 12px;
-}
-.multiplayer-offline-lan:has([role="switch"]) {
   margin-right: auto;
 }
 .multiplayer-offline-lan label {

@@ -141,7 +141,10 @@ export async function buildNative(options, project, release, exec = run) {
     if (!launcher || launcher.version !== config.version) {
       throw new Error(`Launcher Cargo version ${launcher?.version ?? 'missing'} does not match Tauri package version ${config.version}.`);
     }
-    exec('npm', ['ci'], { cwd: project });
+    const installEnv = { ...process.env };
+    delete installEnv.SFMCL_T_BUNDLED_CURSEFORGE_API_KEY;
+    delete installEnv.SFMCL_T_PLAYTOGETHER_CONFIG;
+    exec('npm', ['ci'], { cwd: project, env: installEnv });
     const packages = outputs(config, options, target);
     const before = await Promise.all(packages.map(pkg => fingerprint(pkg.source)));
     const cli = join(project, 'node_modules', '@tauri-apps', 'cli', 'tauri.js');

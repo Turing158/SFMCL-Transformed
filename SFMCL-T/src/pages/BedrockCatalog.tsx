@@ -1,12 +1,25 @@
 import { useLayoutEffect, useRef, useState } from "react";
-import { ChevronDown, RefreshCw, SlidersHorizontal } from "lucide-react";
+import {
+  ArrowDownWideNarrow,
+  ArrowUpNarrowWide,
+  ChevronDown,
+  RefreshCw,
+  SlidersHorizontal,
+} from "lucide-react";
 import { Checkbox, Select } from "../controls";
-import { Button, Badge, Empty, PixelFrame, ResourceImage } from "../components";
+import {
+  Badge,
+  Button,
+  Empty,
+  ErrorBanner,
+  PixelFrame,
+  ResourceImage,
+} from "../components";
 import { LoadingState } from "../LoadingState";
 import { useApp } from "../store";
 import type { BedrockBuild } from "../types";
 import { CatalogItems, CatalogResultCount } from "./CatalogMotion";
-import type { ResourceView } from "./CatalogView";
+import { CatalogView, type ResourceView } from "./CatalogView";
 import {
   bedrockIcon,
   channels,
@@ -21,8 +34,10 @@ import "../bedrock.css";
 function Filters({
   catalog,
   layout,
+  children,
 }: {
   catalog: BedrockCatalogState;
+  children: React.ReactNode;
   layout: "wide" | "narrow";
 }) {
   const {
@@ -39,6 +54,11 @@ function Filters({
     setSort,
   } = catalog;
   const toggle = useRef<HTMLButtonElement>(null);
+  const ascending = sort === "asc";
+  const SortIcon = ascending ? ArrowUpNarrowWide : ArrowDownWideNarrow;
+  const sortLabel = ascending
+    ? "版本号升序，切换为降序"
+    : "版本号降序，切换为升序";
   const expanded = open[layout];
   const expand = (value: boolean) => setOpen({ ...open, [layout]: value });
   const count =
@@ -94,24 +114,27 @@ function Filters({
             筛选{count > 0 && <Badge>{count}</Badge>}
             <ChevronDown className="catalog-filter-chevron" size={14} />
           </button>
-          <button
-            className="icon-button"
-            aria-label="刷新基岩版"
-            data-tooltip="刷新基岩版"
-            disabled={refreshing}
-            onClick={refresh}
-          >
-            <RefreshCw size={16} className={refreshing ? "spin" : ""} />
-          </button>
-          <Select
-            className="catalog-sort"
-            aria-label="基岩版排序"
-            value={sort}
-            onValueChange={setSort}
-          >
-            <option value="desc">版本号降序</option>
-            <option value="asc">版本号升序</option>
-          </Select>
+          <div className="row-actions">
+            <button
+              type="button"
+              className="icon-button"
+              aria-label={sortLabel}
+              data-tooltip={sortLabel}
+              onClick={() => setSort(ascending ? "desc" : "asc")}
+            >
+              <SortIcon size={18} aria-hidden="true" />
+            </button>
+            <button
+              className="icon-button"
+              aria-label="刷新基岩版"
+              data-tooltip="刷新基岩版"
+              disabled={refreshing}
+              onClick={refresh}
+            >
+              <RefreshCw size={16} className={refreshing ? "spin" : ""} />
+            </button>
+            {children}
+          </div>
         </div>
       </div>
       <aside
@@ -138,6 +161,7 @@ function Filters({
               <label>
                 游戏版本
                 <Select
+                  className="bedrock-series-filter"
                   aria-label="游戏版本"
                   value={filters.series}
                   onValueChange={(series) => setFilters({ ...filters, series })}
@@ -162,11 +186,13 @@ function Filters({
 export function BedrockCatalog({
   catalog,
   view,
+  onViewChange,
   query,
   onSelect,
 }: {
   catalog: BedrockCatalogState;
   view: ResourceView;
+  onViewChange: (view: ResourceView) => void;
   query: string;
   onSelect: (build: BedrockBuild) => void;
 }) {
@@ -206,12 +232,12 @@ export function BedrockCatalog({
       ref={root}
       data-sidebar={(layout === "wide" && catalog.open.wide) || undefined}
     >
-      <Filters catalog={catalog} layout={layout} />
-      <div className="catalog-results">
+      <Filters catalog={catalog} layout={layout}>
+        <CatalogView value={view} onValueChange={onViewChange} />
+      </Filters>
+      <div className="catalog-results" aria-busy={loading}>
         {warnings.length > 0 && (
-          <p role="status" className="helper">
-            {warnings.join("，")}
-          </p>
+          <ErrorBanner message={warnings.join("，")} tone="info" compact />
         )}
         {local.error && (
           <p className="inline-error" role="alert">

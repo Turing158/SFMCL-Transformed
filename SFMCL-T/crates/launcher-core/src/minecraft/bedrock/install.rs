@@ -1,4 +1,4 @@
-use super::{catalog::parse_version, powershell, Build, Manager, Source};
+use super::{catalog::parse_version, command, gdk, powershell, Build, Manager, Source};
 use crate::{
     downloads::DownloadSpec,
     jobs::{self, Job},
@@ -7,7 +7,10 @@ use crate::{
 use anyhow::{ensure, Context, Result};
 use base64::Engine;
 use md5::{Digest, Md5};
-use std::{path::Path, time::Duration};
+use std::{
+    path::{Path, PathBuf},
+    time::Duration,
+};
 use tokio::io::AsyncReadExt;
 
 // Windows Update issues short-lived URLs. Resolve them at the start of the
@@ -95,11 +98,23 @@ async fn verify_xbox(path: &Path, expected: &str, job: &Job) -> Result<()> {
     Ok(())
 }
 
+fn gdk_install_command(tool: &Path, path: &Path) -> tokio::process::Command {
+    let mut install = command(tool);
+    install.arg("install").arg(path).arg("--bootstrapper");
+    install
+}
+
 impl Manager {
-    async fn check_deployment(&self, build: &Build, current_id: Option<&str>) -> Result<()> {
+    async fn check_deployment(
+        &self,
+        build: &Build,
+        current_id: Option<&str>,
+        job: &Job,
+    ) -> Result<Option<PathBuf>> {
         let (installed, wdapp) = self.registered().await?;
         let current = installed
             .iter()
+            .map(|(build, _)| build)
             .find(|item| item.preview() == build.preview());
         ensure!(
             current.map(|item| item.id.as_str()) == current_id,
@@ -112,11 +127,30 @@ impl Manager {
                 current.version
             );
         }
-        ensure!(
-            build.package_type != "GDK" || wdapp,
-            "安装 MSIXVC 需要 Microsoft GDK 的 wdapp.exe，可通过微软商店安装当前版本"
-        );
-        Ok(())
+        if build.package_type == "GDK" {
+            let tool = wdapp.context("安装 MSIXVC 需要先安装 Microsoft GDK 核心工具包")?;
+            gdk::check_deployment(&tool, job).await?;
+            return Ok(Some(tool));
+        }
+        Ok(None)
+    }
+
+    async fn verify_deployment(&self, build: &Build) -> Result<()> {
+        // Windows may publish the Start menu entry after registration finishes.
+        let check = || async {
+            self.installed_package(&build.id)
+                .await
+                .and_then(|package| package.check_install(build.package_type == "GDK"))
+        };
+        for _ in 0..2 {
+            if check().await.is_ok() {
+                return Ok(());
+            }
+            tokio::time::sleep(Duration::from_secs(1)).await;
+        }
+        check()
+            .await
+            .context("Windows 已执行安装，但部署检查未通过，请刷新版本管理")
     }
 
     pub(super) async fn install(
@@ -130,7 +164,7 @@ impl Manager {
     ) -> Result<()> {
         job.step(0, "检查版本与下载源");
         if !download_only {
-            self.check_deployment(build, current_id).await?;
+            self.check_deployment(build, current_id, job).await?;
         }
         let spec = match &build.source {
             Source::Update(update) => tokio::select! {
@@ -172,12 +206,8 @@ impl Manager {
         } else {
             verify_appx(&path, build).await?;
         }
-        if !download_only {
-            // The Store can update the registered package while the file downloads.
-            self.check_deployment(build, current_id).await?;
-        }
-        job.begin_commit()?;
         if download_only {
+            job.begin_commit()?;
             let extension = path
                 .extension()
                 .context("无效的安装包路径")?
@@ -190,29 +220,50 @@ impl Manager {
             job.step(3, format!("已保存到 {}", file.display()));
             return Ok(());
         }
+        // The Store can update the registered package while the file downloads.
+        let wdapp = self.check_deployment(build, current_id, job).await?;
+        job.begin_commit()?;
         job.step(3, "等待 Windows 注册游戏");
-        let deploy = if build.package_type == "GDK" {
-            r#"
-                $tool = (Get-Command wdapp.exe -CommandType Application | Select-Object -First 1).Source
-                & $tool install $env:SFMCL_BEDROCK_INPUT
-                if ($LASTEXITCODE -ne 0) { throw "wdapp install failed ($LASTEXITCODE)" }
-            "#
+        if let Some(tool) = wdapp {
+            let output = gdk_install_command(&tool, &path)
+                .output()
+                .await
+                .context("无法启动 wdapp.exe")?;
+            gdk::check_wdapp(&output, "安装", job)?;
         } else {
-            "Add-AppxPackage -Path $env:SFMCL_BEDROCK_INPUT"
-        };
-        powershell(deploy, &path.to_string_lossy()).await?;
-        let (registered, _) = self.registered().await?;
-        ensure!(
-            registered.iter().any(|item| item.id == build.id),
-            "Windows 未确认该版本已安装，请刷新版本管理"
-        );
-        self.update(&build.id, |prefs| prefs.name = Some(name))
-            .await
+            powershell(
+                "Add-AppxPackage -Path $env:SFMCL_BEDROCK_INPUT",
+                &path.to_string_lossy(),
+            )
+            .await?;
+        }
+        job.step(3, "检查 Windows 部署状态和启动入口");
+        self.verify_deployment(build).await?;
+        self.update(&build.id, |prefs| {
+            prefs.managed = Some(true);
+            prefs.name = Some(name);
+        })
+        .await
     }
 }
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn gdk_deploys_with_the_retail_bootstrapper() {
+        let path = std::path::Path::new(r"C:\游戏 包\Minecraft.msixvc");
+        let cmd = super::gdk_install_command("wdapp.exe".as_ref(), path);
+        let args = cmd.as_std().get_args().collect::<Vec<_>>();
+        assert_eq!(
+            args,
+            [
+                "install".as_ref(),
+                path.as_os_str(),
+                "--bootstrapper".as_ref()
+            ]
+        );
+    }
+
     #[tokio::test]
     #[ignore = "live Windows Update lookup"]
     async fn resolve_uwp() {

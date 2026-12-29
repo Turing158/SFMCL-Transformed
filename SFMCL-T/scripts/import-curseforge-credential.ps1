@@ -3,8 +3,8 @@
 .SYNOPSIS
 Import the local StarFallMCL CurseForge credential into the current user's DPAPI store.
 .DESCRIPTION
-Only a source directory is accepted. The credential never passes through command-line
-arguments, stdout, the repository, frontend configuration, or build output.
+Only a source directory is accepted. Windows packaging can use the imported
+service key as the default for clean installations.
 #>
 [CmdletBinding()]
 param(
@@ -28,7 +28,7 @@ try {
     # Verify with the intended service only. Never follow a redirect with the key.
     $response = Invoke-WebRequest -UseBasicParsing -TimeoutSec 30 -MaximumRedirection 0 `
         -Uri 'https://api.curseforge.com/v1/categories?gameId=432' `
-        -Headers @{ 'x-api-key' = $credential; 'User-Agent' = 'SFMCL-T/1.1.2' }
+        -Headers @{ 'x-api-key' = $credential; 'User-Agent' = 'SFMCL-T/1.1.3' }
     if ($response.StatusCode -ne 200 -or @((ConvertFrom-Json $response.Content).data).Count -eq 0) {
         throw 'Credential validation failed.'
     }

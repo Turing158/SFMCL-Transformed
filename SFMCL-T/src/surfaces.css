@@ -311,6 +311,21 @@ button.resource-row:hover,
   min-width: 0;
   max-width: 100%;
 }
+.tabs:has(> .tab-actions) {
+  display: flex;
+  align-items: center;
+}
+.tabs:has(> .tab-actions) > .tab-items {
+  flex: 1;
+  min-width: 0;
+}
+.tab-actions {
+  display: flex;
+  align-items: center;
+  flex-shrink: 0;
+  gap: 6px;
+  padding: 7px 7px 7px 0;
+}
 .tab-items {
   position: relative;
   isolation: isolate;
@@ -348,7 +363,8 @@ button.resource-row:hover,
     width calc(240ms * var(--interface-motion-scale, 1))
       cubic-bezier(0.22, 1, 0.36, 1);
 }
-.tab-items > button {
+.tab-items > button,
+.tab-actions > .button {
   --surface-stroke: 2px;
   --surface-inset-shape: var(--surface-shape-2);
   --surface-edge: color-mix(
@@ -357,7 +373,7 @@ button.resource-row:hover,
     var(--surface-well) 35%
   );
   --surface-fill: color-mix(in srgb, var(--panel), var(--surface-well) 55%);
-  isolation: auto;
+  --surface-depth: 0px;
   flex: 0 0 auto;
   justify-content: center;
   min-height: var(--button-height);
@@ -369,6 +385,9 @@ button.resource-row:hover,
   transition:
     color calc(180ms * var(--interface-motion-scale, 1)) ease,
     opacity calc(220ms * var(--interface-motion-scale, 1)) ease;
+}
+.tab-items > button {
+  isolation: auto;
 }
 .tab-content {
   position: relative;
@@ -386,6 +405,8 @@ button.resource-row:hover,
 }
 .tab-items > button > .surface-frame::before,
 .tab-items > button > .surface-frame::after,
+.tab-actions > .button > .surface-frame::before,
+.tab-actions > .button > .surface-frame::after,
 .tab-indicator > .surface-frame::before,
 .tab-indicator > .surface-frame::after {
   transition: background-color calc(180ms * var(--interface-motion-scale, 1))
@@ -396,12 +417,14 @@ button.resource-row:hover,
 }
 @media (hover: hover) {
   .tab-items > button:hover:not(:disabled),
+  .tab-actions > .button:hover:not(:disabled),
   .tab-items:has(> button.active:hover:not(:disabled)) > .tab-indicator {
     --surface-fill: var(--soft);
     --surface-edge: var(--accent);
   }
 }
-.tab-items > button:focus-visible {
+.tab-items > button:focus-visible,
+.tab-actions > .button:focus-visible {
   outline-offset: 2px;
 }
 .tabs.compact {
@@ -583,7 +606,8 @@ button.resource-row:hover,
   .tabs {
     width: 100%;
   }
-  .tab-items > button {
+  .tab-items > button,
+  .tab-actions > .button {
     padding-inline: 12px;
   }
   .resource-kinds > button {

@@ -25,7 +25,7 @@ function ConfirmationDialog({ request }: { request: Confirmation }) {
   const confirmed = useRef(false);
   return (
     <Modal
-      title="确认操作"
+      title={request.action?.title ?? "确认操作"}
       className="confirmation-dialog"
       descriptionId={descriptionId}
       showError={false}
@@ -42,14 +42,15 @@ function ConfirmationDialog({ request }: { request: Confirmation }) {
               取消
             </Button>
             <Button
-              danger
+              primary={!!request.action && !request.action.danger}
+              danger={!request.action || request.action.danger}
               onClick={() => {
                 // Only the first close request decides the result, including
                 // when Escape or the backdrop already started the exit motion.
                 if (requestClose()) confirmed.current = true;
               }}
             >
-              确认
+              {request.action?.label ?? "确认"}
             </Button>
           </div>
         </>

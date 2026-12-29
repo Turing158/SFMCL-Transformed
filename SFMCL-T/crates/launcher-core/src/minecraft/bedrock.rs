@@ -1,7 +1,10 @@
 //! Windows Bedrock has two package families. Windows controls registration,
 //! licensing and the game data. Never treat a downloaded file as an installation.
+mod activation;
 mod catalog;
+mod gdk;
 mod install;
+mod management;
 
 use super::{installer::Installer, java::command};
 use crate::{jobs::JobKind, paths::atomic_write};
@@ -20,6 +23,8 @@ use tokio::sync::Mutex;
 #[derive(Default, Clone, Serialize, Deserialize)]
 struct Preferences {
     name: Option<String>,
+    icon: Option<String>,
+    managed: Option<bool>,
     #[serde(default)]
     favorite: bool,
 }
@@ -29,20 +34,72 @@ pub struct Manager {
     builds: RwLock<Catalog>,
     refresh: Mutex<()>,
     deployment: Arc<Mutex<()>>,
+    gdk_install: Arc<Mutex<()>>,
     preferences: Mutex<BTreeMap<String, Preferences>>,
 }
 
-#[derive(Deserialize)]
+#[derive(Default, Deserialize)]
 struct Package {
+    full_name: String,
     version: String,
     preview: bool,
-    gdk: bool,
+    app_id: Option<String>,
+    status: String,
+    partial: bool,
+    executable: Option<String>,
+    missing_file: Option<String>,
+    inspection_error: Option<String>,
+}
+
+impl Package {
+    fn uses_helper(&self) -> bool {
+        self.executable
+            .as_deref()
+            .is_some_and(|name| name.eq_ignore_ascii_case("GameLaunchHelper.exe"))
+    }
+
+    fn check_install(&self, require_bootstrapper: bool) -> Result<()> {
+        ensure!(
+            !self.partial,
+            "Windows 只部署了部分游戏文件，请等待安装完成后刷新"
+        );
+        ensure!(
+            self.status.eq_ignore_ascii_case("Ok"),
+            "Windows 报告游戏包状态异常（{}），请在系统设置中检查应用",
+            self.status
+        );
+        let id = self
+            .app_id
+            .as_deref()
+            .context("找不到 Windows 启动入口，请刷新版本管理")?;
+        if let Some(error) = &self.inspection_error {
+            anyhow::bail!("无法核对 Windows 启动入口：{error}");
+        }
+        let executable = self
+            .executable
+            .as_deref()
+            .context("应用清单缺少对应的启动程序，请检查安装")?;
+        if let Some(file) = &self.missing_file {
+            anyhow::bail!("游戏安装缺少 {file}，请检查安装");
+        }
+        if require_bootstrapper {
+            ensure!(
+                id.ends_with("!Game"),
+                "Windows 未注册 GDK 游戏启动入口，请检查安装"
+            );
+            ensure!(
+                self.uses_helper(),
+                "此版本直接运行 {executable}，未启用微软启动引导。若启动失败，请先备份存档，再卸载此版本并用新版启动器重装。"
+            );
+        }
+        Ok(())
+    }
 }
 
 #[derive(Deserialize)]
 struct Scan {
     packages: Vec<Package>,
-    wdapp: bool,
+    wdapp: Option<PathBuf>,
 }
 
 async fn powershell(script: &str, input: &str) -> Result<String> {
@@ -73,16 +130,49 @@ async fn powershell(script: &str, input: &str) -> Result<String> {
 
 async fn scan() -> Result<Scan> {
     let result = tokio::time::timeout(Duration::from_secs(20), powershell(r#"
+        $apps = @(Get-StartApps | Select-Object -ExpandProperty AppID)
         $packages = @(Get-AppxPackage -Name 'Microsoft.Minecraft*' | Where-Object {
             $_.PackageFamilyName -in 'Microsoft.MinecraftUWP_8wekyb3d8bbwe','Microsoft.MinecraftWindowsBeta_8wekyb3d8bbwe'
         } | ForEach-Object {
+            $pkg = $_
+            $family = $pkg.PackageFamilyName
+            $entry = $apps -like ($family + '!*') | Select-Object -First 1
+            if ($apps -contains ($family + '!Game')) { $entry = $family + '!Game' }
+            $executable = $missing = $inspectionError = $null
+            if ($entry) {
+                try {
+                    $manifest = Get-AppxPackageManifest -Package $pkg.PackageFullName
+                    $app = $manifest.Package.Applications.Application | Where-Object {
+                        ($family + '!' + $_.Id) -eq $entry
+                    } | Select-Object -First 1
+                    if ($app.Executable) {
+                        $executable = [IO.Path]::GetFileName($app.Executable)
+                        $files = @($app.Executable)
+                        if ($executable -eq 'GameLaunchHelper.exe') { $files += 'Minecraft.Windows.exe' }
+                        foreach ($file in $files) {
+                            $path = Join-Path $pkg.InstallLocation $file
+                            if (-not (Test-Path -LiteralPath $path -PathType Leaf -ErrorAction Stop)) {
+                                $missing = $file
+                                break
+                            }
+                        }
+                    }
+                } catch { $inspectionError = $_.Exception.Message }
+            }
             @{
-                version = $_.Version.ToString()
-                preview = $_.Name -eq 'Microsoft.MinecraftWindowsBeta'
-                gdk = [bool](Get-StartApps | Where-Object AppID -eq ($_.PackageFamilyName + '!Game'))
+                full_name = $pkg.PackageFullName
+                version = $pkg.Version.ToString()
+                preview = $pkg.Name -eq 'Microsoft.MinecraftWindowsBeta'
+                app_id = $entry
+                status = $pkg.Status.ToString()
+                partial = [bool]$pkg.IsPartiallyStaged
+                executable = $executable
+                missing_file = $missing
+                inspection_error = $inspectionError
             }
         })
-        @{ packages = $packages; wdapp = [bool](Get-Command wdapp.exe -CommandType Application -ErrorAction SilentlyContinue) } | ConvertTo-Json -Compress -Depth 4
+        $tool = Get-Command wdapp.exe -CommandType Application -ErrorAction SilentlyContinue | Select-Object -First 1
+        @{ packages = $packages; wdapp = $tool.Source } | ConvertTo-Json -Compress -Depth 4
     "#, "")).await.context("读取 Windows 安装记录超时")??;
     Ok(serde_json::from_str(&result)?)
 }
@@ -115,7 +205,15 @@ fn identify(catalog: &Catalog, package: &Package) -> Result<Build> {
         } else {
             "release"
         },
-        if package.gdk { "GDK" } else { "UWP" },
+        if package
+            .app_id
+            .as_deref()
+            .is_some_and(|id| id.ends_with("!Game"))
+        {
+            "GDK"
+        } else {
+            "UWP"
+        },
         Source::Installed,
     )
 }
@@ -131,6 +229,7 @@ impl Manager {
             root,
             refresh: Mutex::default(),
             deployment: Arc::default(),
+            gdk_install: Arc::default(),
             preferences: Mutex::new(preferences),
         }))
     }
@@ -155,15 +254,19 @@ impl Manager {
         Ok(json!({"items": builds.values().collect::<Vec<_>>(), "warnings": warnings}))
     }
 
-    async fn registered(&self) -> Result<(Vec<Build>, bool)> {
+    async fn registered(&self) -> Result<(Vec<(Build, Package)>, Option<PathBuf>)> {
         let scan = scan().await?;
+        let wdapp = match scan.wdapp {
+            Some(path) => Some(path),
+            None => self.managed_wdapp().await,
+        };
         let catalog = self.builds.read().unwrap();
         let items = scan
             .packages
-            .iter()
-            .map(|p| identify(&catalog, p))
+            .into_iter()
+            .map(|p| identify(&catalog, &p).map(|build| (build, p)))
             .collect::<Result<Vec<_>>>()?;
-        Ok((items, scan.wdapp))
+        Ok((items, wdapp))
     }
 
     pub async fn installed(&self) -> Result<Value> {
@@ -171,13 +274,28 @@ impl Manager {
         let preferences = self.preferences.lock().await;
         let items = builds
             .iter()
-            .map(|build| {
+            .map(|(build, package)| {
                 let prefs = preferences.get(&build.id);
-                json!({"build": build, "name": prefs.and_then(|p| p.name.as_ref()),
-                "favorite": prefs.is_some_and(|p| p.favorite)})
+                let managed = prefs.is_some_and(Preferences::is_managed);
+                let warning = package
+                    .check_install(managed && build.package_type == "GDK")
+                    .err()
+                    .map(|error| error.to_string());
+                json!({
+                    "build": build,
+                    "name": prefs.and_then(|p| p.name.as_ref()),
+                    "icon": prefs.and_then(|p| p.icon.as_ref()),
+                    "managed": managed,
+                    "deploymentWarning": warning,
+                    "favorite": prefs.is_some_and(|p| p.favorite)
+                })
             })
             .collect::<Vec<_>>();
-        Ok(json!({"items": items, "wdapp": wdapp}))
+        Ok(json!({
+            "items": items,
+            "wdapp": wdapp.is_some(),
+            "developerMode": gdk::developer_mode().ok(),
+        }))
     }
 
     async fn update(&self, id: &str, change: impl FnOnce(&mut Preferences)) -> Result<()> {
@@ -201,28 +319,29 @@ impl Manager {
         Ok(Value::Null)
     }
 
+    async fn installed_package(&self, id: &str) -> Result<Package> {
+        let scan = scan().await?;
+        let catalog = self.builds.read().unwrap();
+        for package in scan.packages {
+            if identify(&catalog, &package)?.id == id {
+                return Ok(package);
+            }
+        }
+        anyhow::bail!("安装记录已变更，请刷新")
+    }
+
     pub async fn launch(&self, id: &str) -> Result<Value> {
-        let (items, _) = self.registered().await?;
-        let item = items
-            .iter()
-            .find(|b| b.id == id)
-            .context("安装记录已变更，请刷新")?;
-        let family = if item.preview() {
-            "Microsoft.MinecraftWindowsBeta"
-        } else {
-            "Microsoft.MinecraftUWP"
-        };
-        powershell(r#"
-            $pattern = $env:SFMCL_BEDROCK_INPUT + '_8wekyb3d8bbwe!*'
-            $app = Get-StartApps | Where-Object AppID -Like $pattern | Select-Object -First 1
-            if (!$app) { throw 'Minecraft application entry missing' }
-            Start-Process explorer.exe -ArgumentList ('shell:AppsFolder\' + $app.AppID) -WindowStyle Hidden
-        "#, family).await?;
-        Ok(Value::Null)
+        let package = self.installed_package(id).await?;
+        tokio::task::spawn_blocking(move || activation::launch(&package)).await?
     }
 
     pub async fn store(&self, id: &str) -> Result<Value> {
-        let product = if self.find(id)?.preview() {
+        // Windows may have a newer version than the local catalog.
+        let preview = match self.find(id) {
+            Ok(build) => build.preview(),
+            Err(_) => self.installed_package(id).await?.preview,
+        };
+        let product = if preview {
             "9P5X4QVLC2XR"
         } else {
             "9NBLGGH2JHXJ"
@@ -299,32 +418,72 @@ mod tests {
             97
         );
         let package = Package {
+            full_name: String::new(),
             version: "1.26.7101.0".into(),
             preview: false,
-            gdk: true,
+            app_id: Some("Microsoft.MinecraftUWP_8wekyb3d8bbwe!Game".into()),
+            ..Default::default()
         };
         assert_eq!(
             identify(&builds, &package).unwrap().id,
             "GDK:release:1.26.71.1"
         );
         let preview = Package {
+            full_name: String::new(),
             version: "1.21.12020.0".into(),
             preview: true,
-            gdk: false,
+            app_id: Some("Microsoft.MinecraftWindowsBeta_8wekyb3d8bbwe!App".into()),
+            ..Default::default()
         };
         assert_eq!(
             identify(&builds, &preview).unwrap().id,
             "UWP:preview:1.21.120.20"
         );
         let legacy = Package {
+            full_name: String::new(),
             version: "0.1600.5.0".into(),
             preview: false,
-            gdk: false,
+            app_id: None,
+            ..Default::default()
         };
         assert_eq!(
             identify(&builds, &legacy).unwrap().id,
             "UWP:release:0.16.0.5"
         );
+    }
+
+    #[test]
+    fn deployment_requires_a_complete_package_and_matching_entry() {
+        let mut package = Package {
+            status: "Ok".into(),
+            app_id: Some("family!Game".into()),
+            executable: Some("GameLaunchHelper.exe".into()),
+            ..Default::default()
+        };
+        assert!(package.check_install(true).is_ok());
+        package.partial = true;
+        assert!(package.check_install(true).is_err());
+        package.partial = false;
+        package.status = "Modified".into();
+        assert!(package.check_install(true).is_err());
+        package.status = "Ok".into();
+        package.missing_file = Some("Minecraft.Windows.exe".into());
+        assert!(package.check_install(true).is_err());
+        package.missing_file = None;
+        package.executable = Some("Minecraft.Windows.exe".into());
+        assert!(package
+            .check_install(true)
+            .unwrap_err()
+            .to_string()
+            .contains("备份存档"));
+        assert!(package.check_install(false).is_ok());
+        package.app_id = Some("family!App".into());
+        assert!(package.check_install(false).is_ok());
+        assert!(package.check_install(true).is_err());
+        package.executable = None;
+        assert!(package.check_install(false).is_err());
+        package.app_id = None;
+        assert!(package.check_install(false).is_err());
     }
 
     #[tokio::test]
@@ -335,24 +494,81 @@ mod tests {
         let result = manager.installed().await.unwrap();
         assert!(result["items"].is_array());
         println!("{result}");
+        // Simulate a launcher-managed deployment using only the temporary preferences.
+        for item in result["items"].as_array().unwrap() {
+            if item["build"]["packageType"] == "GDK" {
+                manager
+                    .update(item["build"]["id"].as_str().unwrap(), |prefs| {
+                        prefs.managed = Some(true);
+                    })
+                    .await
+                    .unwrap();
+            }
+        }
+        println!("Managed check: {}", manager.installed().await.unwrap());
+    }
+
+    fn test_installer(root: &std::path::Path) -> Result<Arc<Installer>> {
+        use crate::{config::ConfigStore, downloads::DownloadManager};
+        Ok(Arc::new(Installer {
+            client: crate::http_client()?,
+            jobs: Default::default(),
+            downloads: DownloadManager::open(&root.join("downloads"), 2)?,
+            settings: Arc::new(ConfigStore::open(&root.join("config"))?),
+        }))
+    }
+
+    #[tokio::test]
+    #[ignore = "downloads the official GDK Core package to an isolated directory"]
+    async fn install_gdk_core() -> Result<()> {
+        use crate::downloads::Status;
+        let dir = tempfile::Builder::new()
+            .prefix("sfmcl-gdk-test-")
+            .tempdir()?;
+        let root = dir.path().join("基岩版 GDK");
+        let manager = Manager::new(root.clone())?;
+        let installer = test_installer(dir.path())?;
+        let id = manager.start_gdk_core(&installer)?;
+        assert!(manager.start_gdk_core(&installer).is_err());
+        let job = installer.jobs.get(&id)?;
+        for _ in 0..600 {
+            let snapshot = job.snapshot();
+            if snapshot.status == Status::Failed && !snapshot.clearable {
+                let download = installer
+                    .downloads
+                    .snapshot(snapshot.download_id.as_ref().unwrap())
+                    .await?;
+                eprintln!(
+                    "download failed: {:?} {:?}",
+                    download.error, download.files[0].error
+                );
+                job.cancel_requested();
+            }
+            if snapshot.clearable {
+                assert_eq!(snapshot.status, Status::Completed, "{:?}", snapshot.error);
+                let reopened = Manager::new(root.clone())?;
+                let tool = reopened.managed_wdapp().await.unwrap();
+                assert!(tool.starts_with(&root));
+                assert_eq!(reopened.installed().await?["wdapp"], true);
+                assert_eq!(std::fs::read_dir(&root)?.count(), 1);
+                std::fs::write(tool, b"damaged")?;
+                assert!(reopened.managed_wdapp().await.is_none());
+                return Ok(());
+            }
+            tokio::time::sleep(Duration::from_millis(500)).await;
+        }
+        job.cancel_requested();
+        anyhow::bail!("GDK Core download timed out")
     }
 
     #[tokio::test]
     #[ignore = "live catalog refresh and isolated UWP download, no deployment"]
     async fn download_only() -> Result<()> {
-        use crate::{
-            config::ConfigStore,
-            downloads::{DownloadManager, Status},
-        };
+        use crate::downloads::Status;
         let dir = tempfile::tempdir()?;
         let root = dir.path();
         let manager = Manager::new(root.join("bedrock"))?;
-        let installer = Arc::new(Installer {
-            client: crate::http_client()?,
-            jobs: Default::default(),
-            downloads: DownloadManager::open(&root.join("downloads"), 2)?,
-            settings: Arc::new(ConfigStore::open(&root.join("config"))?),
-        });
+        let installer = test_installer(root)?;
         let response = manager.catalog(&installer.client, true).await?;
         assert_eq!(response["warnings"], json!([]));
         assert!(response["items"].as_array().unwrap().len() >= 536);

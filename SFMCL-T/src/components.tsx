@@ -1,3 +1,4 @@
+import { OverlayScrollbar } from "./OverlayScrollbar";
 import {
   Fragment,
   useEffect,
@@ -168,6 +169,8 @@ export function TabList({
   disabled = false,
   titlebar,
   separator,
+  overlayScrollbar = false,
+  actions,
 }: {
   id: string;
   label: string;
@@ -184,6 +187,8 @@ export function TabList({
   disabled?: boolean;
   titlebar?: { host: HTMLElement; visible: boolean };
   separator?: ReactNode;
+  overlayScrollbar?: boolean;
+  actions?: ReactNode;
 }) {
   const ref = useRef<HTMLDivElement>(null);
   const inTitlebar = !!titlebar;
@@ -258,6 +263,7 @@ export function TabList({
       <div
         ref={ref}
         className={inTitlebar ? "topbar-tab-items" : "tab-items"}
+        id={overlayScrollbar ? `${id}-tabs` : undefined}
         role="tablist"
         aria-label={label}
         onKeyDown={(event) => {
@@ -352,6 +358,15 @@ export function TabList({
           </Fragment>
         ))}
       </div>
+      {overlayScrollbar && (
+        <OverlayScrollbar
+          horizontal
+          label={`${label}滚动条`}
+          list={ref}
+          listId={`${id}-tabs`}
+          contentKey={items.map((item) => item.value).join(",")}
+        />
+      )}
     </>
   );
   return titlebar ? (
@@ -360,7 +375,10 @@ export function TabList({
       titlebar.host,
     )
   ) : (
-    <div className={`has-surface tabs ${className}`}>{tabs}</div>
+    <div className={`has-surface tabs ${className}`}>
+      {tabs}
+      {actions && <div className="tab-actions">{actions}</div>}
+    </div>
   );
 }
 

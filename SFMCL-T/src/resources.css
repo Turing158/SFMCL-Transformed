@@ -6,7 +6,25 @@
   min-height: 100%;
 }
 .resource-center-tabs {
+  --tabs-inset: 7px;
   margin: 0 0 8px;
+}
+.resource-center-tabs .tab-items {
+  margin-inline: var(--tabs-inset);
+  padding-inline: 0;
+  scrollbar-width: none;
+}
+.resource-center-tabs .tab-items::-webkit-scrollbar {
+  display: none;
+}
+.resource-center-tabs .overlay-scrollbar {
+  bottom: var(--surface-stroke);
+  inset-inline: var(--tabs-inset);
+  height: calc(var(--tabs-inset) - var(--surface-stroke));
+  outline-width: 1px;
+}
+.resource-center-tabs .overlay-scrollbar-thumb {
+  height: 100%;
 }
 .modpack-source {
   display: flex;

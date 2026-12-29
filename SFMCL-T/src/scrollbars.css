@@ -19,7 +19,8 @@ html:root
       .pixel-select-popup *,
       .pixel-select-list,
       .pixel-select-list *,
-      .sidebar-favorites
+      .sidebar-favorites,
+      .resource-center-tabs .tab-items
     )
   ) {
   scrollbar-width: auto;
@@ -39,7 +40,8 @@ html:root
       .pixel-select-popup *,
       .pixel-select-list,
       .pixel-select-list *,
-      .sidebar-favorites
+      .sidebar-favorites,
+      .resource-center-tabs .tab-items
     )
   )::-webkit-scrollbar-thumb {
   --scrollbar-opacity: inherit;
@@ -69,13 +71,11 @@ html:root
   position: relative;
   isolation: isolate;
 }
-.scroll-edge-fades::before,
-.scroll-edge-fades::after {
+:is(.scroll-edge-fades, .resource-center-tabs)::before,
+:is(.scroll-edge-fades, .resource-center-tabs)::after {
   content: "";
   position: absolute;
   z-index: 1;
-  inset-inline: 0;
-  height: 24px;
   pointer-events: none;
   opacity: 0;
   background: linear-gradient(
@@ -85,6 +85,11 @@ html:root
   );
   transition: opacity calc(280ms * var(--interface-motion-scale, 1)) ease-in-out;
 }
+.scroll-edge-fades::before,
+.scroll-edge-fades::after {
+  inset-inline: 0;
+  height: 24px;
+}
 .scroll-edge-fades::before {
   top: 0;
 }
@@ -92,7 +97,64 @@ html:root
   --scroll-edge-fade-direction: to top;
   bottom: 0;
 }
+.resource-center-tabs::before,
+.resource-center-tabs::after {
+  --scroll-edge-fade-color: var(--surface-fill);
+  inset-block: var(--tabs-inset);
+  width: 24px;
+}
+.resource-center-tabs::before {
+  --scroll-edge-fade-direction: to right;
+  left: var(--tabs-inset);
+}
+.resource-center-tabs::after {
+  --scroll-edge-fade-direction: to left;
+  right: var(--tabs-inset);
+}
 .scroll-edge-fades[data-scroll-top]::before,
-.scroll-edge-fades[data-scroll-bottom]::after {
+.scroll-edge-fades[data-scroll-bottom]::after,
+.resource-center-tabs:has(> [data-scroll-left])::before,
+.resource-center-tabs:has(> [data-scroll-right])::after {
   opacity: 1;
+}
+
+.overlay-scrollbar {
+  position: absolute;
+  z-index: 2;
+  opacity: 0;
+  outline-offset: -1px;
+  touch-action: none;
+  user-select: none;
+  transition: opacity calc(220ms * var(--interface-motion-scale, 1)) ease;
+}
+:where(.sidebar-favorites-viewport, .resource-center-tabs):hover > .overlay-scrollbar,
+.overlay-scrollbar:is(
+  :hover,
+  :focus-visible,
+  [data-scrolling],
+  [data-dragging]
+) {
+  opacity: 1;
+}
+.overlay-scrollbar:not([data-scrollable]) {
+  opacity: 0;
+  pointer-events: none;
+}
+.overlay-scrollbar-thumb {
+  position: absolute;
+  top: 0;
+  left: 0;
+  border: 1px solid transparent;
+  border-radius: 2px;
+  background: color-mix(in srgb, var(--overlay-thumb-color, var(--muted)) 40%, transparent);
+  background-clip: padding-box;
+  transition: background-color calc(180ms * var(--interface-motion-scale, 1))
+    ease;
+}
+.overlay-scrollbar:is(:hover, :focus-visible)
+  .overlay-scrollbar-thumb {
+  background-color: color-mix(in srgb, var(--overlay-thumb-color, var(--muted)) 65%, transparent);
+}
+.overlay-scrollbar[data-dragging] .overlay-scrollbar-thumb {
+  background-color: color-mix(in srgb, var(--overlay-thumb-color, var(--muted)) 85%, transparent);
 }

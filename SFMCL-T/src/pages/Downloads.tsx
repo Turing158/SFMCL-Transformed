@@ -67,6 +67,19 @@ function JobBadge({ job }: { job: Job }) {
   return <DownloadBadge status={status} label={label} />;
 }
 
+function isActive(status: Status) {
+  return ["running", "paused", "pausing", "queued"].includes(status);
+}
+
+// Count a job and its current transfer once. File filters use downloads alone.
+function taskCount(downloads: Download[], jobs: Job[]) {
+  const ids = new Set(downloads.map((download) => download.id));
+  return (
+    downloads.length +
+    jobs.filter((job) => !job.downloadId || !ids.has(job.downloadId)).length
+  );
+}
+
 function DownloadFileStatus({ status }: { status: Status }) {
   const Icon = {
     completed: Check,
@@ -107,10 +120,16 @@ export function Downloads() {
   const analyzedJob = tasks.jobs.find(
     (job) => job.id === analysis && job.crashReport,
   );
-  const active = tasks.downloads.filter((d) =>
-    ["running", "paused", "pausing", "queued"].includes(d.status),
-  );
+  const active = tasks.downloads.filter((d) => isActive(d.status));
   const failed = tasks.downloads.filter((d) => d.status === "failed");
+  const activeCount = taskCount(
+    active,
+    tasks.jobs.filter((job) => isActive(getJobPresentation(job).status)),
+  );
+  const failedCount = taskCount(
+    failed,
+    tasks.jobs.filter((job) => job.status === "failed"),
+  );
   const speed = tasks.downloads.reduce((a, d) => a + d.speed, 0);
   const selectedJob = tasks.jobs.find((j) => j.id === log);
   const downloads = useMemo(
@@ -118,9 +137,7 @@ export function Downloads() {
       tasks.downloads.filter(
         (d) =>
           filter === "all" ||
-          (filter === "active"
-            ? ["running", "paused", "pausing", "queued"].includes(d.status)
-            : d.status === filter),
+          (filter === "active" ? isActive(d.status) : d.status === filter),
       ),
     [tasks.downloads, filter],
   );
@@ -146,7 +163,7 @@ export function Downloads() {
             进行中的任务
           </span>
           <strong>
-            {active.length}
+            {activeCount}
             <small>个</small>
           </strong>
         </div>
@@ -157,7 +174,7 @@ export function Downloads() {
             需要处理
           </span>
           <strong>
-            {failed.length}
+            {failedCount}
             <small>个任务</small>
           </strong>
         </div>

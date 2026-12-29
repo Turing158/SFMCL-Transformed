@@ -1,5 +1,5 @@
 import { useLayoutEffect, useRef, useState } from "react";
-import type { FormEvent } from "react";
+import type { FormEvent, ReactNode } from "react";
 import {
   AlertTriangle,
   Check,
@@ -29,8 +29,269 @@ export function VersionManageDialog({
   onClose: () => void;
 }) {
   const app = useApp();
+  const actions = useVersionActions(version, onClose);
+  return (
+    <VersionInspector
+      title={version.id}
+      detail={version.path}
+      icon={version.icon}
+      onClose={onClose}
+      onRename={actions.rename}
+      warning="永久删除此版本及其目录，开启隔离时请先备份存档与模组。"
+      removeLabel="删除版本"
+      onRemove={actions.remove}
+    >
+      <button
+        type="button"
+        className="inspector-row inspector-row-action has-surface"
+        aria-label="截图管理"
+        disabled={app.busy}
+        onClick={() => {
+          app.navigate({
+            page: "versions",
+            detail: {
+              kind: "resources",
+              version,
+              resourceKind: "screenshot",
+            },
+          });
+          onClose();
+        }}
+      >
+        <PixelFrame />
+        <span className="inspector-row-icon" aria-hidden="true">
+          <Images size={17} />
+        </span>
+        <span className="inspector-row-copy">
+          <span className="inspector-row-title">截图管理</span>
+          <span className="inspector-row-subtitle">
+            在本地资源中预览、打开和删除游戏截图
+          </span>
+        </span>
+        <ChevronRight
+          size={16}
+          className="inspector-row-chevron"
+          aria-hidden="true"
+        />
+      </button>
+      <button
+        type="button"
+        className="inspector-row inspector-row-action has-surface"
+        aria-label="修改加载器"
+        disabled={app.busy || !!version.error}
+        onClick={() => {
+          app.openVersionPage("loader-modify", version);
+          onClose();
+        }}
+      >
+        <PixelFrame />
+        <span className="inspector-row-icon" aria-hidden="true">
+          <Cpu size={17} />
+        </span>
+        <span className="inspector-row-copy">
+          <span className="inspector-row-title">修改加载器</span>
+          <span className="inspector-row-subtitle">
+            添加、更换或移除加载器，保留存档与配置
+          </span>
+        </span>
+        <ChevronRight
+          size={16}
+          className="inspector-row-chevron"
+          aria-hidden="true"
+        />
+      </button>
+      <div
+        className="inspector-row inspector-row-group has-surface"
+        role="group"
+        aria-label="整合包操作"
+      >
+        <PixelFrame />
+        <div className="inspector-row-group-lead">
+          <span className="inspector-row-icon" aria-hidden="true">
+            <Package size={17} />
+          </span>
+          <div className="inspector-row-copy">
+            <span className="inspector-row-title">整合包</span>
+            <span className="inspector-row-subtitle">
+              更新整合包版本或导出当前实例
+            </span>
+          </div>
+        </div>
+        <div className="inspector-row-buttons">
+          <Button
+            className="compact"
+            disabled={app.busy || !!version.error}
+            onClick={() => {
+              app.openVersionPage("modpack-update", version);
+              onClose();
+            }}
+          >
+            <RefreshCw size={14} aria-hidden="true" />
+            更新
+          </Button>
+          <Button
+            className="compact"
+            disabled={app.busy || !!version.error}
+            onClick={() => {
+              app.openVersionPage("modpack-export", version);
+              onClose();
+            }}
+          >
+            <Package size={14} aria-hidden="true" />
+            导出
+          </Button>
+        </div>
+      </div>
+
+      <button
+        type="button"
+        className="inspector-row inspector-row-action has-surface"
+        aria-label="打开版本目录"
+        disabled={app.busy}
+        onClick={() => void actions.openFolder()}
+      >
+        <PixelFrame />
+        <span className="inspector-row-icon" aria-hidden="true">
+          <FolderOpen size={17} />
+        </span>
+        <span className="inspector-row-copy">
+          <span className="inspector-row-title">打开版本目录</span>
+          <span className="inspector-row-subtitle">
+            在系统文件管理器中浏览此版本文件夹
+          </span>
+        </span>
+        <ChevronRight
+          size={16}
+          className="inspector-row-chevron"
+          aria-hidden="true"
+        />
+      </button>
+
+      <button
+        type="button"
+        className="inspector-row inspector-row-action has-surface"
+        aria-label="打开 native 目录"
+        disabled={app.busy}
+        onClick={() => void actions.openFolder(true)}
+      >
+        <PixelFrame />
+        <span className="inspector-row-icon" aria-hidden="true">
+          <Cpu size={17} />
+        </span>
+        <span className="inspector-row-copy">
+          <span className="inspector-row-title">打开 native 目录</span>
+          <span className="inspector-row-subtitle">
+            查看此版本使用的本地动态链接库目录
+          </span>
+        </span>
+        <ChevronRight
+          size={16}
+          className="inspector-row-chevron"
+          aria-hidden="true"
+        />
+      </button>
+
+      <VersionIconRow
+        onChange={actions.changeIcon}
+        description="选择自定义 PNG 图片替换当前版本图标"
+      />
+      <button
+        type="button"
+        className="inspector-row inspector-row-action has-surface"
+        aria-label="补全资源文件"
+        disabled={app.busy}
+        onClick={() => void actions.repair()}
+      >
+        <PixelFrame />
+        <span className="inspector-row-icon" aria-hidden="true">
+          <RefreshCw size={17} />
+        </span>
+        <span className="inspector-row-copy">
+          <span className="inspector-row-title">补全资源文件</span>
+          <span className="inspector-row-subtitle">
+            校验并重新下载缺失的依赖库与游戏资源
+          </span>
+        </span>
+        <ChevronRight
+          size={16}
+          className="inspector-row-chevron"
+          aria-hidden="true"
+        />
+      </button>
+    </VersionInspector>
+  );
+}
+
+export function VersionIconRow({
+  onChange,
+  description,
+}: {
+  onChange: (reset?: boolean) => void;
+  description: string;
+}) {
+  const app = useApp();
+  return (
+    <div
+      className="inspector-row inspector-row-split has-surface"
+      role="group"
+      aria-label="版本图标操作"
+    >
+      <PixelFrame />
+      <button
+        type="button"
+        className="inspector-row-split-main"
+        aria-label="更换图标"
+        disabled={app.busy}
+        onClick={() => void onChange()}
+      >
+        <span className="inspector-row-icon" aria-hidden="true">
+          <ImagePlus size={17} />
+        </span>
+        <span className="inspector-row-copy">
+          <span className="inspector-row-title">更换图标</span>
+          <span className="inspector-row-subtitle">{description}</span>
+        </span>
+      </button>
+      <button
+        type="button"
+        className="inspector-row-split-side"
+        aria-label="恢复默认图标"
+        data-tooltip="恢复默认图标"
+        disabled={app.busy}
+        onClick={() => void onChange(true)}
+      >
+        <RotateCcw size={15} aria-hidden="true" />
+      </button>
+    </div>
+  );
+}
+
+export function VersionInspector({
+  title,
+  detail,
+  icon,
+  onClose,
+  onRename,
+  warning,
+  removeLabel,
+  onRemove,
+  children,
+  maxLength,
+}: {
+  title: string;
+  detail: string;
+  icon: string;
+  onClose: () => void;
+  onRename: (name: string) => void;
+  warning: string;
+  removeLabel: string;
+  onRemove: () => void;
+  children: ReactNode;
+  maxLength?: number;
+}) {
+  const app = useApp();
   const [editingName, setEditingName] = useState(false);
-  const [name, setName] = useState(version.id);
+  const [name, setName] = useState(title);
   const renameTriggerRef = useRef<HTMLButtonElement>(null);
   const renameInputRef = useRef<HTMLInputElement>(null);
   const renameFormRef = useRef<HTMLFormElement>(null);
@@ -42,7 +303,7 @@ export function VersionManageDialog({
     color: string;
     transform: string;
   } | null>(null);
-  const actions = useVersionActions(version, onClose);
+
   const trimmedName = name.trim();
 
   useLayoutEffect(() => {
@@ -130,13 +391,13 @@ export function VersionManageDialog({
         transform: style.transform,
       };
     }
-    setName(version.id);
+    setName(title);
     setEditingName(true);
   };
 
   const cancelRename = () => {
     setEditingName(false);
-    setName(version.id);
+    setName(title);
     requestAnimationFrame(() => {
       renameTriggerRef.current?.focus({ preventScroll: true });
     });
@@ -145,11 +406,11 @@ export function VersionManageDialog({
   const submitRename = (event: FormEvent) => {
     event.preventDefault();
     if (app.busy || !trimmedName) return;
-    if (trimmedName === version.id) {
+    if (trimmedName === title) {
       cancelRename();
       return;
     }
-    void actions.rename(trimmedName);
+    void onRename(trimmedName);
   };
 
   return (
@@ -166,7 +427,7 @@ export function VersionManageDialog({
     >
       <div className="inspector-identity has-surface">
         <PixelFrame />
-        <ResourceImage path={version.icon} alt="版本图标" />
+        <ResourceImage path={icon} alt="版本图标" />
         <div className="inspector-identity-copy">
           {editingName ? (
             <form
@@ -178,6 +439,7 @@ export function VersionManageDialog({
                 ref={renameInputRef}
                 className="inspector-rename-input"
                 aria-label="版本名称"
+                maxLength={maxLength}
                 autoComplete="off"
                 spellCheck={false}
                 value={name}
@@ -200,9 +462,7 @@ export function VersionManageDialog({
                   className="icon-button has-surface inspector-rename-confirm"
                   aria-label="重命名"
                   data-tooltip="确认重命名"
-                  disabled={
-                    trimmedName === version.id || !trimmedName || app.busy
-                  }
+                  disabled={trimmedName === title || !trimmedName || app.busy}
                 >
                   <PixelFrame />
                   <Check size={16} aria-hidden="true" />
@@ -225,12 +485,12 @@ export function VersionManageDialog({
               ref={renameTriggerRef}
               type="button"
               className="inspector-rename-trigger"
-              aria-label={`重命名版本 ${version.id}`}
+              aria-label={`重命名版本 ${title}`}
               data-tooltip="点击重命名"
               disabled={app.busy}
               onClick={startRename}
             >
-              <span className="inspector-version-name">{version.id}</span>
+              <span className="inspector-version-name">{title}</span>
               <Pencil
                 size={14}
                 className="inspector-rename-icon"
@@ -238,221 +498,12 @@ export function VersionManageDialog({
               />
             </button>
           )}
-          <p className="path-text">{version.path}</p>
+          <p className="path-text">{detail}</p>
         </div>
       </div>
 
       <p className="drawer-section-label">实例操作</p>
-      <div className="inspector-action-list">
-        <button
-          type="button"
-          className="inspector-row inspector-row-action has-surface"
-          aria-label="截图管理"
-          disabled={app.busy}
-          onClick={() => {
-            app.navigate({
-              page: "versions",
-              detail: {
-                kind: "resources",
-                version,
-                resourceKind: "screenshot",
-              },
-            });
-            onClose();
-          }}
-        >
-          <PixelFrame />
-          <span className="inspector-row-icon" aria-hidden="true">
-            <Images size={17} />
-          </span>
-          <span className="inspector-row-copy">
-            <span className="inspector-row-title">截图管理</span>
-            <span className="inspector-row-subtitle">
-              在本地资源中预览、打开和删除游戏截图
-            </span>
-          </span>
-          <ChevronRight
-            size={16}
-            className="inspector-row-chevron"
-            aria-hidden="true"
-          />
-        </button>
-        <button
-          type="button"
-          className="inspector-row inspector-row-action has-surface"
-          aria-label="修改加载器"
-          disabled={app.busy || !!version.error}
-          onClick={() => {
-            app.openVersionPage("loader-modify", version);
-            onClose();
-          }}
-        >
-          <PixelFrame />
-          <span className="inspector-row-icon" aria-hidden="true">
-            <Cpu size={17} />
-          </span>
-          <span className="inspector-row-copy">
-            <span className="inspector-row-title">修改加载器</span>
-            <span className="inspector-row-subtitle">
-              添加、更换或移除加载器，保留存档与配置
-            </span>
-          </span>
-          <ChevronRight
-            size={16}
-            className="inspector-row-chevron"
-            aria-hidden="true"
-          />
-        </button>
-        <div
-          className="inspector-row inspector-row-group has-surface"
-          role="group"
-          aria-label="整合包操作"
-        >
-          <PixelFrame />
-          <div className="inspector-row-group-lead">
-            <span className="inspector-row-icon" aria-hidden="true">
-              <Package size={17} />
-            </span>
-            <div className="inspector-row-copy">
-              <span className="inspector-row-title">整合包</span>
-              <span className="inspector-row-subtitle">
-                更新整合包版本或导出当前实例
-              </span>
-            </div>
-          </div>
-          <div className="inspector-row-buttons">
-            <Button
-              className="compact"
-              disabled={app.busy || !!version.error}
-              onClick={() => {
-                app.openVersionPage("modpack-update", version);
-                onClose();
-              }}
-            >
-              <RefreshCw size={14} aria-hidden="true" />
-              更新
-            </Button>
-            <Button
-              className="compact"
-              disabled={app.busy || !!version.error}
-              onClick={() => {
-                app.openVersionPage("modpack-export", version);
-                onClose();
-              }}
-            >
-              <Package size={14} aria-hidden="true" />
-              导出
-            </Button>
-          </div>
-        </div>
-
-        <button
-          type="button"
-          className="inspector-row inspector-row-action has-surface"
-          aria-label="打开版本目录"
-          disabled={app.busy}
-          onClick={() => void actions.openFolder()}
-        >
-          <PixelFrame />
-          <span className="inspector-row-icon" aria-hidden="true">
-            <FolderOpen size={17} />
-          </span>
-          <span className="inspector-row-copy">
-            <span className="inspector-row-title">打开版本目录</span>
-            <span className="inspector-row-subtitle">
-              在系统文件管理器中浏览此版本文件夹
-            </span>
-          </span>
-          <ChevronRight
-            size={16}
-            className="inspector-row-chevron"
-            aria-hidden="true"
-          />
-        </button>
-
-        <button
-          type="button"
-          className="inspector-row inspector-row-action has-surface"
-          aria-label="打开 native 目录"
-          disabled={app.busy}
-          onClick={() => void actions.openFolder(true)}
-        >
-          <PixelFrame />
-          <span className="inspector-row-icon" aria-hidden="true">
-            <Cpu size={17} />
-          </span>
-          <span className="inspector-row-copy">
-            <span className="inspector-row-title">打开 native 目录</span>
-            <span className="inspector-row-subtitle">
-              查看此版本使用的本地动态链接库目录
-            </span>
-          </span>
-          <ChevronRight
-            size={16}
-            className="inspector-row-chevron"
-            aria-hidden="true"
-          />
-        </button>
-
-        <div
-          className="inspector-row inspector-row-split has-surface"
-          role="group"
-          aria-label="版本图标操作"
-        >
-          <PixelFrame />
-          <button
-            type="button"
-            className="inspector-row-split-main"
-            aria-label="更换图标"
-            disabled={app.busy}
-            onClick={() => void actions.changeIcon()}
-          >
-            <span className="inspector-row-icon" aria-hidden="true">
-              <ImagePlus size={17} />
-            </span>
-            <span className="inspector-row-copy">
-              <span className="inspector-row-title">更换图标</span>
-              <span className="inspector-row-subtitle">
-                选择自定义 PNG 图片替换当前版本图标
-              </span>
-            </span>
-          </button>
-          <button
-            type="button"
-            className="inspector-row-split-side"
-            aria-label="恢复默认图标"
-            data-tooltip="恢复默认图标"
-            disabled={app.busy}
-            onClick={() => void actions.changeIcon(true)}
-          >
-            <RotateCcw size={15} aria-hidden="true" />
-          </button>
-        </div>
-
-        <button
-          type="button"
-          className="inspector-row inspector-row-action has-surface"
-          aria-label="补全资源文件"
-          disabled={app.busy}
-          onClick={() => void actions.repair()}
-        >
-          <PixelFrame />
-          <span className="inspector-row-icon" aria-hidden="true">
-            <RefreshCw size={17} />
-          </span>
-          <span className="inspector-row-copy">
-            <span className="inspector-row-title">补全资源文件</span>
-            <span className="inspector-row-subtitle">
-              校验并重新下载缺失的依赖库与游戏资源
-            </span>
-          </span>
-          <ChevronRight
-            size={16}
-            className="inspector-row-chevron"
-            aria-hidden="true"
-          />
-        </button>
-      </div>
+      <div className="inspector-action-list">{children}</div>
       <div className="inspector-danger-slot has-surface">
         <PixelFrame />
         <div className="inspector-danger-copy">
@@ -460,15 +511,11 @@ export function VersionManageDialog({
             <AlertTriangle size={14} aria-hidden="true" />
             危险操作
           </strong>
-          <p>永久删除此版本及其目录，开启隔离时请先备份存档与模组。</p>
+          <p>{warning}</p>
         </div>
-        <Button
-          danger
-          disabled={app.busy}
-          onClick={() => void actions.remove()}
-        >
+        <Button danger disabled={app.busy} onClick={() => void onRemove()}>
           <Trash2 size={15} aria-hidden="true" />
-          删除版本
+          {removeLabel}
         </Button>
       </div>
     </Modal>

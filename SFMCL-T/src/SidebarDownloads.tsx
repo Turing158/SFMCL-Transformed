@@ -85,29 +85,23 @@ export function SidebarDownloads({
     (app.data.settings.downloadTaskDisplay === "active" &&
       (sidebarProgress.active || sidebarProgress.visible));
   const entry = useDownloadEntryPresence(showDownloadTasks);
-  const download =
-    tasks.downloads.find((d) => d.status === "running") ??
-    tasks.downloads.find((d) => ["pausing", "queued"].includes(d.status)) ??
-    tasks.downloads.find((d) => ["failed", "paused"].includes(d.status)) ??
-    tasks.downloads[0];
   const task =
-    (sidebarProgress.active ||
+    sidebarProgress.active ||
     sidebarProgress.present ||
     (entry.present && !showDownloadTasks)
       ? sidebarProgress.info
-      : undefined) ?? download;
+      : sidebarProgress.fallback;
   const progress = sidebarProgress.present
     ? sidebarProgress.info?.value
     : undefined;
   const downloadTitle = task?.title || "暂无下载任务";
   const taskStatusLabel = task
-    ? "label" in task && task.label
-      ? task.label
-      : sidebarProgress.present &&
-          progress === undefined &&
-          task.status === "running"
+    ? (task.label ??
+      (sidebarProgress.present &&
+      progress === undefined &&
+      task.status === "running"
         ? "等待进度"
-        : statusLabel[task.status]
+        : statusLabel[task.status]))
     : "准备好下一次出发";
   return (
     <>

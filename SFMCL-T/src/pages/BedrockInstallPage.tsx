@@ -1,41 +1,91 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Download, ExternalLink, FolderOpen } from "lucide-react";
-import { api, confirmAction } from "../api";
-import { Button, ResourceImage } from "../components";
+import { api, confirmAction, statusLabel } from "../api";
+import { Button, ErrorBanner, ResourceImage } from "../components";
 import { Input } from "../controls";
 import { useApp } from "../store";
+import { useTaskSelector } from "../tasks";
 import type { BedrockBuild } from "../types";
 import { ResourceSubpage } from "./ResourceSubpage";
 import {
   bedrockIcon,
   channels,
+  gdkJobTitle,
   packages,
   compareVersion,
   type BedrockCatalogState,
 } from "./bedrock";
 
+function GdkBanner({ preview }: { preview: boolean }) {
+  const app = useApp();
+  const job = useTaskSelector(({ jobs }) =>
+    jobs.find((item) => item.title === gdkJobTitle),
+  );
+  const [pending, setPending] = useState<string>();
+  useEffect(() => {
+    if (pending && job?.id === pending) setPending(undefined);
+  }, [pending, job?.id]);
+  const active =
+    job && !job.clearable && !["completed", "cancelled"].includes(job.status);
+  const progress = useTaskSelector(({ downloads }) => {
+    const file = downloads.find((item) => item.id === job?.downloadId);
+    return file?.total
+      ? Math.floor((file.downloaded / file.total) * 100) + "%"
+      : "";
+  });
+  const install = () =>
+    void app.run(async () => {
+      const id = await api<string>("bedrock.installGdkCore");
+      setPending(id);
+    });
+  let message = `安装指定版本需要 Microsoft GDK 的 wdapp.exe。微软商店提供当前${preview ? "预览版" : "正式版"}。\n核心工具包下载约 178 MB，安装后占用约 309 MB。`;
+  if (active) {
+    const step = job.steps[job.currentStep]?.name || job.title;
+    message = `${step} · ${job.status === "running" && progress ? progress : statusLabel[job.status]}`;
+  } else if (job?.status === "failed") {
+    message = `核心工具包安装失败。\n${job.error || "请重试。"}`;
+  }
+  return (
+    <div className="bedrock-gdk-banner">
+      <ErrorBanner
+        message={message}
+        tone={job?.status === "failed" ? "error" : "info"}
+        compact
+      >
+        <Button
+          disabled={!active && (app.busy || !!pending)}
+          onClick={active ? () => app.setPage("downloads") : install}
+        >
+          <Download size={16} />
+          {active ? "查看下载任务" : "下载安装依赖"}
+        </Button>
+      </ErrorBanner>
+    </div>
+  );
+}
+
 export function BedrockInstallPage({
   version,
   catalog,
-  onBack,
 }: {
   version: BedrockBuild;
   catalog: BedrockCatalogState;
-  onBack: () => void;
 }) {
   const app = useApp();
   const { scan, error, loading } = catalog.local;
   const [name, setName] = useState("Minecraft " + version.version);
   const preview = version.channel === "preview";
-  const current = scan?.items.find(
+  const installation = scan?.items.find(
     (item) => (item.build.channel === "preview") === preview,
-  )?.build;
+  );
+  const current = installation?.build;
   const installed = current?.id === version.id;
   const downgrade =
     current && compareVersion(current.version, version.version) >= 0;
   const gdk = version.packageType === "GDK";
   const needGdk = gdk && !scan?.wdapp;
-  const canInstall = scan && !downgrade && !needGdk;
+  const needDeveloperMode = gdk && scan?.developerMode === false;
+  const canInstall = scan && !downgrade && !needGdk && !needDeveloperMode;
   const directory = app.data.dataDir + "\\bedrock\\packages";
   const start = (downloadOnly: boolean) =>
     void app.run(async () => {
@@ -90,19 +140,13 @@ export function BedrockInstallPage({
           ) : loading ? (
             <p>正在检查 Windows 安装状态…</p>
           ) : installed ? (
-            <p>该版本已安装。</p>
+            <p>{installation?.deploymentWarning ?? "该版本已安装。"}</p>
           ) : (
             <>
               {downgrade && (
                 <p>
                   Windows 已安装 {current.version}
                   ，无法直接降级。可单独下载安装包。
-                </p>
-              )}
-              {needGdk && (
-                <p>
-                  安装指定版本需要 Microsoft GDK 的 wdapp.exe。微软商店提供当前
-                  {preview ? "预览版" : "正式版"}。
                 </p>
               )}
               {canInstall && (
@@ -114,8 +158,29 @@ export function BedrockInstallPage({
             </>
           )}
         </div>
+        {scan && !loading && !error && !installed && needGdk && (
+          <GdkBanner preview={preview} />
+        )}
+        {needDeveloperMode && !needGdk && !downgrade && !loading && !error && (
+          <div className="bedrock-gdk-banner">
+            <ErrorBanner
+              message="安装此版本需要 Windows 开发人员模式。开启后切回启动器即可继续安装。"
+              tone="info"
+              compact
+            >
+              <Button
+                disabled={app.busy}
+                onClick={() =>
+                  void app.run(() => api("bedrock.openDeveloperSettings"))
+                }
+              >
+                <ExternalLink size={16} />
+                打开开发人员设置
+              </Button>
+            </ErrorBanner>
+          </div>
+        )}
         <div className="resource-page-actions bedrock-install-actions">
-          <Button onClick={onBack}>返回</Button>
           <Button
             onClick={() =>
               void app.run(() => api("path.open", { path: directory }))

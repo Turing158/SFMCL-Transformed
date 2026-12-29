@@ -1,6 +1,7 @@
 export interface Confirmation {
   id: number;
   message: string;
+  action?: { title: string; label: string; danger?: boolean };
 }
 
 const queue: (Confirmation & { resolve: (confirmed: boolean) => void })[] = [];
@@ -22,11 +23,14 @@ export function currentConfirmation(): Confirmation | null {
   return queue[0] ?? null;
 }
 
-export function confirmAction(message: string): Promise<boolean> {
+export function confirmAction(
+  message: string,
+  action?: Confirmation["action"],
+): Promise<boolean> {
   // Never leave an action waiting when the app's dialog host is unavailable.
   if (!listeners.size) return Promise.resolve(false);
   return new Promise((resolve) => {
-    queue.push({ id: ++nextId, message, resolve });
+    queue.push({ id: ++nextId, message, action, resolve });
     emit();
   });
 }

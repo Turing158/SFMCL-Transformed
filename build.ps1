@@ -39,7 +39,13 @@ $projectRoot = Join-Path $PSScriptRoot 'SFMCL-T'
 $scratch = $null
 $previousOutputEncoding = [Console]::OutputEncoding
 $previousCxxFlags = @{}
-$previousLittleSkinId = $env:SFMCL_T_LITTLESKIN_CLIENT_ID
+$buildChannels = @{
+    SFMCL_T_LITTLESKIN_CLIENT_ID = 'littleskin'
+    SFMCL_T_PLAYTOGETHER_CONFIG = 'playtogether'
+    SFMCL_T_BUNDLED_CURSEFORGE_API_KEY = 'curseforge'
+}
+$previousChannels = @{}
+$packageChannels = @{}
 Push-Location -LiteralPath $PSScriptRoot
 try {
     # Cargo and Node emit UTF-8, including paths containing Chinese characters.
@@ -52,15 +58,19 @@ try {
         throw '-NoExeCompression applies only to single/all.'
     }
     Assert-DevelopmentTools -Targets $targets
-    $littleSkinId = Get-LittleSkinBuildClientId
-    if ($littleSkinId) {
-        Write-Host 'LittleSkin browser login: public Client ID available for packaging.'
-    } else {
-        Write-Warning 'No LittleSkin Client ID. Set SFMCL_T_LITTLESKIN_CLIENT_ID to enable browser login on clean installs.'
+    foreach ($variable in $buildChannels.Keys) {
+        $previousChannels[$variable] = [Environment]::GetEnvironmentVariable($variable, 'Process')
+        $packageChannels[$variable] = Get-BuildChannel -Channel $buildChannels[$variable] -Override $previousChannels[$variable]
+        [Environment]::SetEnvironmentVariable($variable, $packageChannels[$variable], 'Process')
     }
+    Invoke-Checked -File 'node.exe' -Arguments @((Join-Path $projectRoot 'scripts\build-channels.mjs'))
     if ($Check) {
         Write-Host "Build prerequisites OK. Modes: $($modes -join ', '); architectures: $($architectures -join ', ')"
         exit 0
+    }
+    # Dependency installation does not need access to the release channels.
+    foreach ($variable in $buildChannels.Keys) {
+        [Environment]::SetEnvironmentVariable($variable, $null, 'Process')
     }
     Set-Location -LiteralPath $projectRoot
     Sync-NodeDependencies -ProjectRoot $projectRoot -Force:$InstallDependencies
@@ -76,7 +86,6 @@ try {
     [void][IO.Directory]::CreateDirectory($scratch)
     $cli = 'node_modules/@tauri-apps/cli/tauri.js'
     $artifacts = @()
-    $env:SFMCL_T_LITTLESKIN_CLIENT_ID = $littleSkinId
     foreach ($architectureName in $architectures) {
         $target = $targetByArchitecture[$architectureName]
         $binaryDirectory = Join-Path $metadata.target_directory "$target\release"
@@ -93,7 +102,13 @@ try {
             if ($packageMode -eq 'single') { $buildArguments += @('--features', 'single-file') }
             $buildArguments += @('--', '--locked')
             Write-Host "Building Windows $architectureName $packageMode ($target)..."
+            foreach ($variable in $packageChannels.Keys) {
+                [Environment]::SetEnvironmentVariable($variable, $packageChannels[$variable], 'Process')
+            }
             Invoke-Checked -File 'node.exe' -Arguments $buildArguments
+            foreach ($variable in $packageChannels.Keys) {
+                [Environment]::SetEnvironmentVariable($variable, $null, 'Process')
+            }
             if (-not (Test-Path -LiteralPath $binary)) { throw "Missing build output: $binary" }
             Assert-StandaloneExecutable -Path $binary -Architecture $architectureName
 
@@ -134,7 +149,9 @@ try {
     [Console]::Error.WriteLine($_.Exception.Message)
     exit 1
 } finally {
-    $env:SFMCL_T_LITTLESKIN_CLIENT_ID = $previousLittleSkinId
+    foreach ($variable in $previousChannels.Keys) {
+        [Environment]::SetEnvironmentVariable($variable, $previousChannels[$variable], 'Process')
+    }
     [Console]::OutputEncoding = $previousOutputEncoding
     foreach ($cxxVariable in $previousCxxFlags.Keys) {
         [Environment]::SetEnvironmentVariable($cxxVariable, $previousCxxFlags[$cxxVariable], 'Process')

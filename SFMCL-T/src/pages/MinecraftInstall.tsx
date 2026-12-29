@@ -5,9 +5,7 @@ import { Button, Empty, PixelFrame, TabList } from "../components";
 import { api } from "../api";
 import { useApp } from "../store";
 import { matchesVersionFilter } from "../installOptions";
-import type { BedrockBuild, ManifestVersion } from "../types";
-import type { BedrockCatalogState } from "./bedrock";
-import { BedrockCatalog } from "./BedrockCatalog";
+import type { ManifestVersion } from "../types";
 import { CatalogView, type ResourceView } from "./CatalogView";
 import { CatalogItems } from "./CatalogMotion";
 import { LoadingState } from "../LoadingState";
@@ -21,21 +19,14 @@ const versionTypes = [
   { value: "old", label: "历史版" },
   { value: "all", label: "全部" },
 ];
-const windowsTypes = [...versionTypes, { value: "bedrock", label: "基岩版" }];
 const pageSize = 20;
 
 export function MinecraftInstall({
-  bedrock,
-  onEditionChange,
-  onBedrockSelect,
   query,
   view,
   onViewChange,
   onSelect,
 }: {
-  bedrock?: BedrockCatalogState;
-  onEditionChange?: (bedrock: boolean) => void;
-  onBedrockSelect: (version: BedrockBuild) => void;
   query: string;
   view: ResourceView;
   onViewChange: (view: ResourceView) => void;
@@ -51,14 +42,10 @@ export function MinecraftInstall({
     "release",
   );
   const [page, setPage] = useSessionState("MinecraftInstall.page", 0);
-  const activeType = bedrock ? "bedrock" : filter;
-  const javaEdition = !bedrock;
-  const types = onEditionChange ? windowsTypes : versionTypes;
   const results = useTabContentTransition(
-    types.findIndex((type) => type.value === activeType),
+    versionTypes.findIndex((type) => type.value === filter),
   );
   useEffect(() => {
-    if (!javaEdition) return;
     let active = true;
     setLoading(true);
     setError("");
@@ -75,11 +62,11 @@ export function MinecraftInstall({
     return () => {
       active = false;
     };
-  }, [javaEdition, revision, source]);
+  }, [revision, source]);
   useSessionChangeEffect(() => {
     setPage(0);
   }, [query, filter]);
-  const list = (javaEdition ? versions : [])
+  const list = versions
     .filter(
       (version) =>
         matchesVersionFilter(version, filter) &&
@@ -93,14 +80,7 @@ export function MinecraftInstall({
     results.current?.scrollIntoView({ block: "start" });
   };
 
-  const content = bedrock ? (
-    <BedrockCatalog
-      catalog={bedrock}
-      view={view}
-      query={query}
-      onSelect={onBedrockSelect}
-    />
-  ) : (
+  const content = (
     <LoadingState loading={loading} label="正在加载 Minecraft 版本…">
       {error ? (
         <section className="panel has-surface" role="alert">
@@ -211,13 +191,9 @@ export function MinecraftInstall({
           id="minecraft-version-types"
           label="Minecraft 版本类型"
           className="minecraft-version-tabs compact"
-          value={activeType}
-          onValueChange={(next) => {
-            if (next !== "bedrock") setFilter(next);
-            if (!!bedrock !== (next === "bedrock"))
-              onEditionChange?.(next === "bedrock");
-          }}
-          items={types}
+          value={filter}
+          onValueChange={setFilter}
+          items={versionTypes}
         />
         <CatalogView value={view} onValueChange={onViewChange} />
       </div>
@@ -226,8 +202,8 @@ export function MinecraftInstall({
         className="catalog-results tab-panel"
         ref={results}
         role="tabpanel"
-        aria-labelledby={`minecraft-version-types-tab-${activeType}`}
-        aria-busy={bedrock ? bedrock.loading : loading}
+        aria-labelledby={`minecraft-version-types-tab-${filter}`}
+        aria-busy={loading}
         tabIndex={0}
       >
         {content}

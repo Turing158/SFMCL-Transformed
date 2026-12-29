@@ -60,6 +60,9 @@ try {
   ).toBeDisabled();
   await item.click();
   const dialog = page.getByRole("dialog", { name: "下载 Sodium", exact: true });
+  await dialog
+    .getByRole("checkbox", { name: "自动安装必需前置依赖" })
+    .uncheck();
   await page.evaluate(() => {
     window.__pixelTest.delays["resources.download"] = 1000;
     window.__pixelTest.failures["resources.download"] =
@@ -79,7 +82,7 @@ try {
   await expect(
     dialog.getByRole("button", { name: "开始下载", exact: true }),
   ).toBeEnabled();
-  await expect(dialog.getByRole("alert")).toContainText(
+  await expect(dialog.locator('.resource-error[role="alert"]')).toContainText(
     "获取 CurseForge 下载地址超时",
   );
   await expect(dialog).toBeVisible();

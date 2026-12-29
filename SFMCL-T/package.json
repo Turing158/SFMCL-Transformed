@@ -1,7 +1,7 @@
 {
   "name": "sfmcl-t",
   "description": "StarFall Minecraft Launcher-Transformed",
-  "version": "1.1.2",
+  "version": "1.1.3",
   "private": true,
   "type": "module",
   "scripts": {
@@ -61,6 +61,7 @@
     "test:launch-commands": "node scripts/verify-launch-commands.mjs",
     "test:java-list": "node scripts/verify-java-list.mjs",
     "test:java-downloads": "node scripts/verify-java-downloads.mjs",
+    "test:bedrock-management": "node scripts/verify-bedrock-management.mjs",
     "test:versions": "node scripts/verify-versions.mjs",
     "test:multiplayer": "node scripts/verify-multiplayer.mjs",
     "test:all-versions": "node scripts/verify-all-versions.mjs",

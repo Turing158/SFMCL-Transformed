@@ -10,7 +10,7 @@ StarFall Minecraft Launcher-Transformed · 基于 Rust、Tauri 2 和 React 的 M
 
 <p>
   <img src="https://img.shields.io/badge/%E8%B7%A8%E5%B9%B3%E5%8F%B0-Windows%20%7C%20Linux%20%7C%20macOS-0078D4?style=flat-square" alt="跨平台 Windows | Linux | macOS" />
-  <img src="https://img.shields.io/badge/版本-1.1.2-4C8BF5?style=flat-square" alt="版本 1.1.2" />
+  <img src="https://img.shields.io/badge/版本-1.1.3-4C8BF5?style=flat-square" alt="版本 1.1.3" />
   <img src="https://img.shields.io/badge/核心-Rust-DEA584?style=flat-square" alt="Rust 核心" />
   <img src="https://img.shields.io/badge/界面-Tauri%202%20%2B%20React-24C8D8?style=flat-square" alt="Tauri 2 + React" />
   <a href="LICENSE"><img src="https://img.shields.io/badge/许可-MIT-2EA043?style=flat-square" alt="MIT License" /></a>
@@ -247,13 +247,17 @@ SFMCL-Transformed/
 
 完整的源码运行、渠道配置、打包和跨平台验证说明见[开发文档](docs/development.md)。
 
-### 打包 LittleSkin 浏览器登录
+### 打包服务配置
 
-发行包只需带入已获准使用 [LittleSkin 设备代码流](https://manual.littlesk.in/advanced/oauth2/device-authorization-grant) 的公开数字 Client ID。请确认应用已对普通用户开放。这个标识可以从程序中读取，请勿填入 Client Secret、密码或令牌。
+Windows 的单文件版和安装版优先使用下表中的构建变量。变量为空时，`build.ps1` 从当前用户已导入的三个服务渠道读取配置，CurseForge 也兼容旧版 TMCL 的渠道文件。Linux 和 macOS 在构建前设置对应变量。运行 `node build.mjs --check` 可查看各项是否就绪，缺少的渠道会给出提示。
 
-- Windows 的 `build.ps1` 优先使用环境变量 `SFMCL_T_LITTLESKIN_CLIENT_ID`，未设置时自动读取当前用户通过 `--import-channel littleskin` 导入的标识。运行 `./build.ps1 -Check` 可检查是否已配置。单文件版与安装版均适用。
-- 在 Linux、macOS 或直接使用 Cargo、Tauri 构建时，编译前设置 `SFMCL_T_LITTLESKIN_CLIENT_ID`。GitHub Actions 的原生打包和 macOS 签名工作流读取同名仓库变量。
-- 用户本机已导入的 LittleSkin 配置优先于包内默认值。新安装的用户无需导入文件。请勿分发维护者的 `littleskin.dat` 或账号凭据。
+| 服务 | 构建变量 | 值 | GitHub Actions |
+| --- | --- | --- | --- |
+| LittleSkin | `SFMCL_T_LITTLESKIN_CLIENT_ID` | 已获准向普通用户开放[设备代码流](https://manual.littlesk.in/advanced/oauth2/device-authorization-grant)的公开数字 Client ID | 同名仓库变量 |
+| SFMCL 联机 | `SFMCL_T_PLAYTOGETHER_CONFIG` | 与 `--import-channel playtogether` 相同的 JSON，包含 HTTPS 根地址 `api_url`，可选 `fallback_api_urls` 和 `shared_node_urls` 数组 | 同名 Secret |
+| CurseForge | `SFMCL_T_BUNDLED_CURSEFORGE_API_KEY` | 用于发行的单行 API Key | 同名 Secret |
+
+启动器优先使用本机配置，缺失时使用包内默认值。`SFMCL_T_CURSEFORGE_API_KEY` 和 `TMCL_CURSEFORGE_API_KEY` 仅用于运行时覆盖。打包范围限于表中的三个渠道，用户账号和登录令牌留在本机。发行程序和本地编译缓存中的配置可以被读取，请仅使用允许分发的服务值，密钥保存在渠道存储或构建环境中。
 
 ## 许可与致谢
 
