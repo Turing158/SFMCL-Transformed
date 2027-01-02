@@ -16,7 +16,7 @@ use sfmcl_t_core::{
     accounts::Accounts,
     config::{default_download_cache_directory, ConfigStore, Settings},
     downloads::{prepare_cache_directory, DownloadManager, Status},
-    jobs::{JobKind, Jobs},
+    jobs::{JobKind, Jobs, Retry},
     minecraft::{
         crash,
         installer::{InstallRequest, Installer},
@@ -268,6 +268,127 @@ async fn dispatch(app: tauri::AppHandle, r: Arc<Runtime>, op: &str, p: Value) ->
     {
         bail!("本地数据操作已开始，启动器即将自动重新打开");
     }
+    if op == "jobs.retry" {
+        let id = text(&p, "id")?;
+        let job = r.jobs.get(id)?;
+        let (guard, retry) = job.begin_retry()?;
+        let result = match retry {
+            Retry::Command { operation, payload } => {
+                execute(app, r.clone(), operation, (*payload).clone()).await?
+            }
+            Retry::AutoJava { major } => json!(r.java_packages.retry_automatic(major)),
+            Retry::ModInstall { plan } => json!(
+                r.mod_installer
+                    .retry(
+                        plan,
+                        r.downloads.clone(),
+                        r.jobs.clone(),
+                        r.settings.clone(),
+                        resource_resolver(app, &r),
+                    )
+                    .await?
+            ),
+            Retry::LocalModpack {
+                source,
+                root,
+                name,
+                include_optional,
+            } => {
+                // The initial preview was consumed. Inspect the original file again.
+                let modpacks = r.modpacks.clone();
+                let inspection =
+                    tokio::task::spawn_blocking(move || modpacks.inspect(&source)).await??;
+                let payload = json!({
+                    "root": root, "name": name, "includeOptional": include_optional,
+                    "token": inspection.token,
+                });
+                let result = execute(app, r.clone(), "modpacks.install", payload).await;
+                r.modpacks.discard(&inspection.token);
+                result?
+            }
+            _ => bail!("此任务需要在原页面重新确认"),
+        };
+        // Retire the old failure only after the new operation was accepted.
+        if result.as_str() == Some(id) {
+            bail!("上次操作正在结束，请稍后重试");
+        }
+        job.consume_retry();
+        drop(guard);
+        if let Err(error) = r.jobs.clear(id) {
+            job.log(format!("已发起重试，但无法清理旧记录：{error:#}"));
+        }
+        return Ok(result);
+    }
+    execute(app, r, op, p).await
+}
+
+fn resource_resolver(app: tauri::AppHandle, r: &Runtime) -> UrlResolver {
+    let community = r.community.clone();
+    Arc::new(move |url| {
+        let app = app.clone();
+        let community = community.clone();
+        Box::pin(async move {
+            crate::curseforge_download::resolve_with_sources(&app, &url, &community).await
+        })
+    })
+}
+
+// Bind retry to the original selection. One-use plans, credentials and room
+// invitations must never be replayed as generic commands.
+fn retry_action(op: &str, p: &Value, r: &Runtime) -> Result<Option<Retry>> {
+    let operation = match op {
+        "install" => "install",
+        "versions.repair" => "versions.repair",
+        "versions.loader.start" => "versions.loader.start",
+        "bedrock.install" => "bedrock.install",
+        "bedrock.installGdkCore" => "bedrock.installGdkCore",
+        "java.packages.install" => "java.packages.install",
+        "resources.datapacks.install" => "resources.datapacks.install",
+        "modpacks.install" if !p["token"].is_string() => "modpacks.install",
+        "modpacks.update.prepare" | "modpacks.update.start" | "modpacks.export.start" => {
+            let id = text(p, "id")?.to_owned();
+            let directory = p["directory"]
+                .as_str()
+                .map(str::to_owned)
+                .unwrap_or_else(|| r.settings.get().active_dir);
+            return Ok(Some(if op == "modpacks.export.start" {
+                Retry::ModpackExport { directory, id }
+            } else {
+                Retry::ModpackUpdate {
+                    directory,
+                    id,
+                    apply: op == "modpacks.update.start",
+                }
+            }));
+        }
+        _ => return Ok(None),
+    };
+    let mut payload = p.clone();
+    if (op.starts_with("versions.")
+        || (op == "java.packages.install" && p.get("versionId").is_some()))
+        && p.get("directory").is_none()
+    {
+        payload["directory"] = json!(r.settings.get().active_dir);
+    }
+    Ok(Some(Retry::command(operation, payload)))
+}
+
+async fn execute(app: tauri::AppHandle, r: Arc<Runtime>, op: &str, p: Value) -> Result<Value> {
+    let retry = retry_action(op, &p, &r)?;
+    let result = run_operation(app, r.clone(), op, p).await?;
+    if let (Some(action), Some(id)) = (retry, result.as_str()) {
+        r.jobs.get(id)?.set_retry(action);
+    }
+    Ok(result)
+}
+
+async fn run_operation(
+    app: tauri::AppHandle,
+    r: Arc<Runtime>,
+    op: &str,
+    p: Value,
+) -> Result<Value> {
+    use tauri::Manager;
     match op {
         "multiplayer.status" => Ok(json!(r.multiplayer.snapshot())),
         "multiplayer.avatar" => {
@@ -861,6 +982,12 @@ async fn dispatch(app: tauri::AppHandle, r: Arc<Runtime>, op: &str, p: Value) ->
                 .installer
                 .launch_with_target(s.active_version, player, Some(events), target)
                 .await?;
+            let mut retry =
+                json!({ "id": current.active_version, "directory": current.active_dir });
+            if let Some(session) = p.get("sessionId") {
+                retry["sessionId"] = session.clone();
+            }
+            r.jobs.get(&id)?.set_retry(Retry::command("launch", retry));
             let event_id = id.clone();
             tauri::async_runtime::spawn(async move {
                 while let Some(event) = receiver.recv().await {
@@ -1058,14 +1185,7 @@ async fn dispatch(app: tauri::AppHandle, r: Arc<Runtime>, op: &str, p: Value) ->
             let target =
                 datapacks::Target::resolve(&r.settings.get(), decode(p["target"].clone())?)?;
             let title = format!("安装数据包 {}", text(&p, "title")?);
-            let community = r.community.clone();
-            let resolver: UrlResolver = Arc::new(move |url| {
-                let app = app.clone();
-                let community = community.clone();
-                Box::pin(async move {
-                    crate::curseforge_download::resolve_with_sources(&app, &url, &community).await
-                })
-            });
+            let resolver = resource_resolver(app, &r);
             Ok(json!(datapacks::enqueue(
                 target,
                 decode(p["file"].clone())?,
@@ -1268,14 +1388,7 @@ async fn dispatch(app: tauri::AppHandle, r: Arc<Runtime>, op: &str, p: Value) ->
             let mut payload = p.clone();
             payload["root"] = json!(root);
             let request: PrepareRequest = decode(payload)?;
-            let community = r.community.clone();
-            let resolver: UrlResolver = Arc::new(move |url| {
-                let app = app.clone();
-                let community = community.clone();
-                Box::pin(async move {
-                    crate::curseforge_download::resolve_with_sources(&app, &url, &community).await
-                })
-            });
+            let resolver = resource_resolver(app, &r);
             Ok(json!(
                 r.modpacks
                     .prepare_update(request, r.installer.clone(), r.community.clone(), resolver)
@@ -1309,14 +1422,7 @@ async fn dispatch(app: tauri::AppHandle, r: Arc<Runtime>, op: &str, p: Value) ->
         "modpacks.install" => {
             let mut request: ModpackRequest = decode(p)?;
             request.root = r.settings.get().registered_game_root(&request.root)?;
-            let community = r.community.clone();
-            let resolver: UrlResolver = Arc::new(move |url| {
-                let app = app.clone();
-                let community = community.clone();
-                Box::pin(async move {
-                    crate::curseforge_download::resolve_with_sources(&app, &url, &community).await
-                })
-            });
+            let resolver = resource_resolver(app, &r);
             Ok(json!(
                 r.modpacks
                     .start(request, r.installer.clone(), r.community.clone(), resolver)
@@ -1370,14 +1476,7 @@ async fn dispatch(app: tauri::AppHandle, r: Arc<Runtime>, op: &str, p: Value) ->
                 &r.settings.get(),
             )?;
             let enable_paths: Vec<String> = decode(p["enablePaths"].clone())?;
-            let community = r.community.clone();
-            let resolver: UrlResolver = Arc::new(move |url| {
-                let app = app.clone();
-                let community = community.clone();
-                Box::pin(async move {
-                    crate::curseforge_download::resolve_with_sources(&app, &url, &community).await
-                })
-            });
+            let resolver = resource_resolver(app, &r);
             Ok(json!(
                 r.mod_installer
                     .start(

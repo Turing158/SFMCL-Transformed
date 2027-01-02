@@ -19,8 +19,12 @@ const TasksContext = createContext<ReturnType<typeof createTaskStore> | null>(
   null,
 );
 const TaskActionsContext = createContext<{
-  isClearing: (collection: keyof Tasks, id: string) => boolean;
+  pendingAction: (
+    collection: keyof Tasks,
+    id: string,
+  ) => "clear" | "retry" | undefined;
   clearTask: (collection: keyof Tasks, id: string) => Promise<void>;
+  retryTask: (collection: keyof Tasks, id: string) => Promise<void>;
 } | null>(null);
 
 export function TaskProvider({
@@ -36,21 +40,30 @@ export function TaskProvider({
 }) {
   const [store] = useState(createTaskStore);
   const generation = useRef(0);
-  const pendingClears = useRef(new Set<string>());
-  const [clearing, setClearing] = useState<ReadonlySet<string>>(new Set());
-  const clearTask = useCallback(
-    async (collection: keyof Tasks, id: string) => {
+  const pending = useRef(new Map<string, "clear" | "retry">());
+  const [actionsInFlight, setActionsInFlight] = useState(pending.current);
+  const changeTask = useCallback(
+    async (collection: keyof Tasks, id: string, action: "clear" | "retry") => {
       const key = `${collection}:${id}`;
-      if (pendingClears.current.has(key)) return;
-      pendingClears.current.add(key);
-      setClearing(new Set(pendingClears.current));
+      if (pending.current.has(key)) return;
+      pending.current = new Map(pending.current).set(key, action);
+      setActionsInFlight(pending.current);
       try {
         if (collection === "jobs") {
-          await api("jobs.clear", { id });
+          await api(`jobs.${action}`, { id });
         } else {
-          await api("downloads.control", { id, action: "clear" });
+          await api("downloads.control", { id, action });
         }
-        generation.current++;
+        const revision = ++generation.current;
+        if (action === "retry") {
+          // Both buttons for a failed transfer stay locked until its new state arrives.
+          const next = await api<Tasks>("tasks");
+          if (revision === generation.current) {
+            generation.current++;
+            store.update(next);
+          }
+          return;
+        }
         const current = store.getSnapshot();
         store.update({
           ...current,
@@ -59,8 +72,9 @@ export function TaskProvider({
       } catch (error) {
         reportError(String(error));
       } finally {
-        pendingClears.current.delete(key);
-        setClearing(new Set(pendingClears.current));
+        pending.current = new Map(pending.current);
+        pending.current.delete(key);
+        setActionsInFlight(pending.current);
       }
     },
     [store, reportError],
@@ -96,13 +110,20 @@ export function TaskProvider({
     };
   }, [initialized, store, refresh, reportError]);
 
+  const clearTask = useCallback(
+    (collection: keyof Tasks, id: string) =>
+      changeTask(collection, id, "clear"),
+    [changeTask],
+  );
   const actions = useMemo(
     () => ({
-      isClearing: (collection: keyof Tasks, id: string) =>
-        clearing.has(`${collection}:${id}`),
+      pendingAction: (collection: keyof Tasks, id: string) =>
+        actionsInFlight.get(`${collection}:${id}`),
       clearTask,
+      retryTask: (collection: keyof Tasks, id: string) =>
+        changeTask(collection, id, "retry"),
     }),
-    [clearing, clearTask],
+    [actionsInFlight, changeTask, clearTask],
   );
   return (
     <TasksContext.Provider value={store}>

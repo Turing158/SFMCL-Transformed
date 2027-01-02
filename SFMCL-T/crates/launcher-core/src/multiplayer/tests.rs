@@ -569,6 +569,14 @@ accept_dns = false
         assert!(guest.set_avatar(&guest_id, &[1; 255]).is_err());
         guest.set_avatar(&guest_id, &[71; 256]).unwrap();
         wait_ready(&guest, 45).await;
+        assert!(host.snapshot().lan_discovery_name.is_none());
+        tokio::time::timeout(Duration::from_secs(5), async {
+            while guest.snapshot().lan_discovery_name.as_deref() != Some("SFMCL 联机 · Room") {
+                tokio::time::sleep(Duration::from_millis(50)).await;
+            }
+        })
+        .await
+        .expect("guest did not announce the ready world");
         tokio::join!(
             wait_avatar(&host, &[71; 256]),
             wait_avatar(&guest, &[35; 256])
@@ -602,6 +610,7 @@ accept_dns = false
             .unwrap();
         guest.leave(None).await.unwrap();
         host.leave(None).await.unwrap();
+        assert!(guest.snapshot().lan_discovery_name.is_none());
         assert!(guest.set_avatar(&guest_id, &[97; 256]).is_err());
         assert!(host.snapshot().members.is_empty() && guest.snapshot().members.is_empty());
         println!("avatar round trip and update passed, official={official}");

@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { api, external } from "./api";
 import { useApp } from "./store";
-import { useTaskSelector } from "./tasks";
+import { useTaskActions, useTaskSelector } from "./tasks";
 import { usePageActive } from "./PageActivity";
 import { useWindowVisible } from "./windowActivity";
 import type { Step } from "./types";
@@ -25,7 +25,8 @@ const terminal = (status?: string) =>
 // Also serialize across Players unmount/remount when navigating via the sidebar.
 let loginQueue: Promise<void> = Promise.resolve();
 
-export function usePlayerLogin(active: boolean) {
+export function usePlayerLogin(active: boolean, retry?: { jobId: string }) {
+  const { clearTask } = useTaskActions();
   const { run, refresh, notify, navigate } = useApp();
   const pageActive = usePageActive();
   const visible = useWindowVisible();
@@ -100,6 +101,7 @@ export function usePlayerLogin(active: boolean) {
           return;
         }
         session.current = { id: result.jobId, finished: false };
+        if (retry) void clearTask("jobs", retry.jobId);
         setRemaining(result.expiresIn);
         setExpiresAt(Date.now() + result.expiresIn * 1000);
         setLogin(result);
@@ -126,7 +128,7 @@ export function usePlayerLogin(active: boolean) {
         }
       }
     });
-  }, [cancel, cancelJob, notify]);
+  }, [cancel, cancelJob, notify, retry, clearTask]);
 
   useEffect(() => {
     if (!active) {

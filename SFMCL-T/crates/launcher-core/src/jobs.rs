@@ -50,6 +50,56 @@ impl LaunchContext {
     }
 }
 
+/// Only the action kind (and navigation targets) cross IPC. Never restore a
+/// command or its arguments from a saved report.
+#[derive(Clone, Serialize)]
+#[serde(tag = "kind", rename_all = "camelCase")]
+pub enum Retry {
+    Command {
+        #[serde(skip)]
+        operation: &'static str,
+        #[serde(skip)]
+        payload: Arc<serde_json::Value>,
+    },
+    AutoJava {
+        #[serde(skip)]
+        major: u32,
+    },
+    ModInstall {
+        #[serde(skip)]
+        plan: Arc<crate::resources::install::Prepared>,
+    },
+    LocalModpack {
+        #[serde(skip)]
+        source: PathBuf,
+        #[serde(skip)]
+        root: PathBuf,
+        #[serde(skip)]
+        name: String,
+        #[serde(skip)]
+        include_optional: bool,
+    },
+    Login,
+    ModpackUpdate {
+        directory: String,
+        id: String,
+        apply: bool,
+    },
+    ModpackExport {
+        directory: String,
+        id: String,
+    },
+}
+
+impl Retry {
+    pub fn command(operation: &'static str, payload: serde_json::Value) -> Self {
+        Self::Command {
+            operation,
+            payload: Arc::new(payload),
+        }
+    }
+}
+
 #[derive(Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct JobSnapshot {
@@ -66,6 +116,8 @@ pub struct JobSnapshot {
     pub non_cancellable: bool,
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub(crate) clearable: bool,
+    #[serde(skip_deserializing, skip_serializing_if = "Option::is_none")]
+    pub retry: Option<Retry>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub mod_update_path: Option<std::path::PathBuf>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -86,11 +138,37 @@ pub struct JobSnapshot {
 pub struct Job {
     kind: JobKind,
     snapshot: Mutex<JobSnapshot>,
+    retry_lock: tokio::sync::Mutex<()>,
     history_directory: OnceLock<PathBuf>,
     pub cancel: CancellationToken,
     pub command_cancel: CancellationToken,
 }
 impl Job {
+    pub fn set_retry(&self, retry: Retry) {
+        self.update(|s| {
+            if !s.clearable || s.status == Status::Failed {
+                s.retry = Some(retry);
+            }
+        });
+    }
+
+    pub fn begin_retry(&self) -> anyhow::Result<(tokio::sync::MutexGuard<'_, ()>, Retry)> {
+        let guard = self.retry_lock.try_lock().context("任务正在重试")?;
+        let s = self.snapshot.lock().unwrap_or_else(|e| e.into_inner());
+        ensure!(
+            s.status == Status::Failed && s.clearable && !s.non_cancellable,
+            "只能重新发起已经结束的失败任务"
+        );
+        let retry = s.retry.clone().context("请从原页面重新发起任务")?;
+        Ok((guard, retry))
+    }
+
+    /// Once the replacement is accepted, even a stale reference to this job
+    /// must not be able to start another copy.
+    pub fn consume_retry(&self) {
+        self.update(|s| s.retry = None);
+    }
+
     pub(crate) fn set_history_directory(&self, directory: &Path) {
         self.history_directory.get_or_init(|| directory.to_owned());
     }
@@ -190,7 +268,13 @@ impl Job {
             if snapshot.status == Status::Cancelled {
                 self.cancel.cancel();
             }
-            self.update(|current| *current = snapshot);
+            self.update(|current| {
+                let retry = current.retry.take();
+                *current = snapshot;
+                if !current.clearable || current.status == Status::Failed {
+                    current.retry = retry;
+                }
+            });
         }
     }
     fn update(&self, change: impl FnOnce(&mut JobSnapshot)) {
@@ -319,6 +403,9 @@ impl Job {
                     }
                 }
             }
+            if s.status != Status::Failed {
+                s.retry = None;
+            }
             s.clearable = true;
         });
     }
@@ -331,6 +418,7 @@ impl Jobs {
     pub(crate) fn restore_update(&self, snapshot: JobSnapshot, directory: PathBuf) -> Arc<Job> {
         let job = Arc::new(Job {
             kind: JobKind::Other,
+            retry_lock: tokio::sync::Mutex::new(()),
             cancel: CancellationToken::new(),
             command_cancel: CancellationToken::new(),
             snapshot: Mutex::new(snapshot),
@@ -351,13 +439,26 @@ impl Jobs {
             .cloned()
             .ok_or_else(|| anyhow::anyhow!("任务不存在"))
     }
-    pub(crate) fn restore_launch(&self, snapshot: JobSnapshot) -> Arc<Job> {
+    pub(crate) fn restore_launch(&self, mut snapshot: JobSnapshot) -> Arc<Job> {
         let mut jobs = self.jobs.lock().unwrap_or_else(|e| e.into_inner());
         if let Some(job) = jobs.iter().find(|job| job.snapshot().id == snapshot.id) {
             return job.clone();
         }
+        if let Some(launch) = snapshot
+            .launch
+            .as_ref()
+            .filter(|_| !snapshot.clearable || snapshot.status == Status::Failed)
+        {
+            snapshot.retry = Some(Retry::command(
+                "launch",
+                serde_json::json!({
+                    "id": launch.version_id, "directory": launch.directory,
+                }),
+            ));
+        }
         let job = Arc::new(Job {
             kind: JobKind::Launch,
+            retry_lock: tokio::sync::Mutex::new(()),
             cancel: CancellationToken::new(),
             command_cancel: CancellationToken::new(),
             snapshot: Mutex::new(snapshot),
@@ -369,6 +470,7 @@ impl Jobs {
     pub fn create(&self, kind: JobKind, title: String, steps: &[&str]) -> Arc<Job> {
         let job = Arc::new(Job {
             kind,
+            retry_lock: tokio::sync::Mutex::new(()),
             cancel: CancellationToken::new(),
             command_cancel: CancellationToken::new(),
             history_directory: OnceLock::new(),
@@ -383,6 +485,7 @@ impl Jobs {
                 created_at: now(),
                 non_cancellable: false,
                 clearable: false,
+                retry: None,
                 mod_update_path: None,
                 datapack_world: None,
                 loader_modify_path: None,
@@ -447,8 +550,9 @@ impl Jobs {
         let Some(index) = jobs.iter().position(|job| job.snapshot().id == id) else {
             return Ok(());
         };
-        let job = &jobs[index];
-        let snapshot = job.snapshot.lock().unwrap_or_else(|e| e.into_inner());
+        let job = jobs[index].clone();
+        let _guard = job.retry_lock.try_lock().context("任务正在重试")?;
+        let mut snapshot = job.snapshot.lock().unwrap_or_else(|e| e.into_inner());
         ensure!(
             snapshot.clearable && snapshot.status.terminal() && !snapshot.non_cancellable,
             "请先结束任务再清理记录"
@@ -458,7 +562,7 @@ impl Jobs {
             crate::paths::atomic_write(&directory.join(CLEARED_RECORD), b"")
                 .context("无法清理任务记录")?;
         }
-        drop(snapshot);
+        snapshot.retry = None;
         jobs.remove(index);
         Ok(())
     }
@@ -553,6 +657,41 @@ async fn download_with_retention(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn retry_requires_a_finished_failure_and_never_exposes_the_request() {
+        let jobs = Jobs::default();
+        let job = jobs.create(JobKind::Install, "安装".into(), &["下载"]);
+        let payload = serde_json::json!({"name": "test", "root": "private-directory"});
+        job.set_retry(Retry::command("install", payload.clone()));
+        assert!(job.begin_retry().is_err());
+        job.download("batch".into(), Status::Failed);
+        assert!(job.begin_retry().is_err());
+        job.finish(&Err(anyhow::anyhow!("校验失败")));
+        let serialized = serde_json::to_value(job.snapshot()).unwrap();
+        assert_eq!(serialized["retry"], serde_json::json!({"kind": "command"}));
+        assert!(!serialized.to_string().contains("private-directory"));
+        let restored: JobSnapshot = serde_json::from_value(serialized).unwrap();
+        assert!(restored.retry.is_none());
+        let (guard, retry) = job.begin_retry().unwrap();
+        assert!(
+            matches!(retry, Retry::Command { operation: "install", payload: p } if *p == payload)
+        );
+        assert!(job.begin_retry().is_err());
+        assert!(jobs.clear(&job.snapshot().id).is_err());
+        drop(guard);
+        let (guard, _) = job.begin_retry().unwrap();
+        job.consume_retry();
+        drop(guard);
+        assert!(job.begin_retry().is_err());
+        job.set_retry(Retry::command("install", payload.clone()));
+        jobs.clear(&job.snapshot().id).unwrap();
+        assert!(job.begin_retry().is_err());
+        job.set_retry(Retry::command("install", payload));
+        job.finish(&Ok(()));
+        assert!(job.snapshot().retry.is_none());
+        assert!(job.begin_retry().is_err());
+    }
 
     #[test]
     fn only_finished_jobs_can_be_cleared() {

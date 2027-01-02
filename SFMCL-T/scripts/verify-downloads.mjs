@@ -2,6 +2,7 @@ import { chromium, expect } from "@playwright/test";
 import { mkdir, writeFile } from "node:fs/promises";
 import { pixelAppFixture } from "./fixtures/pixel-app.mjs";
 import { downloadsFixture } from "./fixtures/downloads.mjs";
+import { playersFixture } from "./fixtures/players.mjs";
 import { runtimePath } from "./lib/paths.mjs";
 
 const evidence =
@@ -388,8 +389,15 @@ try {
       },
     ];
   });
-  const launchCard = page.locator(".job-card");
-  const launchBadge = launchCard.locator(".job-header .badge");
+  await expect(page.locator('[data-job-id="install-job"]')).toHaveAttribute(
+    "data-exiting",
+    "true",
+  );
+  await expect(page.locator('[data-job-id="install-job"]')).toHaveCount(0);
+  let launchCard = page.locator(
+    '[data-job-id="launch-presentation"] .job-card',
+  );
+  let launchBadge = launchCard.locator(".job-header .badge");
   const finalStep = launchCard.locator(".steps li").last();
   await expect(launchBadge).toHaveText("进行中");
   await expect(finalStep).toHaveClass("running");
@@ -423,6 +431,8 @@ try {
     const job = window.__pixelTest.tasks.jobs[0];
     job.status = "failed";
     job.error = "无法启动 Java 进程";
+    job.clearable = true;
+    job.retry = { kind: "command" };
     job.steps[4].status = "failed";
   });
   await expect(launchBadge).toHaveText("需要处理");
@@ -432,6 +442,124 @@ try {
   checks.push({
     name: "launch-started-status-step-log-and-sidebar-completion",
   });
+  const retryLaunch = launchCard.getByRole("button", {
+    name: "重试 启动 1.21.4",
+    exact: true,
+  });
+  await expect(retryLaunch).toHaveText("重试");
+  await page.evaluate(() => {
+    window.__pixelTest.failures["jobs.retry"] = "暂时无法重新启动";
+  });
+  await retryLaunch.click();
+  await expect(page.getByText(/暂时无法重新启动/).first()).toBeVisible();
+  await expect(retryLaunch).toBeEnabled();
+  await expect(launchCard.locator(".inline-error")).toContainText(
+    "无法启动 Java 进程",
+  );
+  await page.evaluate(() => {
+    delete window.__pixelTest.failures["jobs.retry"];
+    window.__pixelTest.delays["jobs.retry"] = 500;
+  });
+  await retryLaunch.evaluate((button) => {
+    button.click();
+    button.click();
+  });
+  await expect(retryLaunch).toBeDisabled();
+  await expect(
+    launchCard.getByRole("button", { name: /^清理 / }),
+  ).toBeDisabled();
+  await expect(launchBadge).toHaveText("进行中");
+  await expect(retryLaunch).toHaveCount(0);
+  expect(
+    await page.evaluate(() =>
+      window.__pixelTest.requests
+        .filter((request) => request.operation === "jobs.retry")
+        .map((request) => request.payload.id),
+    ),
+  ).toEqual(["launch-presentation", "launch-presentation"]);
+  checks.push({
+    name: "retry-finished-job-once-and-retain-errors-on-rejection",
+  });
+
+  await page.evaluate(() => {
+    const state = window.__pixelTest;
+    state.delays["downloads.control"] = 500;
+    const job = state.tasks.jobs[0];
+    job.downloadId = "batch";
+    job.status = "failed";
+    job.steps[0].status = "failed";
+    state.tasks.downloads = [
+      {
+        id: "batch",
+        title: "游戏文件",
+        status: "failed",
+        completed: 1,
+        fileCount: 2,
+        failed: 1,
+        total: 1024,
+        downloaded: 512,
+        speed: 0,
+        workers: 0,
+        steps: [],
+        error: "网络中断",
+      },
+    ];
+  });
+  const fileRetry = page
+    .locator(".download-card")
+    .getByRole("button", { name: "重试 游戏文件" });
+  await expect(fileRetry).toBeVisible();
+  await expect(retryLaunch).toBeVisible();
+  await expect(page.locator(".download-speed")).toHaveCount(1);
+  await expect(launchCard.locator(".job-header > .badge")).toContainText(
+    "需要处理",
+  );
+  await page.setViewportSize({ width: 850, height: 740 });
+  await page.screenshot({ path: `${evidence}/retry-linked.png` });
+  await page.setViewportSize({ width: 375, height: 740 });
+  await expect(launchCard.locator(".job-toggle strong")).toBeVisible();
+  expect(
+    (await launchCard.locator(".job-toggle strong").boundingBox()).height,
+  ).toBeLessThan(40);
+  await page.screenshot({ path: `${evidence}/retry-narrow-operation.png` });
+  for (const button of [retryLaunch, fileRetry]) {
+    await button.scrollIntoViewIfNeeded();
+    await expect(button).toBeInViewport();
+    const box = await button.boundingBox();
+    expect(box.x).toBeGreaterThanOrEqual(0);
+    expect(box.x + box.width).toBeLessThanOrEqual(375);
+  }
+  await page.screenshot({ path: `${evidence}/retry-narrow.png` });
+  await page.setViewportSize({ width: 850, height: 740 });
+  await fileRetry.click();
+  await expect(retryLaunch).toBeDisabled();
+  await expect(fileRetry).toBeDisabled();
+  await expect(
+    page.locator(".download-card").getByRole("button", { name: /^清理 / }),
+  ).toBeDisabled();
+  await expect(fileRetry).toHaveCount(0);
+  await expect(retryLaunch).toHaveCount(0);
+  expect(
+    await page.evaluate(() =>
+      window.__pixelTest.requests
+        .filter(
+          ({ operation, payload }) =>
+            operation === "downloads.control" && payload.id === "batch",
+        )
+        .map(({ payload }) => payload.action),
+    ),
+  ).toEqual(["retry"]);
+  await page.evaluate(() => {
+    const state = window.__pixelTest;
+    state.tasks.downloads[0].status = "paused";
+    state.tasks.jobs[0].status = "paused";
+    delete state.delays["downloads.control"];
+  });
+  await expect(
+    page.getByRole("button", { name: "继续 游戏文件" }),
+  ).toBeVisible();
+  await expect(page.locator(".downloads-page .task-retry")).toHaveCount(0);
+  checks.push({ name: "retry-shared-transfer-lock-and-pause-distinction" });
   await page.evaluate(() => {
     window.__pixelTest.tasks.jobs = [];
     const base = {
@@ -528,6 +656,103 @@ try {
   }
   checks.push({
     name: "folder-download-actions-all-statuses-installation-legacy-and-themes",
+  });
+  const routes = await browser.newPage({
+    viewport: { width: 1120, height: 740 },
+  });
+  routes.setDefaultTimeout(8000);
+  routes.on("pageerror", (e) => errors.push(e.message));
+  await routes.addInitScript({
+    content: `(${pixelAppFixture.toString()})(); (${playersFixture.toString()})();`,
+  });
+  await routes.addInitScript(() => {
+    const state = window.__pixelTest;
+    state.data.settings.downloadTaskDisplay = "always";
+    const invoke = window.__TAURI_INTERNALS__.invoke;
+    const target = { directory: state.data.settings.activeDir, id: "1.21.4" };
+    const job = (id, retry, status = "failed") => ({
+      id,
+      title: id,
+      status,
+      retry,
+      clearable: true,
+      currentStep: 0,
+      steps: [{ name: "检查", detail: "", status }],
+      log: [],
+    });
+    state.tasks.jobs = [
+      ...Array.from({ length: 12 }, (_, index) =>
+        job("完成-" + index, undefined, "completed"),
+      ),
+      job("登录", { kind: "login" }),
+      job("更新", { kind: "modpackUpdate", ...target, apply: true }),
+      job("导出", { kind: "modpackExport", ...target }),
+    ];
+    window.__TAURI_INTERNALS__.invoke = async (command, args) => {
+      if (command !== "request" || !args.operation.startsWith("modpacks."))
+        return invoke(command, args);
+      state.requests.push(structuredClone(args));
+      if (args.operation === "modpacks.update.info")
+        return {
+          current: { name: "整合包", version: "1" },
+          backups: [],
+          record: null,
+        };
+      if (args.operation === "modpacks.update.discover")
+        return { status: "local", message: "选择本地整合包" };
+      if (args.operation === "modpacks.export.inspect")
+        return {
+          token: "scan",
+          gameDirectory: target.directory,
+          minecraft: target.id,
+          loader: null,
+          files: [],
+          warnings: [],
+          draft: null,
+        };
+      throw new Error("Unexpected operation " + args.operation);
+    };
+  });
+  await routes.goto(process.env.SFMCL_T_UI_URL || "http://127.0.0.1:1420/");
+  const center = routes.locator(".sidebar-task");
+  const retryButton = (name) =>
+    routes.getByRole("button", { name: "重试 " + name, exact: true });
+  await center.click();
+  await expect(routes.locator(".job-card .task-retry")).toHaveCount(3);
+  await retryButton("登录").click();
+  await expect(routes.locator(".device-code")).toBeVisible();
+  await center.click();
+  await expect(retryButton("登录")).toHaveCount(0);
+  await retryButton("更新").click();
+  await expect(
+    routes.getByRole("button", { name: "选择新版整合包" }),
+  ).toBeVisible();
+  await center.click();
+  await expect(retryButton("更新")).toBeVisible();
+  await retryButton("导出").click();
+  const confirm = routes.getByRole("dialog");
+  await confirm.getByRole("button", { name: "取消", exact: true }).click();
+  await expect(retryButton("导出")).toBeVisible();
+  await retryButton("导出").click();
+  await confirm.getByRole("button", { name: "确认", exact: true }).click();
+  await expect(
+    routes.locator(".modpack-export-page .export-source"),
+  ).toBeVisible();
+  const requests = await routes.evaluate(() => window.__pixelTest.requests);
+  expect(
+    requests.filter(({ operation }) => operation === "players.login"),
+  ).toHaveLength(1);
+  expect(
+    requests.filter(
+      ({ operation }) =>
+        operation === "jobs.retry" ||
+        operation === "modpacks.update.start" ||
+        operation === "modpacks.export.start",
+    ),
+  ).toHaveLength(0);
+  await routes.close();
+  checks.push({
+    name: "retry-older-failures-with-fresh-login-and-modpack-review",
   });
   expect(errors).toEqual([]);
   expect(

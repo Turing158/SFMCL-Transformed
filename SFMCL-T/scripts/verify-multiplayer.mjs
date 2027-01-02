@@ -185,6 +185,7 @@ await page.addInitScript(() => {
       gameVersion: hostContext?.gameVersion || "1.21.4",
       address: "127.0.0.1:51234",
       worldOpen: true,
+      lanDiscoveryName: "SFMCL 联机 · 周末的生存世界",
       service: args.operation.includes(".official.") ? "official" : "custom",
       inviteCode: args.operation.includes(".official.") ? "A1B2C3D4" : null,
       members: [
@@ -524,10 +525,10 @@ try {
     window.__pixelTest.tasks.jobs[0].status = "failed";
   });
   await expect(
-    downloads.getByText("文件下载失败。重试下方下载任务后，操作将自动继续。"),
+    downloads.getByText("文件下载失败。点击“重试”后，操作将自动继续。"),
   ).toBeVisible();
   await downloads
-    .getByRole("button", { name: `继续 ${downloadTitle}`, exact: true })
+    .getByRole("button", { name: `重试 ${jobTitle}`, exact: true })
     .click();
   await expect(
     downloads.getByRole("button", {
@@ -1342,6 +1343,17 @@ try {
   await page.evaluate(() => window.__multiplayerTest.finishPreparation());
   await go("联机");
   await expect(main.locator(".multiplayer-service-tabs")).toBeHidden();
+  await expect(
+    main.getByText(/多人游戏列表下方双击「SFMCL 联机 · 周末的生存世界」/),
+  ).toBeVisible();
+  await page.evaluate(() => {
+    delete window.__multiplayerTest.snapshot.lanDiscoveryName;
+  });
+  await expect(main.getByText(/多人游戏 → 直接连接/)).toBeVisible();
+  await page.evaluate(() => {
+    window.__multiplayerTest.snapshot.lanDiscoveryName =
+      "SFMCL 联机 · 周末的生存世界";
+  });
   await main.getByRole("button", { name: "启动并连接" }).click();
   expect(
     await page.evaluate(
@@ -1364,6 +1376,7 @@ try {
     window.__multiplayerTest.snapshot.state = "waiting";
   });
   await expect(main.getByRole("button", { name: "启动并连接" })).toBeDisabled();
+  await expect(main.getByText(/多人游戏列表下方双击/)).toHaveCount(0);
   await page.evaluate(() => {
     window.__multiplayerTest.snapshot.worldOpen = true;
     window.__multiplayerTest.snapshot.state = "ready";
@@ -1832,6 +1845,27 @@ try {
     ),
   ).toBe("A1B2C3D4");
   const sfmclInvite = main.getByLabel("SFMCL联机房间邀请码");
+  await page.evaluate(() => {
+    window.__multiplayerTest.snapshot.lanDiscoveryName =
+      "SFMCL 联机 · 周末生存房间";
+  });
+  await expect(
+    main.getByText(/多人游戏列表下方双击「SFMCL 联机 · 周末生存房间」/),
+  ).toBeVisible();
+  for (const theme of ["light", "dark"]) {
+    await page.evaluate((theme) => {
+      document.documentElement.dataset.theme = theme;
+    }, theme);
+    await page.setViewportSize({ width: 375, height: 800 });
+    expect(
+      await main.evaluate((element) => element.scrollWidth <= element.clientWidth + 1),
+    ).toBe(true);
+    await main.screenshot({
+      path: `${evidence}/lan-discovery-${theme}-375.png`,
+    });
+  }
+  await page.setViewportSize({ width: 1440, height: 1000 });
+  pass("SFMCL 与自定义房间自动发现提示、失败直连回退、世界关闭隐藏及双主题窄窗");
   await checkRoomAvatars();
   pass("SFMCL 和自定义联机共享本机头像、同名远端头像、刷新去重与默认回退");
   await expect(sfmclInvite).toHaveCount(0);

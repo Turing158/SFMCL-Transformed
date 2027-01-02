@@ -974,12 +974,11 @@
   align-items: center;
   gap: 10px;
 }
-.multiplayer-port-row > .pixel-number-input {
+.multiplayer-port-row > .pixel-input {
   flex: 1;
   min-width: 0;
-}
-.multiplayer-port-row .pixel-number-input > input {
-  min-height: 0;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
 }
 .multiplayer-port-row > button {
   flex-shrink: 0;
@@ -1095,7 +1094,7 @@
   .multiplayer-port-row {
     flex-wrap: wrap;
   }
-  .multiplayer-port-row > .pixel-number-input {
+  .multiplayer-port-row > .pixel-input {
     flex-basis: 100%;
   }
   .multiplayer-field :is(input, textarea) {

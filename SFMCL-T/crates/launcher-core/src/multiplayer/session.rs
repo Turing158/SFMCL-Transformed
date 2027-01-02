@@ -1,5 +1,5 @@
 use super::{
-    avatars, components,
+    avatars, components, discovery,
     engine::{self, Engine, Member},
     invitation::{self, Invitation},
     minecraft, official, terracotta, tunnel,
@@ -42,6 +42,8 @@ pub struct Snapshot {
     pub game_version: String,
     pub address: Option<String>,
     pub world_open: bool,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub lan_discovery_name: Option<String>,
     pub members: Vec<Member>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub local_player_name: Option<String>,
@@ -88,6 +90,7 @@ impl Default for Snapshot {
             game_version: String::new(),
             address: None,
             world_open: false,
+            lan_discovery_name: None,
             members: vec![],
             local_player_name: None,
             error: None,
@@ -273,6 +276,11 @@ impl Multiplayer {
                 &["检查组件", "获取组件", "校验并安装"]
             },
         );
+        // Retry preparation only. A room creation or join requires a fresh user action.
+        job.set_retry(crate::jobs::Retry::command(
+            "multiplayer.prepare",
+            serde_json::json!({ "archive": archive, "tunnel": prepare_tunnel }),
+        ));
         state.snapshot = Snapshot {
             state: "preparing".into(),
             session_id: Some(id.clone()),
@@ -522,6 +530,7 @@ impl Multiplayer {
             let done = active.done.clone();
             state.snapshot.state = "leaving".into();
             state.snapshot.world_open = false;
+            state.snapshot.lan_discovery_name = None;
             done
         };
         tokio::time::timeout(Duration::from_secs(30), done.cancelled())
@@ -607,6 +616,8 @@ impl Multiplayer {
         let started = Instant::now();
         let mut was_ready = false;
         let mut misses = 0u8;
+        let (discovery_available, discovery_status) = tokio::sync::watch::channel(false);
+        let discovery_cancel = cancel.child_token();
         let monitor = async {
             loop {
                 ensure!(engine.running(), "联机组件意外退出，请重新创建或加入房间");
@@ -646,6 +657,10 @@ impl Multiplayer {
                     }
                     state.snapshot.members = members;
                     state.snapshot.world_open = ready || (was_ready && misses < 2);
+                    discovery_available.send_replace(state.snapshot.world_open);
+                    if !state.snapshot.world_open {
+                        state.snapshot.lan_discovery_name = None;
+                    }
                     state.snapshot.state = if state.snapshot.world_open {
                         "ready"
                     } else if was_ready {
@@ -668,8 +683,10 @@ impl Multiplayer {
                         self.update(id, |snapshot| {
                             snapshot.state = "connecting".into();
                             snapshot.world_open = false;
+                            snapshot.lan_discovery_name = None;
                             snapshot.error = Some("正在重新读取网络状态".into());
                         });
+                        discovery_available.send_replace(false);
                     }
                 }
                 ensure!(
@@ -680,15 +697,38 @@ impl Multiplayer {
             }
             Ok(())
         };
-        let result = if let Some(channel) = &channel {
-            tokio::pin!(monitor);
-            tokio::select! {
-                outcome = &mut monitor => outcome,
-                _ = channel.run(&engine, &avatars) => monitor.await,
-            }
-        } else {
-            monitor.await
-        };
+        let (_, result) = tokio::join!(
+            async {
+                if !host {
+                    discovery::run(
+                        target,
+                        &invite.name,
+                        discovery_status,
+                        &discovery_cancel,
+                        |name| {
+                            self.update(id, |snapshot| {
+                                snapshot.lan_discovery_name = name
+                                    .filter(|_| snapshot.world_open && snapshot.state == "ready");
+                            });
+                        },
+                    )
+                    .await;
+                }
+            },
+            async {
+                let result = if let Some(channel) = &channel {
+                    tokio::pin!(monitor);
+                    tokio::select! {
+                        outcome = &mut monitor => outcome,
+                        _ = channel.run(&engine, &avatars) => monitor.await,
+                    }
+                } else {
+                    monitor.await
+                };
+                discovery_cancel.cancel();
+                result
+            },
+        );
         let result = if let Some(lease) = lease {
             result.and(lease.stop_close().await)
         } else {

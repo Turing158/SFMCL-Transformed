@@ -7,9 +7,10 @@ export function pixelAppFixture({
 } = {}) {
   const windowsJava = !javaPlatform || javaPlatform === "windows";
   const macJava = javaPlatform === "macos";
-  const unixJdk = (major) => macJava
-    ? `/Library/Java/JavaVirtualMachines/测试 JDK ${major}.jdk/Contents/Home/bin/java`
-    : `/usr/lib/jvm/测试 JDK ${major}/bin/java`;
+  const unixJdk = (major) =>
+    macJava
+      ? `/Library/Java/JavaVirtualMachines/测试 JDK ${major}.jdk/Contents/Home/bin/java`
+      : `/usr/lib/jvm/测试 JDK ${major}/bin/java`;
   const settings = {
     schemaVersion: 1,
     gameDirs: [{ name: "像素工坊", path: "C:/Pixel-Test/Minecraft" }],
@@ -17,10 +18,12 @@ export function pixelAppFixture({
     activeVersion: "1.21.4",
     activePlayer: "pixel-player",
     javaPath: "",
-    javaPaths: windowsJava ? [
-      "C:/Java/jdk-21/bin/javaw.exe",
-      "C:/Very Long Java Installation Directory/Custom Minecraft Runtime/jdk-17/bin/javaw.exe",
-    ] : [unixJdk(21), unixJdk(17)],
+    javaPaths: windowsJava
+      ? [
+          "C:/Java/jdk-21/bin/javaw.exe",
+          "C:/Very Long Java Installation Directory/Custom Minecraft Runtime/jdk-17/bin/javaw.exe",
+        ]
+      : [unixJdk(21), unixJdk(17)],
     autoMemory: true,
     memoryMb: 4096,
     isolation: true,
@@ -88,7 +91,14 @@ export function pixelAppFixture({
   };
   const data = {
     settings,
-    ...(javaPlatform && { desktopCapabilities: { platform: javaPlatform, powershellAvailable, hideToTray: true, hardwareAccelerationSetting: windowsJava } }),
+    ...(javaPlatform && {
+      desktopCapabilities: {
+        platform: javaPlatform,
+        powershellAvailable,
+        hideToTray: true,
+        hardwareAccelerationSetting: windowsJava,
+      },
+    }),
     players: [
       {
         uuid: "pixel-player",
@@ -149,10 +159,16 @@ export function pixelAppFixture({
         "offlineLan",
       ].map((key) => [key, structuredClone(value[key])]),
     );
-  const javaKey = (path) => windowsJava ? path.replaceAll("\\", "/").toLowerCase() : path;
+  const javaKey = (path) =>
+    windowsJava ? path.replaceAll("\\", "/").toLowerCase() : path;
   const javaRuntime = (path) => {
     const major = Number(path.match(/jdk[- ](\d+)/i)?.[1] || 21);
-    return { path, major, version: `${major}.0.1`, architecture: macJava ? "arm64" : "x64" };
+    return {
+      path,
+      major,
+      version: `${major}.0.1`,
+      architecture: macJava ? "arm64" : "x64",
+    };
   };
   const javaInventory = [
     ...settings.javaPaths,
@@ -257,13 +273,20 @@ export function pixelAppFixture({
         case "bootstrap":
           return structuredClone(data);
         case "game-directories.preview": {
-          const root = payload.path.endsWith("/.minecraft") ? payload.path : payload.path + "/.minecraft";
+          const root = payload.path.endsWith("/.minecraft")
+            ? payload.path
+            : payload.path + "/.minecraft";
           const path = root.slice(0, -"/.minecraft".length);
-          const existing = data.settings.gameDirs.find(d => d.path === path);
-          return existing ? { kind: "registered", directory: existing } : {
-            kind: "preview", root, versionCount: 2, readOnly: false,
-            directory: { path, name: path.split("/").pop() },
-          };
+          const existing = data.settings.gameDirs.find((d) => d.path === path);
+          return existing
+            ? { kind: "registered", directory: existing }
+            : {
+                kind: "preview",
+                root,
+                versionCount: 2,
+                readOnly: false,
+                directory: { path, name: path.split("/").pop() },
+              };
         }
         case "tasks":
           return structuredClone(tasks);
@@ -275,6 +298,20 @@ export function pixelAppFixture({
             job.status = "completed";
           } else if (job) job.status = "cancelled";
           return null;
+        }
+        case "jobs.retry": {
+          const job = tasks.jobs.find((item) => item.id === payload.id);
+          if (!job?.clearable || job.status !== "failed" || !job.retry)
+            throw new Error("只能重新发起已经结束的失败任务");
+          job.clearable = false;
+          job.status = "running";
+          job.error = null;
+          job.downloadId = null;
+          job.currentStep = 0;
+          job.steps.forEach((step, index) => {
+            step.status = index ? "queued" : "running";
+          });
+          return job.id;
         }
         case "jobs.clear": {
           const job = tasks.jobs.find((item) => item.id === payload.id);

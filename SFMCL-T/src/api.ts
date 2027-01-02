@@ -18,8 +18,15 @@ export async function api<T = unknown>(
     throw new Error(
       "此操作需要在 SFMCL-T 桌面应用中运行。请使用 npm run desktop 启动。",
     );
-  if (operation === "launch" && !(await flushAutoSaves()))
-    throw new Error("设置暂时无法自动保存，请稍后重试启动游戏。");
+  if (
+    (operation === "launch" || operation === "jobs.retry") &&
+    !(await flushAutoSaves())
+  )
+    throw new Error(
+      operation === "launch"
+        ? "设置暂时无法自动保存，请稍后重试启动游戏。"
+        : "设置暂时无法自动保存，请稍后重试。",
+    );
   const done = beginStartupWork();
   try {
     return await invoke<T>("request", { operation, payload });

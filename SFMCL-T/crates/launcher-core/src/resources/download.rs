@@ -10,7 +10,7 @@ pub fn installation_folder(kind: &str) -> Result<Option<&'static str>> {
         "mod" => Ok(Some("mods")),
         "resourcepack" => Ok(Some("resourcepacks")),
         "shader" => Ok(Some("shaderpacks")),
-        "datapack" | "modpack" => Ok(None),
+        "datapack" | "modpack" | "file" => Ok(None),
         _ => bail!("此资源类型不支持下载"),
     }
 }
@@ -57,6 +57,7 @@ mod tests {
     #[test]
     fn datapacks_require_a_selected_folder_instead_of_a_game_installation() {
         assert_eq!(installation_folder("datapack").unwrap(), None);
+        assert_eq!(installation_folder("file").unwrap(), None);
         assert_eq!(installation_folder("mod").unwrap(), Some("mods"));
         assert_eq!(
             installation_folder("resourcepack").unwrap(),

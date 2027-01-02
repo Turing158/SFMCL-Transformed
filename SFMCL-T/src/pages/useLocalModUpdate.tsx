@@ -115,6 +115,11 @@ export function useLocalModUpdate(item: LocalResource, version: Version) {
       jobId ? j.id === jobId : j.modUpdatePath === item.path,
     ),
   );
+  // Once the original request has been observed, follow retries by file path.
+  useEffect(() => {
+    if (jobId && job?.id === jobId && job.modUpdatePath === item.path)
+      setJobId("");
+  }, [jobId, job, item.path]);
   const download = useTaskSelector((tasks) =>
     tasks.downloads.find((d) => d.id === job?.downloadId),
   );

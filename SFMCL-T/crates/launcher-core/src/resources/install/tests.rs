@@ -604,6 +604,97 @@ fn occupied_source_rolls_back_previously_published_files() {
 }
 
 #[tokio::test]
+async fn retry_consumed_mod_plan_rechecks_the_game_and_inventory() {
+    let game = scratch();
+    let data = scratch();
+    let root = game.path();
+    fs::create_dir_all(root.join("versions/test")).unwrap();
+    fs::write(
+        root.join("versions/test/test.json"),
+        json!({"id":"test","clientVersion":"1.20.1","libraries":[]}).to_string(),
+    )
+    .unwrap();
+    let settings = Arc::new(crate::config::ConfigStore::open(data.path()).unwrap());
+    let mut config = settings.get();
+    config.game_dirs.push(crate::config::GameDirectory {
+        name: "test".into(),
+        path: root.to_string_lossy().into_owned(),
+        direct_root: true,
+    });
+    settings.save(config).unwrap();
+    let target = Target::resolve(root.into(), "test", &settings.get()).unwrap();
+    let installer = ModInstaller::default();
+    installer.prepared.lock().unwrap().insert(
+        "test".into(),
+        Prepared {
+            inventory: Inventory::read(&target.game).unwrap(),
+            target: target.clone(),
+            selections: vec![selection("main", &jar("main"))],
+            replacing: None,
+            created: Instant::now(),
+        },
+    );
+    let downloads = DownloadManager::open(&data.path().join("downloads"), 2).unwrap();
+    let jobs = Arc::new(Jobs::default());
+    let resolver: UrlResolver = Arc::new(|_| Box::pin(async { bail!("test failure") }));
+    let id = installer
+        .start(
+            "test",
+            target.clone(),
+            vec![],
+            downloads.clone(),
+            jobs.clone(),
+            settings.clone(),
+            resolver.clone(),
+        )
+        .await
+        .unwrap();
+    let job = jobs.get(&id).unwrap();
+    tokio::time::timeout(Duration::from_secs(5), async {
+        while !job.snapshot().clearable {
+            tokio::time::sleep(Duration::from_millis(10)).await;
+        }
+    })
+    .await
+    .unwrap();
+    assert!(installer.prepared.lock().unwrap().is_empty());
+    let (_guard, jobs::Retry::ModInstall { plan }) = job.begin_retry().unwrap() else {
+        panic!("missing mod retry");
+    };
+    write_jar(&target.game, "mods/changed.jar", &jar("changed"));
+    let error = installer
+        .retry(
+            plan.clone(),
+            downloads.clone(),
+            jobs.clone(),
+            settings.clone(),
+            resolver.clone(),
+        )
+        .await
+        .unwrap_err();
+    assert!(
+        error.to_string().contains("本地模组或资源已变化"),
+        "{error}"
+    );
+    fs::remove_file(target.game.join("mods/changed.jar")).unwrap();
+    let next = installer
+        .retry(plan, downloads, jobs.clone(), settings, resolver)
+        .await
+        .unwrap();
+    assert_ne!(next, id);
+    let retried = jobs.get(&next).unwrap();
+    tokio::time::timeout(Duration::from_secs(5), async {
+        while !retried.snapshot().clearable {
+            tokio::time::sleep(Duration::from_millis(10)).await;
+        }
+    })
+    .await
+    .unwrap();
+    assert_eq!(retried.snapshot().error.as_deref(), Some("test failure"));
+    assert!(retried.begin_retry().is_ok());
+}
+
+#[tokio::test]
 async fn failed_file_batch_retries_the_same_install_without_publishing_early() {
     failed_batch(false).await;
 }

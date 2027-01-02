@@ -62,6 +62,7 @@ export type PlayerNavigationEntry = {
   | { login?: never }
   | {
       login: PlayerLoginKind;
+      retry?: { jobId: string };
       yggdrasilImport?: { server: string; id: string };
     }
 );
@@ -87,6 +88,7 @@ export type PrimaryNavigationEntry =
       page: "versions";
       detail: {
         kind: VersionPage;
+        retry?: { jobId: string; apply: boolean };
         version: Version;
         resource?: LocalResource;
         resourceKind?: "screenshot";

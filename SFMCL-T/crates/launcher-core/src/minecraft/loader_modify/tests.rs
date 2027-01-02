@@ -432,32 +432,21 @@ fn rename_does_not_bless_a_modified_profile() {
 }
 
 #[tokio::test]
-async fn target_mod_preflight_reports_loader_mismatch_without_changing_files() {
-    use std::io::Write;
+async fn loader_preview_does_not_require_a_readable_mod_directory() {
     let scratch = scratch();
-    let game = scratch.path().join("game");
-    std::fs::create_dir_all(game.join("mods")).unwrap();
-    let path = game.join("mods/fabric-only.jar");
-    let mut zip = zip::ZipWriter::new(std::fs::File::create(&path).unwrap());
-    zip.start_file("fabric.mod.json", zip::write::SimpleFileOptions::default())
-        .unwrap();
-    zip.write_all(br#"{"id":"fabric-only","version":"1.0"}"#)
-        .unwrap();
-    zip.finish().unwrap();
-    let before = std::fs::read(&path).unwrap();
-    let loader = Some(LoaderChoice {
-        kind: "Forge".into(),
-        version: "47.2.18".into(),
-        metadata: Value::Null,
-    });
-    assert!(
-        mod_check::check(game.clone(), check_profile("1.20.1", &loader), true)
-            .await
-            .unwrap_err()
-            .to_string()
-            .contains("fabric-only.jar")
-    );
-    assert_eq!(std::fs::read(path).unwrap(), before);
+    let (installer, install) = fixture(scratch.path());
+    let path = install.root.join("versions/test/mods");
+    // A regular file makes any attempt to enumerate the directory fail.
+    std::fs::write(&path, b"untouched").unwrap();
+    let request = ModifyRequest {
+        expected: info(&installer, &install.root, "test").unwrap().fingerprint,
+        id: "test".into(),
+        root: install.root,
+        loader: None,
+        new_name: None,
+    };
+    preview(&installer, &request).await.unwrap();
+    assert_eq!(std::fs::read(path).unwrap(), b"untouched");
 }
 
 #[tokio::test]

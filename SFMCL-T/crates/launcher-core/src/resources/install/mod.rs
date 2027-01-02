@@ -183,7 +183,7 @@ pub(crate) struct Selection {
     pub existing: Option<LocalFile>,
 }
 
-struct Prepared {
+pub struct Prepared {
     target: Target,
     inventory: Inventory,
     selections: Vec<Selection>,
@@ -423,6 +423,38 @@ impl ModInstaller {
         }) {
             bail!("启用列表包含安装清单之外的文件");
         }
+        self.start_checked(Arc::new(prepared), downloads, jobs, settings, resolver)
+            .await
+    }
+
+    pub async fn retry(
+        &self,
+        plan: Arc<Prepared>,
+        downloads: Arc<DownloadManager>,
+        jobs: Arc<Jobs>,
+        settings: Arc<crate::config::ConfigStore>,
+        resolver: UrlResolver,
+    ) -> Result<String> {
+        let current = settings.get();
+        let root = current.registered_game_root(&plan.target.root)?;
+        if plan.created.elapsed() > Duration::from_secs(600)
+            || Target::resolve(root, &plan.target.version_id, &current)? != plan.target
+        {
+            bail!("安装清单已过期或游戏环境已变化，请重新检查前置依赖");
+        }
+        self.start_checked(plan, downloads, jobs, settings, resolver)
+            .await
+    }
+
+    async fn start_checked(
+        &self,
+        prepared: Arc<Prepared>,
+        downloads: Arc<DownloadManager>,
+        jobs: Arc<Jobs>,
+        settings: Arc<crate::config::ConfigStore>,
+        resolver: UrlResolver,
+    ) -> Result<String> {
+        let target = prepared.target.clone();
         let lock = transaction::lock(&target.game)?;
         let game = target.game.clone();
         let inventory = tokio::task::spawn_blocking(move || Inventory::read(&game)).await??;
@@ -459,6 +491,9 @@ impl ModInstaller {
                 "校验并安装",
             ],
         );
+        job.set_retry(jobs::Retry::ModInstall {
+            plan: prepared.clone(),
+        });
         if let Some(path) = update_path {
             job.set_mod_update_path(path);
         }

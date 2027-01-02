@@ -211,6 +211,10 @@ export interface CrashReport {
 export interface Job {
   nonCancellable?: boolean;
   clearable?: boolean;
+  retry?:
+    | { kind: "command" | "autoJava" | "modInstall" | "localModpack" | "login" }
+    | { kind: "modpackUpdate"; directory: string; id: string; apply: boolean }
+    | { kind: "modpackExport"; directory: string; id: string };
   id: string;
   modUpdatePath?: string;
   datapackWorld?: string;

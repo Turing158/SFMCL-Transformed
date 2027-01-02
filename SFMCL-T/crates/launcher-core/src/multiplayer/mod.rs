@@ -1,6 +1,7 @@
 //! Isolated, application-owned EasyTier sessions for Minecraft Java.
 mod avatars;
 mod components;
+mod discovery;
 mod engine;
 pub mod invitation;
 mod lan;

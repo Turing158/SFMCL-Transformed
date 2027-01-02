@@ -20,7 +20,7 @@ import { Checkbox, Input, Select } from "../controls";
 import { LoadingState } from "../LoadingState";
 import { PageHeader } from "../PageHeader";
 import { useApp } from "../store";
-import { useTaskSelector } from "../tasks";
+import { useTaskActions, useTaskSelector } from "../tasks";
 import type { Version } from "../types";
 import type { ModpackInspection } from "../modpacks";
 import { modpackName, modpackNameError } from "../modpacks";
@@ -35,8 +35,15 @@ import { useTabContentTransition } from "../useTabContentTransition";
 import "../modpack-export.css";
 import "../modpack-update.css";
 
-export function ModpackUpdatePage({ version }: { version: Version }) {
+export function ModpackUpdatePage({
+  version,
+  retry,
+}: {
+  version: Version;
+  retry?: { jobId: string; apply: boolean };
+}) {
   const app = useApp();
+  const { clearTask } = useTaskActions();
   const target = useRef({
     id: version.id,
     directory: version.directory ?? app.data.settings.activeDir,
@@ -79,9 +86,13 @@ export function ModpackUpdatePage({ version }: { version: Version }) {
   const job = useTaskSelector((tasks) =>
     tasks.jobs.find((job) => job.id === (applyJob || checkJob)),
   );
-  const running =
-    !!(checkJob || applyJob) &&
-    (!job || !["completed", "cancelled", "failed"].includes(job.status));
+  const waitingForDownload =
+    job?.status === "failed" && !!job.downloadId && !job.clearable;
+  const finished =
+    !!job &&
+    !waitingForDownload &&
+    ["completed", "cancelled", "failed"].includes(job.status);
+  const running = !!(checkJob || applyJob) && !finished;
   const locked = !!busy || running;
   const animation = useTabContentTransition(
     ["source", "review", "confirm"].indexOf(step),
@@ -151,8 +162,10 @@ export function ModpackUpdatePage({ version }: { version: Version }) {
         currentIncludeOptional: value.record?.includeOptional ?? false,
         inferOptional: found.inferOptional,
       });
-      if (active(ticket)) setCheckJob(id);
-      else void api("jobs.cancel", { id }).catch(() => {});
+      if (active(ticket)) {
+        setCheckJob(id);
+        if (retry && !retry.apply) void clearTask("jobs", retry.jobId);
+      } else void api("jobs.cancel", { id }).catch(() => {});
     } catch (error) {
       if (active(ticket)) {
         setError(String(error));
@@ -175,10 +188,9 @@ export function ModpackUpdatePage({ version }: { version: Version }) {
       if (check) void api("jobs.cancel", { id: check }).catch(() => {});
       if (token) void api("modpacks.update.discard", { token }).catch(() => {});
     };
-  }, []);
+  }, [retry]);
   useEffect(() => {
-    if (!job || !["completed", "failed", "cancelled"].includes(job.status))
-      return;
+    if (!job || !finished) return;
     let active = true;
     if (applyJob) {
       void loadInfo().catch((error) => setError(String(error)));
@@ -228,7 +240,7 @@ export function ModpackUpdatePage({ version }: { version: Version }) {
     return () => {
       active = false;
     };
-  }, [job?.id, job?.status, checkJob, applyJob]);
+  }, [job?.id, job?.status, finished, checkJob, applyJob]);
   async function run(label: string, action: () => Promise<void>) {
     setBusy(label);
     setError("");
@@ -291,8 +303,10 @@ export function ModpackUpdatePage({ version }: { version: Version }) {
         includeOptional: optional,
         currentIncludeOptional: originalOptional,
       });
-      if (alive.current) setCheckJob(id);
-      else void api("jobs.cancel", { id }).catch(() => {});
+      if (alive.current) {
+        setCheckJob(id);
+        if (retry && !retry.apply) void clearTask("jobs", retry.jobId);
+      } else void api("jobs.cancel", { id }).catch(() => {});
     } catch (error) {
       await Promise.all(
         inspected.map((token) =>
@@ -668,6 +682,7 @@ export function ModpackUpdatePage({ version }: { version: Version }) {
                             },
                           );
                           setApplyJob(id);
+                          if (retry?.apply) void clearTask("jobs", retry.jobId);
                           setPlan(null);
                         })
                       }

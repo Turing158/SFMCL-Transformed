@@ -35,6 +35,7 @@ use tokio_util::sync::CancellationToken;
 pub type UrlResolver = Arc<dyn Fn(String) -> BoxFuture<'static, Result<String>> + Send + Sync>;
 
 struct Prepared {
+    source: Option<PathBuf>,
     temporary: tempfile::TempDir,
     pack: Pack,
 }
@@ -82,7 +83,14 @@ impl Modpacks {
         if prepared.len() >= 8 {
             bail!("待安装的整合包过多，请关闭其他安装窗口");
         }
-        prepared.insert(token.clone(), Prepared { temporary, pack });
+        prepared.insert(
+            token.clone(),
+            Prepared {
+                source: Some(source.to_owned()),
+                temporary,
+                pack,
+            },
+        );
         Ok(Inspection { token, info })
     }
     pub fn discard(&self, token: &str) {
@@ -156,6 +164,14 @@ impl Modpacks {
                 "发布整合包实例",
             ],
         );
+        if let Some(source) = prepared.as_ref().and_then(|pack| pack.source.as_ref()) {
+            job.set_retry(jobs::Retry::LocalModpack {
+                source: source.clone(),
+                root: request.root.clone(),
+                name: request.name.clone(),
+                include_optional: request.include_optional,
+            });
+        }
         let id = job.snapshot().id;
         tokio::spawn(async move {
             let _lock = lock;
@@ -233,7 +249,11 @@ async fn install(
             parser::parse(&extracted, &cancel)
         })
         .await?;
-        Prepared { temporary, pack }
+        Prepared {
+            source: None,
+            temporary,
+            pack,
+        }
     };
     archive::check_cancel(&job.cancel)?;
     let stage = work.join("game");

@@ -7,7 +7,7 @@ use std::sync::{
 
 #[derive(Default)]
 pub struct Updater {
-    active: Mutex<Option<Arc<Job>>>,
+    active: Mutex<Option<(String, Arc<Job>)>>,
     installing: AtomicBool,
 }
 
@@ -38,7 +38,10 @@ pub fn start(
             .active
             .lock()
             .unwrap_or_else(|e| e.into_inner());
-        if let Some(job) = active.as_ref() {
+        if let Some((active_version, job)) = active.as_ref() {
+            if active_version != &version {
+                bail!("另一个版本的启动器更新正在进行，请稍后重试");
+            }
             return Ok(job.snapshot().id);
         }
         let target = native::current_target()?;
@@ -48,7 +51,11 @@ pub fn start(
             format!("更新启动器 v{version}"),
             &["获取更新", "下载更新", "校验文件", "安装启动器"],
         );
-        *active = Some(job.clone());
+        job.set_retry(sfmcl_t_core::jobs::Retry::command(
+            "updates.install",
+            serde_json::json!({ "version": version }),
+        ));
+        *active = Some((version.clone(), job.clone()));
         drop(active);
         let id = job.snapshot().id;
         tauri::async_runtime::spawn(async move {

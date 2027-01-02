@@ -1,27 +1,3 @@
-.downloads-page .section-heading.downloads-filter-heading {
-  position: relative;
-  /* The scene includes its own empty space to the left of the pickaxe. */
-  column-gap: 0;
-  flex-wrap: nowrap;
-  min-height: 64px;
-  overflow: clip;
-}
-.downloads-page .downloads-filter-heading > .tabs {
-  flex: 0 0 auto;
-  width: max-content;
-  max-width: none;
-  z-index: 1;
-}
-.downloads-filter-heading > .tabs > .tab-items {
-  overflow: clip;
-}
-.downloads-filter-heading > .download-mining {
-  position: absolute;
-  top: 50%;
-  right: 0;
-  transform: translateY(-50%);
-  pointer-events: none;
-}
 .download-mining {
   display: flex;
   align-items: center;
@@ -83,7 +59,7 @@
 .download-mine-queue,
 .download-mine-rest-queue {
   position: absolute;
-  left: 96px;
+  left: calc(96px + var(--mine-offset-x, 0px));
   bottom: 10px;
   width: 36px;
   height: 36px;
@@ -147,7 +123,7 @@
 }
 .download-mine-pick {
   position: absolute;
-  left: 61px;
+  left: calc(61px + var(--mine-offset-x, 0px));
   top: 10px;
   width: 38px;
   height: 38px;
@@ -163,7 +139,7 @@
 }
 .download-mine-shadow {
   position: absolute;
-  left: 67px;
+  left: calc(67px + var(--mine-offset-x, 0px));
   top: 51.5px;
   width: 24px;
   height: 3px;
@@ -173,7 +149,7 @@
 }
 .download-mine-spark {
   position: absolute;
-  left: 78.5px;
+  left: calc(78.5px + var(--mine-offset-x, 0px));
   top: 27.5px;
   width: 3px;
   height: 3px;
@@ -207,7 +183,7 @@
 .download-mine-diamond {
   width: 28px;
   height: 28px;
-  left: 100px;
+  left: calc(100px + var(--mine-offset-x, 0px));
   bottom: 12px;
   opacity: 0;
   z-index: 6;
@@ -216,6 +192,6 @@
 .download-mine-diamond.two {
   width: 19px;
   height: 19px;
-  left: 115px;
+  left: calc(115px + var(--mine-offset-x, 0px));
   bottom: 10px;
 }

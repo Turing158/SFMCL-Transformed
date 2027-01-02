@@ -197,7 +197,12 @@ export function Players() {
       ? "LittleSkin登录"
       : "第三方登录";
   const importedName = imported ? yggdrasilServerLabel(imported.server) : "";
-  const auth = usePlayerLogin(loginKind === "microsoft");
+  const auth = usePlayerLogin(
+    loginKind === "microsoft",
+    app.route.page === "players" && app.route.login
+      ? app.route.retry
+      : undefined,
+  );
   const littleSkinActive =
     thirdPartyOAuthEnabled &&
     (loginKind === "yggdrasil-oauth" ||

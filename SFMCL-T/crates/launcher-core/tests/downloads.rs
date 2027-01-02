@@ -148,6 +148,35 @@ async fn complete(manager: &DownloadManager, id: &str) {
 }
 
 #[tokio::test]
+async fn direct_file_download_accepts_unknown_size_without_hashes() {
+    let server = TestServer::start().await;
+    let temp = tempfile::tempdir().unwrap();
+    assert_eq!(
+        sfmcl_t_core::resources::download::installation_folder("file").unwrap(),
+        None
+    );
+    let mut file = server.spec("normal", "direct-file.zip");
+    file.size = None;
+    file.sha1 = None;
+    let (root, file) =
+        sfmcl_t_core::resources::download::folder_destination(temp.path(), file).unwrap();
+    let manager = DownloadManager::open(&temp.path().join("state"), 1).unwrap();
+    let id = manager
+        .enqueue_to_folder("直链下载".into(), root.clone(), vec![file])
+        .await
+        .unwrap();
+    complete(&manager, &id).await;
+    let snapshot = manager.snapshot(&id).await.unwrap();
+    assert_eq!(snapshot.status, Status::Completed);
+    assert!(snapshot.folder_download);
+    assert_eq!(manager.folder(&id).await.unwrap(), root);
+    assert_eq!(
+        std::fs::read(temp.path().join("direct-file.zip")).unwrap(),
+        server.state.payload
+    );
+}
+
+#[tokio::test]
 async fn folder_download_keeps_its_destination_after_restart() {
     let server = TestServer::start().await;
     let temp = tempfile::tempdir().unwrap();

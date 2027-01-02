@@ -176,6 +176,10 @@ impl Multiplayer {
                 format!("准备联机组件 · Terracotta {}", component::VERSION),
                 &["检查陶瓦", "获取陶瓦", "校验并安装陶瓦"],
             );
+            job.set_retry(crate::jobs::Retry::command(
+                "multiplayer.prepare",
+                serde_json::json!({ "service": "terracotta", "archive": archive }),
+            ));
             state.snapshot.state = "preparing".into();
             state.snapshot.component_job_id = Some(job.snapshot().id);
             if archive.is_none() {

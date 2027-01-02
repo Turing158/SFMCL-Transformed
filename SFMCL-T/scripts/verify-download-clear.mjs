@@ -20,6 +20,7 @@ await page.addInitScript(() => {
   fixture.tasks.downloads.sort(
     (a, b) => order.indexOf(a.id) - order.indexOf(b.id),
   );
+  fixture.tasks.jobs = [];
   const state = (window.__clearTest = {
     holdPolls: false,
     polls: [],
@@ -28,14 +29,32 @@ await page.addInitScript(() => {
     clears: {},
     pauseMotion: true,
     motions: [],
+    jobMotions: [],
+    sectionMotions: [],
   });
   const animate = Element.prototype.animate;
   Element.prototype.animate = function (frames, options) {
     const animation = animate.call(this, frames, options);
     if (
-      ["sfmcl-t-download-exit", "sfmcl-t-download-collapse"].includes(options?.id)
+      ["sfmcl-t-download-exit", "sfmcl-t-download-collapse"].includes(
+        options?.id,
+      )
     ) {
       state.motions.push(animation);
+      if (state.pauseMotion) {
+        animation.pause();
+        animation.currentTime = 0;
+      }
+    }
+    if (["sfmcl-t-job-exit", "sfmcl-t-job-collapse"].includes(options?.id)) {
+      state.jobMotions.push(animation);
+      if (state.pauseMotion) {
+        animation.pause();
+        animation.currentTime = 0;
+      }
+    }
+    if (options?.id === "sfmcl-t-job-section-exit") {
+      state.sectionMotions.push(animation);
       if (state.pauseMotion) {
         animation.pause();
         animation.currentTime = 0;
@@ -87,6 +106,18 @@ const releasePoll = async () => {
 const finishMotions = () =>
   page.evaluate(() => {
     window.__clearTest.motions
+      .filter((motion) => motion.playState === "paused")
+      .forEach((motion) => motion.finish());
+  });
+const finishJobMotions = () =>
+  page.evaluate(() => {
+    window.__clearTest.jobMotions
+      .filter((motion) => motion.playState === "paused")
+      .forEach((motion) => motion.finish());
+  });
+const finishSectionMotions = () =>
+  page.evaluate(() => {
+    window.__clearTest.sectionMotions
       .filter((motion) => motion.playState === "paused")
       .forEach((motion) => motion.finish());
   });
@@ -291,6 +322,99 @@ try {
   expect(await page.evaluate(() => window.__clearTest.motions.length)).toBe(2);
   await finishMotions();
   await expect(cards).toHaveCount(4);
+
+  // Operation cards use the same exit handoff. The card fades as its row
+  // collapses, so the following task moves into the freed space continuously.
+  await page.evaluate(() => {
+    const makeJob = (id, title) => ({
+      id,
+      title,
+      status: "completed",
+      clearable: true,
+      currentStep: 0,
+      steps: [{ name: "完成", detail: "", status: "completed" }],
+      log: [],
+    });
+    window.__pixelTest.tasks.jobs = [
+      makeJob("job-first", "第一个任务"),
+      makeJob("job-second", "第二个任务"),
+      makeJob("job-third", "第三个任务"),
+    ];
+    window.__clearTest.pauseMotion = true;
+  });
+  const jobRows = page.locator(".job-row");
+  await expect(jobRows).toHaveCount(3);
+  const jobLayout = (time) =>
+    page.evaluate((time) => {
+      if (time !== undefined) {
+        window.__clearTest.jobMotions
+          .filter((motion) => motion.playState === "paused")
+          .forEach((motion) => {
+            motion.currentTime = time;
+          });
+      }
+      const list = document.querySelector(".job-list");
+      const top = list.getBoundingClientRect().top;
+      return Object.fromEntries(
+        Array.from(list.children, (row) => {
+          const bounds = row.getBoundingClientRect();
+          const card = row.querySelector(".job-card");
+          return [
+            row.dataset.jobId,
+            {
+              top: bounds.top - top,
+              height: bounds.height,
+              opacity: Number(getComputedStyle(card).opacity),
+            },
+          ];
+        }),
+      );
+    }, time);
+  const beforeJobs = await jobLayout();
+  await page
+    .getByRole("button", { name: "清理 第一个任务", exact: true })
+    .click();
+  await expect(page.locator('[data-job-id="job-first"]')).toHaveAttribute(
+    "data-exiting",
+    "true",
+  );
+  const startJobs = await jobLayout(0);
+  const middleJobs = await jobLayout(140);
+  expect(startJobs["job-first"].opacity).toBe(1);
+  expect(middleJobs["job-first"].opacity).toBeGreaterThan(0);
+  expect(middleJobs["job-first"].opacity).toBeLessThan(1);
+  expect(middleJobs["job-first"].height).toBeLessThan(
+    beforeJobs["job-first"].height,
+  );
+  expect(middleJobs["job-second"].top).toBeLessThan(
+    startJobs["job-second"].top,
+  );
+  finishJobMotions();
+  await expect(jobRows).toHaveCount(2);
+  expect((await jobLayout())["job-second"].top).toBeCloseTo(0, 1);
+  await page
+    .getByRole("button", { name: "清理 第二个任务", exact: true })
+    .click();
+  await expect(page.locator('[data-job-id="job-second"]')).toHaveAttribute(
+    "data-exiting",
+    "true",
+  );
+  finishJobMotions();
+  await expect(jobRows).toHaveCount(1);
+  await page
+    .getByRole("button", { name: "清理 第三个任务", exact: true })
+    .click();
+  await finishJobMotions();
+  await expect(page.locator(".job-task-section")).toHaveAttribute(
+    "data-exiting",
+    "true",
+  );
+  await expect
+    .poll(() => page.evaluate(() => window.__clearTest.sectionMotions.length))
+    .toBeGreaterThan(0);
+  finishSectionMotions();
+  await expect(page.locator(".job-task-section")).toHaveCount(0);
+  await expect(page.getByRole("heading", { name: "操作步骤" })).toHaveCount(0);
   expect(errors).toEqual([]);
   console.log(
     "PASS Download exit and continuous sibling motion, overlapping deletion, empty state, interruption, animations enabled regardless of system preferences, stale polls, duplicate clicks and failure/retry.",

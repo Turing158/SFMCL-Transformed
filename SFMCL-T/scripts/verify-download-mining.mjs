@@ -47,7 +47,7 @@ try {
   await expect(page.locator(".downloads-page > .page-heading")).toHaveCount(0);
   await expect(page.locator(".downloads-filter-heading > span")).toHaveCount(0);
   await expect(
-    page.locator(".downloads-filter-heading > .download-mining"),
+    page.locator(".download-summary > .download-mining"),
   ).toHaveCount(1);
   await expect(feedback).toHaveAttribute("data-state", "idle");
   await expect(
@@ -396,6 +396,7 @@ try {
   await expect(scene).toHaveAttribute("data-paused", "false");
   for (const width of [1120, 768, 375]) {
     await page.setViewportSize({ width, height: 800 });
+    await page.waitForTimeout(300);
     expect(
       await page
         .locator("main.page")
@@ -408,9 +409,7 @@ try {
         ),
       ),
     ).toBe(true);
-    const header = await page
-      .locator(".downloads-filter-heading")
-      .boundingBox();
+    const header = await page.locator(".download-summary").boundingBox();
     const animation = await page
       .locator(".download-mine-viewport")
       .boundingBox();
@@ -431,11 +430,16 @@ try {
     expect(strip.tabScrollLeft).toBe(0);
     expect(strip.overflow).toBe("clip");
     expect(strip.tabOverflow).toBeLessThanOrEqual(1);
-    expect(animation.width).toBeCloseTo(178, 2);
+    expect(animation.width).toBeCloseTo(width === 375 ? 148 : 178, 2);
+    expect(animation.height).toBe(64);
+    await expect(scene).toHaveCSS("transform", "none");
     expect(animation.x).toBeGreaterThanOrEqual(header.x);
     expect(animation.x + animation.width).toBeCloseTo(
       header.x + header.width,
       1,
+    );
+    expect(animation.y + animation.height).toBeLessThanOrEqual(
+      header.y + header.height + 1,
     );
     if (width !== 768)
       await page.screenshot({

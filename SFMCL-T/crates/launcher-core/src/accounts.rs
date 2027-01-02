@@ -346,6 +346,7 @@ impl Accounts {
                 "保存角色",
             ],
         );
+        job.set_retry(crate::jobs::Retry::Login);
         job.step(0, "请在浏览器输入设备代码，完成后会自动继续");
         let job_id = job.snapshot().id;
         let accounts = self.clone();
@@ -510,6 +511,10 @@ impl Accounts {
                 "保存角色",
             ],
         );
+        job.set_retry(crate::jobs::Retry::command(
+            "players.refresh",
+            serde_json::json!({ "id": id }),
+        ));
         let result = async {
             job.step(0, "刷新微软凭据");
             let response = self

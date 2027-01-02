@@ -141,6 +141,28 @@ fn reports_survive_restart_and_acknowledgement_is_persistent() {
             .acknowledged
     );
     assert!(archived_log(temp.path(), "../escape").is_err());
+    let session = temp
+        .path()
+        .join("game-processes")
+        .join(&original.snapshot().id);
+    std::fs::create_dir_all(&session).unwrap();
+    std::fs::write(session.join("cleared"), []).unwrap();
+    let detached = Jobs::default();
+    recover(temp.path(), &detached);
+    assert!(detached.snapshots().is_empty());
+    std::fs::remove_file(session.join("cleared")).unwrap();
+    let (_guard, retry) = restored.begin_retry().unwrap();
+    assert!(matches!(
+        retry,
+        crate::jobs::Retry::Command { operation: "launch", payload }
+        if payload["id"] == "test" && payload["directory"] == "test"
+    ));
+    drop(_guard);
+    recovered.clear(&restored.snapshot().id).unwrap();
+    let after_retry = Jobs::default();
+    recover(temp.path(), &after_retry);
+    assert!(after_retry.snapshots().is_empty());
+    assert!(archived_log(temp.path(), &original.snapshot().id).is_ok());
 }
 
 #[test]

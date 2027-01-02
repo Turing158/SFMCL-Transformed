@@ -11,15 +11,15 @@ import {
 import {
   ArrowDownToLine,
   Check,
-  CheckCircle2,
   ChevronDown,
   CircleAlert,
   Clock3,
   FileText,
   FolderOpen,
+  Link,
   Pause,
   Play,
-  RefreshCw,
+  RotateCw,
   Trash2,
   TriangleAlert,
   X,
@@ -43,9 +43,10 @@ import {
   TabPanel,
   PixelFrame,
 } from "../components";
-import type { Download, DownloadFile, Job, Status } from "../types";
+import type { Download, DownloadFile, Job, Status, Version } from "../types";
 import { getJobPresentation } from "../jobPresentation";
 import { CrashAnalysisDialog } from "../CrashAnalysisDialog";
+import { DirectDownloadDialog } from "./DirectDownloadDialog";
 import "../downloads.css";
 
 function DownloadBadge({
@@ -69,15 +70,6 @@ function JobBadge({ job }: { job: Job }) {
 
 function isActive(status: Status) {
   return ["running", "paused", "pausing", "queued"].includes(status);
-}
-
-// Count a job and its current transfer once. File filters use downloads alone.
-function taskCount(downloads: Download[], jobs: Job[]) {
-  const ids = new Set(downloads.map((download) => download.id));
-  return (
-    downloads.length +
-    jobs.filter((job) => !job.downloadId || !ids.has(job.downloadId)).length
-  );
 }
 
 function DownloadFileStatus({ status }: { status: Status }) {
@@ -117,19 +109,12 @@ export function Downloads() {
   );
   const [log, setLog] = useSessionState<string | null>("Downloads.log", null);
   const [analysis, setAnalysis] = useState<string | null>(null);
+  const [directDownload, setDirectDownload] = useState(false);
   const analyzedJob = tasks.jobs.find(
     (job) => job.id === analysis && job.crashReport,
   );
   const active = tasks.downloads.filter((d) => isActive(d.status));
   const failed = tasks.downloads.filter((d) => d.status === "failed");
-  const activeCount = taskCount(
-    active,
-    tasks.jobs.filter((job) => isActive(getJobPresentation(job).status)),
-  );
-  const failedCount = taskCount(
-    failed,
-    tasks.jobs.filter((job) => job.status === "failed"),
-  );
   const speed = tasks.downloads.reduce((a, d) => a + d.speed, 0);
   const selectedJob = tasks.jobs.find((j) => j.id === log);
   const downloads = useMemo(
@@ -144,59 +129,28 @@ export function Downloads() {
   return (
     <div className="downloads-page">
       <PageTitle title="下载中心" />
-      <div className="stat-grid">
-        <div className="panel stat has-surface">
-          <PixelFrame />
-          <span>
-            <ArrowDownToLine size={19} />
-            当前速度
-          </span>
-          <strong>
-            {bytes(speed)}
-            <small>/s</small>
-          </strong>
-        </div>
-        <div className="panel stat has-surface">
-          <PixelFrame />
-          <span>
-            <RefreshCw size={19} />
-            进行中的任务
-          </span>
-          <strong>
-            {activeCount}
-            <small>个</small>
-          </strong>
-        </div>
-        <div className="panel stat has-surface">
-          <PixelFrame />
-          <span>
-            <CheckCircle2 size={19} />
-            需要处理
-          </span>
-          <strong>
-            {failedCount}
-            <small>个任务</small>
-          </strong>
-        </div>
-      </div>
-      {tasks.jobs.length > 0 && (
-        <>
-          <div className="section-heading">
-            <h2>操作步骤</h2>
-            <span>安装、启动、联机组件与账号状态</span>
+      <section className="download-overview" aria-label="下载概览">
+        <div className="download-summary">
+          <div className="panel stat has-surface download-speed">
+            <PixelFrame />
+            <span>
+              <ArrowDownToLine size={17} aria-hidden="true" />
+              当前速度
+            </span>
+            <strong>
+              {bytes(speed)}
+              <small>/s</small>
+            </strong>
           </div>
-          <div className="job-list">
-            {tasks.jobs.slice(0, 12).map((job) => (
-              <JobCard
-                key={job.id}
-                job={job}
-                onLog={() => setLog(job.id)}
-                onAnalyze={() => setAnalysis(job.id)}
-              />
-            ))}
-          </div>
-        </>
-      )}
+          <DownloadMining downloads={tasks.downloads} />
+        </div>
+      </section>
+      <JobTaskSection
+        jobs={tasks.jobs}
+        downloads={tasks.downloads}
+        onLog={setLog}
+        onAnalyze={setAnalysis}
+      />
       <div className="section-heading downloads-filter-heading">
         <TabList
           id="downloads"
@@ -219,11 +173,23 @@ export function Downloads() {
             { value: "failed", label: "需要处理", count: failed.length },
           ]}
         />
-        <DownloadMining downloads={tasks.downloads} />
+        <Button
+          className="direct-download-button"
+          onClick={() => setDirectDownload(true)}
+        >
+          <Link size={16} aria-hidden="true" />
+          直链下载
+        </Button>
       </div>
       <TabPanel ref={tabContent} id="downloads" value={filter}>
         <DownloadList key={filter} downloads={downloads} onFiles={setFileId} />
       </TabPanel>
+      {directDownload && (
+        <DirectDownloadDialog
+          onClose={() => setDirectDownload(false)}
+          onQueued={() => setFilter("all")}
+        />
+      )}
       {fileId && <FileDialog id={fileId} onClose={() => setFileId(null)} />}{" "}
       {analyzedJob && (
         <CrashAnalysisDialog
@@ -393,18 +359,277 @@ function DownloadRow({
   );
 }
 
+function JobTaskSection({
+  jobs,
+  downloads,
+  onLog,
+  onAnalyze,
+}: {
+  jobs: Job[];
+  downloads: Download[];
+  onLog: (id: string) => void;
+  onAnalyze: (id: string) => void;
+}) {
+  const visibleJobs = useMemo(
+    () => jobs.filter((job, index) => index < 12 || job.status === "failed"),
+    [jobs],
+  );
+  const [display, setDisplay] = useState({
+    source: visibleJobs,
+    items: visibleJobs,
+  });
+  const [sectionExiting, setSectionExiting] = useState(false);
+  const section = useRef<HTMLDivElement>(null);
+  const ids = new Set(visibleJobs.map((job) => job.id));
+  let current = display;
+  if (display.source !== visibleJobs) {
+    const items = [...visibleJobs];
+    // Keep removed cards in their old slots until their space has collapsed.
+    // The task state can still update while the exit animation is running.
+    display.items.forEach((job, index) => {
+      if (!ids.has(job.id)) items.splice(index, 0, job);
+    });
+    current = { source: visibleJobs, items };
+    setDisplay(current);
+  }
+  useLayoutEffect(() => {
+    const element = section.current;
+    if (!sectionExiting || !element) return;
+    const easing = "cubic-bezier(0.22, 0.8, 0.25, 1)";
+    const animation = animateInterface(
+      element,
+      [
+        {
+          opacity: 1,
+          transform: "translateY(0)",
+          height: `${element.getBoundingClientRect().height}px`,
+        },
+        { opacity: 0, transform: "translateY(-8px)", height: "0px" },
+      ],
+      { id: "sfmcl-t-job-section-exit", duration: 220, easing, fill: "both" },
+    );
+    void animation.finished.then(
+      () => setSectionExiting(false),
+      () => {},
+    );
+    return () => animation.cancel();
+  }, [sectionExiting]);
+  if (!current.items.length && !sectionExiting) return null;
+  return (
+    <div
+      ref={section}
+      className="job-task-section"
+      data-exiting={sectionExiting}
+    >
+      <div className="section-heading">
+        <h2>操作步骤</h2>
+        <span>安装、启动、联机组件与账号状态</span>
+      </div>
+      {current.items.length > 0 && (
+        <div className="job-list">
+          {current.items.map((job) => (
+            <JobRow
+              key={job.id}
+              job={job}
+              transfer={downloads.find(
+                (download) => download.id === job.downloadId,
+              )}
+              exiting={!ids.has(job.id)}
+              onLog={() => onLog(job.id)}
+              onAnalyze={() => onAnalyze(job.id)}
+              onExited={() => {
+                if (!visibleJobs.length) setSectionExiting(true);
+                setDisplay((latest) =>
+                  latest.source.some((item) => item.id === job.id)
+                    ? latest
+                    : {
+                        ...latest,
+                        items: latest.items.filter(
+                          (item) => item.id !== job.id,
+                        ),
+                      },
+                );
+              }}
+            />
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
+
+function JobRow({
+  job,
+  transfer,
+  exiting,
+  onLog,
+  onAnalyze,
+  onExited,
+}: {
+  job: Job;
+  transfer?: Download;
+  exiting: boolean;
+  onLog: () => void;
+  onAnalyze: () => void;
+  onExited: () => void;
+}) {
+  const row = useRef<HTMLDivElement>(null);
+  const finish = useRef(onExited);
+  finish.current = onExited;
+  useLayoutEffect(() => {
+    const element = row.current;
+    if (!exiting || !element) return;
+    if (!element.offsetHeight) {
+      finish.current();
+      return;
+    }
+    const gap =
+      parseFloat(getComputedStyle(element.parentElement!).rowGap) || 0;
+    const easing = "cubic-bezier(0.22, 0.8, 0.25, 1)";
+    const fade = animateInterface(
+      element.firstElementChild!,
+      [
+        { opacity: 1, transform: "translateX(0) scale(1)" },
+        { opacity: 0, transform: "translateX(16px) scale(0.98)" },
+      ],
+      { id: "sfmcl-t-job-exit", duration: 180, easing, fill: "both" },
+    );
+    // Collapse the row and its gap together so the following task moves up
+    // continuously while the removed card fades out.
+    const collapse = animateInterface(
+      element,
+      [
+        {
+          height: `${element.getBoundingClientRect().height}px`,
+          marginBottom: "0px",
+        },
+        { height: "0px", marginBottom: `${-gap}px` },
+      ],
+      { id: "sfmcl-t-job-collapse", duration: 280, easing, fill: "both" },
+    );
+    void collapse.finished.then(
+      () => finish.current(),
+      () => {},
+    );
+    return () => {
+      fade.cancel();
+      collapse.cancel();
+    };
+  }, [exiting]);
+  return (
+    <div
+      ref={row}
+      className="job-row"
+      data-job-id={job.id}
+      data-exiting={exiting}
+      inert={exiting}
+      aria-hidden={exiting}
+    >
+      <JobCard
+        job={job}
+        transfer={transfer}
+        onLog={onLog}
+        onAnalyze={onAnalyze}
+      />
+    </div>
+  );
+}
+
+function RetryButton({
+  title,
+  busy,
+  disabled,
+  onClick,
+}: {
+  title: string;
+  busy: boolean;
+  disabled: boolean;
+  onClick: () => void;
+}) {
+  return (
+    <Button
+      className="task-retry"
+      aria-label={`重试 ${title}`}
+      aria-busy={busy}
+      disabled={disabled}
+      onClick={onClick}
+    >
+      <RotateCw
+        size={15}
+        className={busy ? "spin" : undefined}
+        aria-hidden="true"
+      />
+      重试
+    </Button>
+  );
+}
+
 function JobCard({
   job,
+  transfer,
   onLog,
   onAnalyze,
 }: {
   job: Job;
+  transfer?: Download;
   onLog: () => void;
   onAnalyze: () => void;
 }) {
   const app = useApp();
-  const { isClearing, clearTask } = useTaskActions();
-  const clearing = isClearing("jobs", job.id);
+  const { pendingAction, clearTask, retryTask } = useTaskActions();
+  const failed = job.status === "failed" && !job.nonCancellable;
+  const retryDownload =
+    failed && !job.clearable && transfer?.status === "failed";
+  const retry = failed && job.clearable ? job.retry : undefined;
+  const pending = retryDownload
+    ? pendingAction("downloads", transfer.id)
+    : pendingAction("jobs", job.id);
+  function retryJob() {
+    if (retryDownload) return void retryTask("downloads", transfer.id);
+    if (retry?.kind === "login") {
+      app.navigate({
+        page: "players",
+        login: "microsoft",
+        retry: { jobId: job.id },
+      });
+      return;
+    }
+    if (retry?.kind === "modpackUpdate" || retry?.kind === "modpackExport") {
+      // The original preview was consumed. Recheck before overwriting any files.
+      void app.run(async () => {
+        const existing = app.pageRoutes.versions?.detail;
+        if (
+          (existing?.kind === "modpack-update" ||
+            existing?.kind === "modpack-export") &&
+          !(await confirmAction(
+            "重新检查整合包将替换当前整合包预览，是否继续？",
+          ))
+        )
+          return;
+        const versions = await api<Version[]>("versions.list", {
+          directory: retry.directory,
+        });
+        const version = versions.find((v) => v.id === retry.id);
+        if (!version) throw new Error("该游戏版本已不存在，请重新选择。");
+        app.navigate({
+          page: "versions",
+          detail: {
+            kind:
+              retry.kind === "modpackUpdate"
+                ? "modpack-update"
+                : "modpack-export",
+            version,
+            retry: {
+              jobId: job.id,
+              apply: retry.kind === "modpackExport" || retry.apply,
+            },
+          },
+        });
+      });
+      return;
+    }
+    void retryTask("jobs", job.id);
+  }
   const canCancel =
     !job.clearable &&
     !job.nonCancellable &&
@@ -432,6 +657,14 @@ function JobCard({
         </button>
         <JobBadge job={job} />
         <div className="row-actions">
+          {(retryDownload || retry) && (
+            <RetryButton
+              title={job.title}
+              busy={pending === "retry"}
+              disabled={!!pending || app.busy}
+              onClick={retryJob}
+            />
+          )}
           {job.status === "completed" &&
             job.title.startsWith("导出整合包 ") && (
               <button
@@ -470,6 +703,7 @@ function JobCard({
             <button
               className="icon-button has-surface"
               aria-label={`${job.commandRuns?.postExit.status === "running" ? "停止命令" : "取消"} ${job.title}`}
+              disabled={!!pending}
               data-tooltip={
                 job.commandRuns?.postExit.status === "running"
                   ? "停止退出后命令"
@@ -489,8 +723,8 @@ function JobCard({
               className="icon-button has-surface"
               aria-label={`清理 ${job.title}`}
               data-tooltip="清理任务记录"
-              disabled={clearing}
-              aria-busy={clearing}
+              disabled={!!pending}
+              aria-busy={pending === "clear"}
               onClick={() => void clearTask("jobs", job.id)}
             >
               <PixelFrame />
@@ -520,9 +754,9 @@ function JobCard({
               退出后命令：{job.commandRuns.postExit.error}
             </p>
           )}
-          {job.status === "failed" && job.downloadId && !job.clearable && (
+          {retryDownload && (
             <p className="helper">
-              文件下载失败。重试下方下载任务后，操作将自动继续。
+              文件下载失败。点击“重试”后，操作将自动继续。
             </p>
           )}
         </div>
@@ -538,7 +772,7 @@ function DownloadCard({
   onFiles: () => void;
 }) {
   const app = useApp();
-  const { isClearing, clearTask } = useTaskActions();
+  const { pendingAction, clearTask, retryTask } = useTaskActions();
   const progress =
     d.status === "completed"
       ? 1
@@ -549,7 +783,7 @@ function DownloadCard({
           : 0;
   const control = (action: string) =>
     void app.run(() => api("downloads.control", { id: d.id, action }));
-  const clearing = isClearing("downloads", d.id);
+  const pending = pendingAction("downloads", d.id);
   return (
     <article className="panel download-card has-surface">
       <PixelFrame />
@@ -572,7 +806,7 @@ function DownloadCard({
             <button
               className="icon-button has-surface"
               aria-label={`暂停 ${d.title}`}
-              disabled={clearing}
+              disabled={!!pending}
               onClick={() => control("pause")}
             >
               <PixelFrame />
@@ -582,11 +816,19 @@ function DownloadCard({
           {d.status === "pausing" && (
             <span className="helper">等待写入停止…</span>
           )}
-          {["paused", "failed"].includes(d.status) && (
+          {d.status === "failed" && (
+            <RetryButton
+              title={d.title}
+              busy={pending === "retry"}
+              disabled={!!pending}
+              onClick={() => void retryTask("downloads", d.id)}
+            />
+          )}
+          {d.status === "paused" && (
             <button
               className="icon-button has-surface"
               aria-label={`继续 ${d.title}`}
-              disabled={clearing}
+              disabled={!!pending}
               onClick={() => control("resume")}
             >
               <PixelFrame />
@@ -597,7 +839,7 @@ function DownloadCard({
             <button
               className="icon-button has-surface"
               aria-label={`取消 ${d.title}`}
-              disabled={clearing}
+              disabled={!!pending}
               onClick={async () => {
                 if (await confirmAction("取消此下载任务？已完成的文件会保留。"))
                   await app.run(() =>
@@ -616,8 +858,8 @@ function DownloadCard({
             <button
               className="icon-button has-surface"
               aria-label={`清理 ${d.title}`}
-              disabled={clearing}
-              aria-busy={clearing}
+              disabled={!!pending}
+              aria-busy={pending === "clear"}
               onClick={() => void clearTask("downloads", d.id)}
             >
               <PixelFrame />

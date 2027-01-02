@@ -194,7 +194,11 @@ export function Versions() {
   );
   if (exportVersion)
     return (
-      <ModpackExportPage key={exportVersion.path} version={exportVersion} />
+      <ModpackExportPage
+        key={exportVersion.path}
+        version={exportVersion}
+        retry={current.detail?.retry}
+      />
     );
   if (loaderVersion)
     return (
@@ -202,7 +206,11 @@ export function Versions() {
     );
   if (updateVersion)
     return (
-      <ModpackUpdatePage key={updateVersion.path} version={updateVersion} />
+      <ModpackUpdatePage
+        key={updateVersion.path}
+        version={updateVersion}
+        retry={current.detail?.retry}
+      />
     );
   if (settingsVersion)
     return (

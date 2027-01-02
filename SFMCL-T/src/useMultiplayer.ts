@@ -32,6 +32,7 @@ export type MultiplayerSnapshot = {
   gameVersion: string;
   address: string | null;
   worldOpen: boolean;
+  lanDiscoveryName?: string;
   members: MultiplayerMember[];
   localPlayerName?: string;
   error: string | null;

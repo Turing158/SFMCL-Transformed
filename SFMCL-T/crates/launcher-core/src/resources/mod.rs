@@ -4,7 +4,6 @@ pub mod datapacks;
 pub mod download;
 pub mod install;
 pub mod local;
-pub(crate) mod mod_check;
 pub mod modpacks;
 pub mod names;
 pub mod world_backups;

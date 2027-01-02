@@ -27,7 +27,7 @@ import {
   TabList,
   TabPanel,
 } from "../components";
-import { Input, NumberInput, Select, Textarea } from "../controls";
+import { Input, Select, Textarea } from "../controls";
 import { PageHeader } from "../PageHeader";
 import { PageTabList } from "../PageTabList";
 import { api, confirmAction, desktop, pick } from "../api";
@@ -446,12 +446,14 @@ export function Multiplayer() {
               {scanning && (
                 <p>请在目标世界中选择「对局域网开放」，启动器会继续查找。</p>
               )}
-              {compactGuestRoom && s.worldOpen && (terracotta || s.address) && (
+              {!hosting && s.worldOpen && (terracotta || s.address) && (
                 <ErrorBanner
                   message={
                     terracotta
                       ? "在游戏的多人游戏列表中双击「陶瓦联机大厅」，或使用下方地址直连。"
-                      : "复制连接，在 多人游戏 - 添加服务器/直接连接 - 服务器地址 中输入（粘贴）以下连接即可与小伙伴游玩啦！"
+                      : s.lanDiscoveryName
+                        ? `在游戏的多人游戏列表下方双击「${s.lanDiscoveryName}」。未显示时可刷新列表，或使用下方地址直连。`
+                        : "复制下方地址，在游戏的「多人游戏 → 直接连接」中粘贴即可加入。"
                   }
                   tone="info"
                   compact
@@ -698,18 +700,17 @@ export function Multiplayer() {
                         <div className="multiplayer-field">
                           <label htmlFor={`${id}-port`}>游戏端口</label>
                           <div className="multiplayer-port-row">
-                            <NumberInput
+                            <Input
                               id={`${id}-port`}
                               aria-label="游戏端口"
+                              type="number"
+                              inputMode="numeric"
                               required
                               min={1}
                               max={65535}
-                              clampOnBlur={false}
-                              value={mp.port === "" ? "" : Number(mp.port)}
-                              onValueChange={(value) =>
-                                mp.changePort(
-                                  Number.isNaN(value) ? "" : String(value),
-                                )
+                              value={mp.port}
+                              onChange={(event) =>
+                                mp.changePort(event.target.value)
                               }
                               disabled={preparing || mp.portAction === "check"}
                               placeholder="游戏中显示的端口"

@@ -8,7 +8,6 @@ use super::{
 use crate::{
     jobs::{self, Job, JobKind, LaunchContext},
     paths::safe_join,
-    resources::mod_check,
 };
 use anyhow::{bail, Context, Result};
 use std::sync::Arc;
@@ -119,7 +118,6 @@ impl Installer {
                 if error
                     .downcast_ref::<super::commands::CommandFailure>()
                     .is_none()
-                    && error.downcast_ref::<mod_check::Issues>().is_none()
                 {
                     super::crash::startup_failure(
                         installer.settings.directory(),
@@ -165,11 +163,6 @@ impl Installer {
         });
         // Reject an unsupported or missing direct-entry target before downloads begin.
         super::quick_play::arguments(&version, &settings, &directory)?;
-        if !settings.pre_launch_command.enabled {
-            job.step(0, "检查已启用模组");
-            mod_check::check(directory.clone(), version.clone(), settings.isolation).await?;
-            job.step(0, "解析版本与兼容 Java");
-        }
         let java = java::packages::Manager::new(
             self.downloads.clone(),
             self.jobs.clone(),
@@ -250,10 +243,6 @@ impl Installer {
             &job.cancel,
         )
         .await?;
-        if settings.pre_launch_command.enabled && !job.cancel.is_cancelled() {
-            job.log("检查启动前命令执行后的模组".into());
-            mod_check::check(directory.clone(), version, settings.isolation).await?;
-        }
         if job.cancel.is_cancelled() {
             bail!(job.cancellation_message());
         }
@@ -300,7 +289,7 @@ mod tests {
     use std::{fs::OpenOptions, time::Duration};
 
     #[tokio::test]
-    async fn mod_preflight_uses_the_isolated_directory_and_blocks_before_downloads() {
+    async fn missing_mod_dependencies_do_not_block_java_selection() {
         use std::io::Write;
         let temp = tempfile::tempdir().unwrap();
         let settings = Arc::new(ConfigStore::open(&temp.path().join("config")).unwrap());
@@ -309,6 +298,9 @@ mod tests {
                 settings.active_dir = temp.path().join("game").to_string_lossy().into_owned();
                 settings.isolation = true;
                 settings.offline_lan = true;
+                // Stop at Java selection without probing the host or downloading a runtime.
+                settings.auto_download_java = false;
+                settings.java_path = temp.path().join("missing-java.exe").display().to_string();
                 settings.game_dirs = vec![GameDirectory {
                     direct_root: false,
                     name: "test".into(),
@@ -377,7 +369,7 @@ mod tests {
         .unwrap();
         assert_eq!(job.status, Status::Failed);
         assert_eq!(job.current_step, 0);
-        assert!(job.error.unwrap().contains("ui.jar 需要 missing_library"));
+        assert!(job.error.unwrap().contains("missing-java.exe"));
         assert!(!job.launch.unwrap().offline_lan);
         assert!(installer.settings.get().offline_lan);
         assert!(installer.downloads.snapshots().await.is_empty());

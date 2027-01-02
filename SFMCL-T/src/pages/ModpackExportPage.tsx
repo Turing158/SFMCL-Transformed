@@ -23,7 +23,7 @@ import { Checkbox, Input, Textarea } from "../controls";
 import { LoadingState } from "../LoadingState";
 import { PageHeader } from "../PageHeader";
 import { useApp } from "../store";
-import { useTaskSelector } from "../tasks";
+import { useTaskActions, useTaskSelector } from "../tasks";
 import type { Version } from "../types";
 import { useTabContentTransition } from "../useTabContentTransition";
 import { ExportBackButton, ExportStageTabs } from "./ModpackExportNavigation";
@@ -39,8 +39,15 @@ import {
 } from "../modpackExport";
 import "../modpack-export.css";
 
-export function ModpackExportPage({ version }: { version: Version }) {
+export function ModpackExportPage({
+  version,
+  retry,
+}: {
+  version: Version;
+  retry?: { jobId: string };
+}) {
   const app = useApp();
+  const { clearTask } = useTaskActions();
   const target = useRef({
     id: version.id,
     directory: version.directory ?? app.data.settings.activeDir,
@@ -117,6 +124,10 @@ export function ModpackExportPage({ version }: { version: Version }) {
   }, []);
   useEffect(() => {
     const run = ++generation.current;
+    if (retry) {
+      setJobId("");
+      setStep(0);
+    }
     let token = "";
     let active = true;
     setBusy("scan");
@@ -155,7 +166,7 @@ export function ModpackExportPage({ version }: { version: Version }) {
       generation.current++;
       if (token) void api("modpacks.export.discard", { token }).catch(() => {});
     };
-  }, [target, version.id, revision]);
+  }, [target, version.id, revision, retry]);
 
   async function saveDraft() {
     if (!draft) return;
@@ -239,6 +250,7 @@ export function ModpackExportPage({ version }: { version: Version }) {
         overwrite: true,
       });
       setJobId(id);
+      if (retry) void clearTask("jobs", retry.jobId);
       setOutput(destination);
       setStep(3);
       setPlanSignature("");

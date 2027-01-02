@@ -96,6 +96,12 @@ pub fn recover(directory: &Path, jobs: &crate::jobs::Jobs) {
             continue;
         }
         let job = jobs.restore_update(plan.job, path);
+        if !plan.version.is_empty() {
+            job.set_retry(crate::jobs::Retry::command(
+                "updates.install",
+                serde_json::json!({ "version": plan.version }),
+            ));
+        }
         job.finish(
             &outcome
                 .error
@@ -243,6 +249,12 @@ mod tests {
             );
             assert!(jobs.snapshots()[0].clearable);
             if error.is_some() {
+                let job = jobs.get(&id).unwrap();
+                assert!(matches!(
+                    job.begin_retry().unwrap().1,
+                    crate::jobs::Retry::Command { operation: "updates.install", payload }
+                    if payload["version"] == "2.0.0"
+                ));
                 jobs.clear(&id).unwrap();
                 assert!(jobs.snapshots().is_empty());
                 let reopened = Jobs::default();

@@ -437,6 +437,7 @@ fn publish(
             &safe_join(&directory, "report.json")?,
             &serde_json::to_vec_pretty(&saved)?,
         )?;
+        job.set_history_directory(&directory);
         Ok(())
     })();
     job.set_crash_report(report);
@@ -555,9 +556,20 @@ pub fn recover(data: &Path, jobs: &Jobs) {
         .take(RETAIN_REPORTS)
         .collect();
     for (directory, mut snapshot) in reports.into_iter().rev() {
+        // A detached game writes its report in the game host, while the
+        // launcher marks the matching session as cleared.
+        if crate::jobs::history_cleared(&directory)
+            || safe_join(data, format!("game-processes/{}", snapshot.id))
+                .is_ok_and(|session| crate::jobs::history_cleared(&session))
+        {
+            continue;
+        }
+        snapshot.clearable = true;
+        snapshot.non_cancellable = false;
         snapshot.crash_report.as_mut().unwrap().acknowledged =
             directory.join("acknowledged").exists();
-        jobs.restore_launch(snapshot);
+        jobs.restore_launch(snapshot)
+            .set_history_directory(&directory);
     }
 }
 

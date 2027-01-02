@@ -11,10 +11,7 @@ use super::{
 use crate::{
     jobs::JobKind,
     paths::{atomic_write, safe_join, valid_name},
-    resources::{
-        mod_check,
-        modpacks::{self, archive, update},
-    },
+    resources::modpacks::{self, archive, update},
 };
 use anyhow::{bail, Context, Result};
 pub(crate) use record::{installed, renamed};
@@ -59,7 +56,6 @@ pub struct Preview {
     pub current: Option<LoaderChoice>,
     pub target: Option<LoaderChoice>,
     pub warnings: Vec<String>,
-    pub mod_issues: Vec<String>,
 }
 
 fn current(profile: &Value) -> Option<LoaderChoice> {
@@ -290,47 +286,23 @@ async fn canonical(
             .context("目标加载器版本当前不可用，请重新获取列表")?,
     ))
 }
-fn check_profile(minecraft: &str, loader: &Option<LoaderChoice>) -> Value {
-    let library = loader.as_ref().map(|item| match item.kind.as_str() {
-        "Fabric" => format!("net.fabricmc:fabric-loader:{}", item.version),
-        "Quilt" => format!("org.quiltmc:quilt-loader:{}", item.version),
-        "Forge" => format!("net.minecraftforge:forge:{minecraft}-{}", item.version),
-        "NeoForge" => format!("net.neoforged:neoforge:{}", item.version),
-        _ => String::new(),
-    });
-    json!({"clientVersion":minecraft,"libraries":library.map(|name| vec![json!({"name":name})]).unwrap_or_default()})
-}
+
 pub async fn preview(installer: &Installer, request: &ModifyRequest) -> Result<Preview> {
     let info = validate_request(installer, request)?;
     let target = canonical(installer, &info.minecraft, &request.loader).await?;
-    let settings =
-        version_settings::resolve(&request.root, &request.id, &installer.settings.get())?;
-    let game = versions::game_directory(&request.root, &request.id, settings.isolation)?;
     let mut warnings = info.warnings;
-    warnings.push(
-        "加载器变更不会转换或自动更新模组；检查只能发现部分兼容问题，实际兼容性仍需启动验证。"
-            .into(),
-    );
+    warnings.push("更换加载器不会转换或自动更新模组，请启动游戏确认兼容性。".into());
     if request.new_name.is_some() {
         warnings.push(
             "将另存为独立实例，复制存档、模组、配置和版本设置；不会迁移第三方启动补丁。".into(),
         );
     }
-    let mod_issues =
-        match mod_check::check(game, check_profile(&info.minecraft, &target), true).await {
-            Ok(()) => vec![],
-            Err(error) if error.downcast_ref::<mod_check::Issues>().is_some() => {
-                vec![error.to_string()]
-            }
-            Err(error) => return Err(error),
-        };
     Ok(Preview {
         fingerprint: info.fingerprint,
         minecraft: info.minecraft,
         current: info.current,
         target,
         warnings,
-        mod_issues,
     })
 }
 
@@ -384,8 +356,8 @@ impl Installer {
     ) -> Result<()> {
         job.step(0, "复核版本与目标加载器");
         let preview = preview(self, request).await?;
-        for warning in preview.warnings.iter().chain(&preview.mod_issues) {
-            job.log(warning.clone());
+        for warning in preview.warnings {
+            job.log(warning);
         }
         let parent = safe_join(&request.root, ".tmcl/loader-work")?;
         std::fs::create_dir_all(&parent)?;

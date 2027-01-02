@@ -76,7 +76,7 @@ await page.addInitScript(() => {
         steps: [
           {
             name: "检查修改",
-            detail: "检查目标加载器与模组兼容性",
+            detail: "复核版本与目标加载器",
             status: state.loaderJobError ? "failed" : "running",
           },
         ],
@@ -198,7 +198,7 @@ try {
   ).toBeDisabled();
   await downloadsVisible();
   await expect(
-    page.getByText("检查目标加载器与模组兼容性", { exact: true }),
+    page.getByText("复核版本与目标加载器", { exact: true }),
   ).toBeVisible();
   expect(await startPayload()).toMatchObject({
     loader: { kind: "Forge", version: "47.2.18" },

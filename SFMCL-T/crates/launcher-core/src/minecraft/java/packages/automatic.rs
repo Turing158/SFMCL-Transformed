@@ -8,6 +8,28 @@ use crate::{
 mod tests;
 
 impl Manager {
+    fn automatic_job(&self, major: u32) -> Arc<Job> {
+        let job = self.jobs.create(
+            JobKind::Other,
+            format!("自动安装 Java {major}"),
+            &["获取版本信息", "下载与校验", "解压与验证", "登记运行环境"],
+        );
+        job.set_retry(jobs::Retry::AutoJava { major });
+        job
+    }
+
+    pub fn retry_automatic(self: &Arc<Self>, major: u32) -> String {
+        let job = self.automatic_job(major);
+        let id = job.snapshot().id;
+        let manager = self.clone();
+        tokio::spawn(async move {
+            let settings = manager.settings.get();
+            let result = manager.automatic(major, &settings, &job).await.map(|_| ());
+            job.finish(&result);
+        });
+        id
+    }
+
     pub async fn select_for_launch(
         &self,
         settings: &Settings,
@@ -39,11 +61,7 @@ impl Manager {
         }
         ensure!(!launch.cancel.is_cancelled(), launch.cancellation_message());
         launch.step(0, format!("缺少兼容环境，正在自动安装 Java {required}"));
-        let installation = self.jobs.create(
-            JobKind::Other,
-            format!("自动安装 Java {required}"),
-            &["获取版本信息", "下载与校验", "解压与验证", "登记运行环境"],
-        );
+        let installation = self.automatic_job(required);
         launch.log(format!(
             "自动安装 Java 任务：{}",
             installation.snapshot().id
